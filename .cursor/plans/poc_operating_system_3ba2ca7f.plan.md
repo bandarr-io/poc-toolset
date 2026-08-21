@@ -4,10 +4,10 @@ overview: A hosted multi-tenant web app for running Elastic POCs end to end. SAs
 todos:
   - id: deploy-proof
     content: Prove the hosting path early with a trivial container - pick Fly.io or Render, deploy a hello-world Go service against a managed Postgres, confirm TLS, migrations, and the DATABASE_URL wiring. Roughly an hour. Then return to local development.
-    status: pending
+    status: completed
   - id: local-foundation
     content: Postgres schema with POC-scoped multi-tenancy from the first migration, allowlist-gated local accounts (Argon2), three roles, and the audit log - built and tested locally against Postgres in Docker. Nothing else starts until a POC-scoped query is proven to isolate correctly.
-    status: pending
+    status: completed
   - id: authoring
     content: In-app authoring — create a POC, define its teams, sections, requirements, use cases, and demo scripts. This replaces the spreadsheet entirely; there is no import path.
     status: pending

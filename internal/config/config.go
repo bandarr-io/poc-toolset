@@ -7,6 +7,8 @@ package config
 import (
 	"fmt"
 	"os"
+	"strconv"
+	"time"
 )
 
 type Config struct {
@@ -16,15 +18,43 @@ type Config struct {
 	// DatabaseURL is a single Postgres connection string; rule 2.
 	DatabaseURL string
 
-	// Env is a free-form label ("local", "production") used only in logs.
+	// Env is a free-form label ("local", "pi", "production") used only in logs.
 	Env string
+
+	// CookieSecure controls the Secure attribute on the session cookie.
+	//
+	// This must be true anywhere reachable over HTTPS. It is configurable rather
+	// than hardcoded because the development box serves plain HTTP over Tailscale,
+	// where a Secure cookie would never be sent -- discovered by the /_proxy check
+	// in step 1.
+	CookieSecure bool
+
+	// TrustProxy makes the app believe X-Forwarded-* headers. Only enable it
+	// behind a proxy that overwrites them; otherwise a client can forge its IP.
+	TrustProxy bool
+
+	// SessionTTL is how long a login lasts.
+	SessionTTL time.Duration
+
+	// BootstrapAdminEmail is allowlisted as an admin when the database has no
+	// users at all. Ignored once anyone exists.
+	BootstrapAdminEmail string
 }
 
 func Load() (Config, error) {
+	sessionTTL, err := time.ParseDuration(getenv("SESSION_TTL", "168h"))
+	if err != nil {
+		return Config{}, fmt.Errorf("SESSION_TTL: %w", err)
+	}
+
 	c := Config{
-		Port:        getenv("PORT", "8080"),
-		DatabaseURL: os.Getenv("DATABASE_URL"),
-		Env:         getenv("APP_ENV", "local"),
+		Port:                getenv("PORT", "8080"),
+		DatabaseURL:         os.Getenv("DATABASE_URL"),
+		Env:                 getenv("APP_ENV", "local"),
+		CookieSecure:        getbool("SESSION_COOKIE_SECURE", true),
+		TrustProxy:          getbool("TRUST_PROXY", false),
+		SessionTTL:          sessionTTL,
+		BootstrapAdminEmail: os.Getenv("BOOTSTRAP_ADMIN_EMAIL"),
 	}
 	if c.DatabaseURL == "" {
 		return Config{}, fmt.Errorf("DATABASE_URL is required")
@@ -37,4 +67,17 @@ func getenv(key, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+// getbool defaults to the safer value when unset or unparseable.
+func getbool(key string, fallback bool) bool {
+	v := os.Getenv(key)
+	if v == "" {
+		return fallback
+	}
+	b, err := strconv.ParseBool(v)
+	if err != nil {
+		return fallback
+	}
+	return b
 }

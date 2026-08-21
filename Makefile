@@ -1,4 +1,4 @@
-.PHONY: dev db-up db-down build image test fmt vet clean
+.PHONY: dev db-up db-down db-reset build image test deploy-pi fmt vet clean
 
 DATABASE_URL ?= postgres://postgres:dev@localhost:5432/pocd?sslmode=disable
 export DATABASE_URL
@@ -33,8 +33,19 @@ fmt:
 vet:
 	go vet ./...
 
-test:
-	go test ./...
+## test: run the suite (database tests skip unless TEST_DATABASE_URL is set)
+test: db-up
+	@docker compose exec -T db psql -U postgres -d postgres \
+		-c 'DROP DATABASE IF EXISTS pocd_test;' -c 'CREATE DATABASE pocd_test;' >/dev/null
+	TEST_DATABASE_URL=postgres://postgres:dev@localhost:5432/pocd_test?sslmode=disable go test ./...
+
+## deploy-pi: sync source to the development box and rebuild there
+deploy-pi:
+	rsync -az --delete \
+		--exclude '.git/' --exclude '*.xlsm' --exclude 'bin/' --exclude '.cursor/' \
+		--exclude 'deploy/pi/.env' \
+		./ dan@nexus:~/poc-toolset/
+	ssh dan@nexus 'cd ~/poc-toolset/deploy/pi && docker compose up -d --build'
 
 clean:
 	rm -rf bin/

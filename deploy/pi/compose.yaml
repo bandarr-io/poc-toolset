@@ -35,6 +35,12 @@ services:
       DATABASE_URL: postgres://pocd:${POSTGRES_PASSWORD}@db:5432/pocd?sslmode=disable
       PORT: "8080"
       APP_ENV: pi
+      # Plain HTTP over the tailnet: a Secure cookie would never be sent, so the
+      # browser could not hold a session. Tailscale encrypts the transport
+      # underneath. This MUST be true anywhere reachable over HTTPS.
+      SESSION_COOKIE_SECURE: "false"
+      # Allowlisted as an admin only while the database has no users at all.
+      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
     ports:
       - "${BIND_ADDR:-127.0.0.1}:8080:8080"
     depends_on:

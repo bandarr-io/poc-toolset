@@ -35,21 +35,32 @@ artifact and nothing is ever shipped by copying it.
 
 ## Status
 
-Step 1 (prove the deploy path) is complete. The app is deployed to the development box
-`nexus` (Raspberry Pi 5, Ubuntu 24.04, aarch64) and reachable over Tailscale at
-`http://nexus:8080`. See `deploy/pi/README.md`.
+Steps 1 and 2 of the build order are complete.
+
+- **Step 1** proved the deploy path: the container binds `$PORT`, reaches Postgres,
+  runs embedded migrations, and logs to stdout.
+- **Step 2** added identity, tenancy, and audit: Argon2id passwords, allowlist-gated
+  registration, opaque server-side sessions, three roles, POC-scoped access, and the
+  audit log. `internal/store/store_test.go` proves the scoping isolates.
+
+Deployed to the development box `nexus` (Raspberry Pi 5, aarch64) at
+`http://nexus:8080` over Tailscale. See `deploy/pi/README.md`.
+
+The content model -- teams, sections, requirements, use cases, demos -- is step 3.
 
 Commercial PaaS was evaluated and set aside; if the tool is adopted it moves to an
 Elastic-provided environment. No real customer engagement data belongs on the
 development box.
 
-`cmd/pocd` is deliberately trivial — `/healthz`, `/dbcheck`, and a temporary `/_proxy`
-handler. It exists to prove the container can bind `$PORT`, reach a managed Postgres,
-run an embedded migration, and log to stdout. Step 2 grows the real schema and auth
-into this same skeleton.
+## Testing
 
-Two things to delete when step 2 lands: the `/_proxy` handler in `cmd/pocd/main.go`,
-and `internal/db/migrations/00001_deploy_proof.sql`.
+```bash
+make test     # starts Postgres, creates pocd_test, runs everything
+```
+
+Database tests skip when `TEST_DATABASE_URL` is unset, so `go test ./...` still works
+on a machine with no database. `TestPOCScoping` is the acceptance test for tenancy --
+if it fails, tenancy is broken, whatever else passes.
 
 ## Working agreements
 
@@ -60,3 +71,11 @@ and `internal/db/migrations/00001_deploy_proof.sql`.
   never be collapsed into one. That conflation is the specific failure of the
   spreadsheet this replaces.
 - Do not add an import path for spreadsheets. It is an explicit non-goal.
+- All database access goes through `internal/store`. Handlers never hold a `*sql.DB`.
+- Every store function that reads engagement data takes the acting `User`. If you are
+  writing a query without deciding who is allowed to see the result, stop.
+- `visibilityPredicate` in `internal/store/store.go` is the single definition of who
+  may see a POC. Do not write a second copy of that rule.
+- Out-of-scope reads return `ErrNotFound`, never `ErrNotAllowed` -- a caller must not
+  be able to confirm that a record they cannot see exists.
+- Audit writes must never fail a user's operation; log the failure instead.
