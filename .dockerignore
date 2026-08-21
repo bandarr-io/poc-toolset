@@ -1,0 +1,9 @@
+.git
+.github
+bin/
+node_modules/
+web/dist/
+*.md
+.cursor/
+*.xlsm
+.env*

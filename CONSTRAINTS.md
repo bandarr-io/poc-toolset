@@ -1,0 +1,70 @@
+# Constraints
+
+Rules that must hold regardless of what is being built. If a change requires breaking
+one of these, that is a plan-level decision — raise it, don't work around it.
+
+Rationale for the architectural choices lives in
+`.cursor/plans/poc_operating_system_3ba2ca7f.plan.md`. This file is the short version
+that gets enforced.
+
+## Portability rules
+
+Hosting posture: **development runs on a self-hosted Raspberry Pi behind Tailscale.**
+If the tool gets adopted, it moves to an Elastic-provided environment. That move is the
+pivot these five rules exist to protect -- follow them and it stays a config change
+rather than a migration.
+
+Consequence: no real customer engagement data lives on the development box. Treat
+anything entered there as disposable test content until the app has a permanent home.
+
+1. **All configuration comes from environment variables.** No hardcoded hosts, ports,
+   paths, credentials, or URLs. No config values that differ between local and deployed
+   living anywhere but the environment.
+
+2. **The database is reached through a single `DATABASE_URL` connection string.** Not
+   discrete host/port/user/password settings. Every managed Postgres provider hands you
+   exactly this one string.
+
+3. **Listen on `$PORT`.** Default to a sane local value when it is unset. Never assume a
+   fixed port.
+
+4. **Log to stdout.** Never to a file, never to a path that has to exist. Platforms
+   collect stdout; they do not read your log files.
+
+5. **Never write to the local filesystem expecting it to persist.** No uploads to disk,
+   no generated files kept between requests, no SQLite, no caches on disk that matter.
+   A container that writes files it expects to find later is pinned to a VM forever.
+
+   This is the rule most likely to be broken by accident. Two known future pressure
+   points: evidence attachments (roadmap) go to S3-compatible blob storage, not disk;
+   generated report PDFs are streamed to the client or to blob storage, never saved
+   locally and served back.
+
+## Locked architectural decisions
+
+Settled during planning. Changing any of these is a re-plan, not a refactor.
+
+- **Stack:** Go API serving a compiled-in React SPA, managed Postgres, one container.
+  No sidecars, no queue, no cache tier.
+- **Tenancy:** single shared instance. Every query is scoped by `poc_id` through
+  `poc_membership`. Row-level scoping exists from the first migration.
+- **Auth:** allowlisted local accounts with Argon2. An admin adds an email; only
+  allowlisted emails can register. No SSO.
+- **Roles:** exactly three — `elastic_admin`, `elastic_operator`, `customer_user`.
+- **No importer.** The app is where POCs are authored. There is no xlsx or CSV import
+  path, and adding one is a non-goal.
+- **Rollups are always computed.** No stored counts, no cached totals, ever. The
+  spreadsheet this replaces kept its rollups by hand and they were already wrong.
+- **Elastic-only notes are a distinct field** and never render for `customer_user`.
+
+## Data handling
+
+- No customer file uploads in v1. Evidence attachments are on the roadmap and are the
+  largest sensitivity surface in the product.
+- Access and mutation are logged to `AuditEvent`. "The customer confirmed requirement X
+  on date Y" is the record the POC exists to produce.
+- Delete-a-POC is real and complete, not a soft-delete flag.
+
+## Frontend
+
+- Fully bundled. No CDN, no external fonts, no runtime npm, no external asset hosts.

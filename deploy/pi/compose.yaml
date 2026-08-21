@@ -1,0 +1,45 @@
+# Deployment for the self-hosted development box (Raspberry Pi 5, Ubuntu 24.04).
+#
+# This is the development environment only. If the tool is adopted it moves to an
+# Elastic-provided environment -- see CONSTRAINTS.md. No real customer engagement
+# data belongs here.
+#
+# Usage on the Pi:
+#   cd ~/poc-toolset/deploy/pi && docker compose up -d --build
+#
+# BIND_ADDR defaults to loopback so an accidental run never exposes the service to
+# the LAN. Set it to the tailnet address to reach it from other tailnet devices.
+
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: pocd
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: pocd
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pocd -d pocd"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  app:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://pocd:${POSTGRES_PASSWORD}@db:5432/pocd?sslmode=disable
+      PORT: "8080"
+      APP_ENV: pi
+    ports:
+      - "${BIND_ADDR:-127.0.0.1}:8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:

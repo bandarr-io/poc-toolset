@@ -1,0 +1,22 @@
+# build output (anchored: a bare 'pocd' would also match the cmd/pocd/ directory)
+/bin/
+/pocd
+
+# local env
+.env
+.env.local
+
+# editor / OS
+.DS_Store
+.idea/
+*.swp
+
+# frontend (later)
+node_modules/
+web/dist/
+
+# deploy secrets
+deploy/**/.env
+
+# customer-derived source material -- deliberately not committed
+*.xlsm
