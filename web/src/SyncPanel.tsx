@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, LABEL, type ActionItem, type Demo, type Sync, type User } from "./api";
+import { api, isElastic, LABEL, type ActionItem, type ActivityEvent, type Demo, type Sync, type User } from "./api";
 
 /**
  * The weekly sync view: what is due, overdue, or waiting on somebody. Ordered by
@@ -8,11 +8,42 @@ import { api, LABEL, type ActionItem, type Demo, type Sync, type User } from "./
  */
 export default function SyncPanel({ pocId, user }: { pocId: string; user: User }) {
   const [s, setS] = useState<Sync | null>(null);
+  const [events, setEvents] = useState<ActivityEvent[]>([]);
+  const [copied, setCopied] = useState(false);
   const [err, setErr] = useState("");
+
+  const staff = isElastic(user);
 
   useEffect(() => {
     api.sync(pocId).then(setS).catch((e) => setErr(e.message));
-  }, [pocId]);
+    if (staff) api.activity(pocId, 7).then(setEvents).catch(() => {});
+  }, [pocId, staff]);
+
+  /** The weekly digest as markdown -- paste it into the sync email or Slack. */
+  function copyDigest() {
+    if (!s) return;
+    const lines: string[] = [`# POC weekly sync — ${new Date().toLocaleDateString()}`, ""];
+    const section = (title: string, rows: string[]) => {
+      if (rows.length === 0) return;
+      lines.push(`## ${title}`, ...rows.map((r) => `- ${r}`), "");
+    };
+    section("Blocked", s.blocked_items.map((i) =>
+      `${i.title} — ${LABEL[i.owner_side]}${i.owner_name ? ` (${i.owner_name})` : ""}`));
+    section("Overdue", s.overdue_items.map((i) =>
+      `${i.title} — due ${i.due_on}, ${LABEL[i.owner_side]}${i.owner_name ? ` (${i.owner_name})` : ""}`));
+    section("Shown, awaiting customer confirmation", s.awaiting_confirmation.map((r) =>
+      `${r.capability}${r.is_universal ? " [decides outcome]" : ""} — shown ${r.demonstrated_on ?? "?"}`));
+    section("Coming up", s.upcoming_demos.map((d) =>
+      `${d.title} — ${d.scheduled_for ? new Date(d.scheduled_for).toLocaleString() : "unscheduled"}`));
+    section("Open items", s.open_items.map((i) =>
+      `${i.title} — ${LABEL[i.owner_side]}${i.due_on ? `, due ${i.due_on}` : ""}`));
+    section("Delivered recently", s.recently_delivered.map((d) =>
+      `${d.title} — ${d.delivered_on ?? ""}`));
+    void navigator.clipboard?.writeText(lines.join("\n")).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    });
+  }
 
   if (err) return <div className="err">{err}</div>;
   if (!s) return <p className="muted">Loading…</p>;
@@ -23,6 +54,15 @@ export default function SyncPanel({ pocId, user }: { pocId: string; user: User }
 
   return (
     <>
+      {staff && !nothing && (
+        <div className="row" style={{ marginBottom: 14 }}>
+          <span className="grow" />
+          <button onClick={copyDigest}
+            title="Copies this view as markdown, ready to paste into the sync email or Slack">
+            {copied ? "Copied" : "Copy weekly digest"}
+          </button>
+        </div>
+      )}
       {nothing && (
         <div className="card muted">
           Nothing outstanding. Schedule a demo or add an action item on the Run tab.
@@ -83,8 +123,59 @@ export default function SyncPanel({ pocId, user }: { pocId: string; user: User }
           <Demos demos={s.recently_delivered} />
         </Group>
       )}
+
+      {staff && events.length > 0 && (
+        <Group title="What moved (last 7 days)" count={events.length}>
+          <div style={{ maxHeight: 320, overflowY: "auto" }}>
+            {events.map((e, i) => (
+              <div key={i} className="row small" style={{ padding: "3px 0", gap: 8 }}>
+                <span className="muted" style={{ width: 120, flexShrink: 0 }}>
+                  {new Date(e.occurred_at).toLocaleString(undefined, {
+                    month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
+                  })}
+                </span>
+                <span className="muted" style={{ width: 190, flexShrink: 0, overflow: "hidden", textOverflow: "ellipsis" }}>
+                  {e.actor}
+                </span>
+                <span>{humanize(e)}</span>
+              </div>
+            ))}
+          </div>
+        </Group>
+      )}
     </>
   );
+}
+
+/** Audit action names, turned into sentences a human scans in a sync call. */
+function humanize(e: ActivityEvent): string {
+  const d = e.detail ?? {};
+  const str = (k: string) => (typeof d[k] === "string" ? (d[k] as string) : "");
+  switch (e.action) {
+    case "requirement.confirm":
+      return `set a requirement to ${str("confirmation") || "a new state"}`;
+    case "requirement.create": return `added requirement “${str("capability")}”`;
+    case "requirement.update": return "updated a requirement";
+    case "requirement.delete": return "deleted a requirement";
+    case "demo.delivered": return `delivered a demo covering ${d["requirements"] ?? "?"} requirements`;
+    case "demo.create": return `scheduled “${str("title")}”`;
+    case "demo.update": return "updated a demo";
+    case "action.create": return "added an action item";
+    case "action.update": return `updated an action item${str("status") ? ` (${str("status")})` : ""}`;
+    case "comment.create": return "commented";
+    case "usecase.create": return "added a use case";
+    case "usecase.update": return "updated a use case";
+    case "usecase.link": return `linked a use case to ${d["requirements"] ?? "?"} requirements`;
+    case "section.create": return `added section “${str("name")}”`;
+    case "team.create": return `added team ${str("code")}`;
+    case "poc.status": return `set the engagement to ${str("status")}`;
+    case "report.generate": return "downloaded the report";
+    case "report.archive": return "archived a report";
+    case "catalog.add": return `promoted “${str("title")}” to the library`;
+    case "catalog.insert": return "inserted from the library";
+    case "poc.clone": return "cloned this engagement";
+    default: return e.action.replace(/[._]/g, " ");
+  }
 }
 
 function Group({

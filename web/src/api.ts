@@ -219,6 +219,15 @@ export interface ReportMeta {
   created_at: string;
 }
 
+
+export interface ActivityEvent {
+  occurred_at: string;
+  actor: string;
+  action: string;
+  entity_type: string;
+  detail: Record<string, unknown> | null;
+}
+
 export class ApiError extends Error {
   status: number;
   constructor(status: number, message: string) {
@@ -355,6 +364,10 @@ export const api = {
   archiveReport: (poc: string) => post<ReportMeta>(`/api/pocs/${poc}/reports`),
   listReports: (poc: string) =>
     get<{ reports: ReportMeta[] }>(`/api/pocs/${poc}/reports`).then((r) => r.reports ?? []),
+
+  activity: (poc: string, days = 7) =>
+    get<{ events: ActivityEvent[] }>(`/api/pocs/${poc}/activity?days=${days}`)
+      .then((r) => r.events ?? []),
 
   invite: (email: string, role: Role, poc_id?: string) =>
     post<{ id: string }>("/api/invites", { email, role, poc_id: poc_id ?? "" }),

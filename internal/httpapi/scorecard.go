@@ -1,7 +1,10 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"net/http"
+	"strconv"
+	"time"
 
 	"poc-toolset/internal/store"
 )
@@ -124,4 +127,35 @@ func (a *API) deleteComment(w http.ResponseWriter, r *http.Request) {
 		EntityType: "comment", EntityID: r.PathValue("commentID"), IP: a.clientIP(r),
 	})
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// activity returns recent audit events for the engagement -- the "what moved
+// since last week" feed. Staff only, enforced in the store as well.
+func (a *API) activity(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFrom(r.Context())
+	days := 7
+	if v := r.URL.Query().Get("days"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n >= 1 && n <= 90 {
+			days = n
+		}
+	}
+	events, err := a.store.ListActivity(r.Context(), u, r.PathValue("id"),
+		time.Now().AddDate(0, 0, -days))
+	if err != nil {
+		writeStoreErr(w, err, "could not load activity")
+		return
+	}
+	out := make([]map[string]any, 0, len(events))
+	for _, e := range events {
+		var detail map[string]any
+		_ = json.Unmarshal(e.Detail, &detail)
+		out = append(out, map[string]any{
+			"occurred_at": e.OccurredAt,
+			"actor":       e.ActorEmail,
+			"action":      e.Action,
+			"entity_type": e.EntityType,
+			"detail":      detail,
+		})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"events": out, "days": days})
 }

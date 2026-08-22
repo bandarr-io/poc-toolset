@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 )
 
 // ---------------------------------------------------------------- scorecard
@@ -245,4 +246,48 @@ func (s *Store) DeleteComment(ctx context.Context, u User, pocID, commentID stri
 		return ErrNotFound
 	}
 	return nil
+}
+
+// ---------------------------------------------------------------- activity
+
+// ActivityEvent is one line of "what happened", straight from the audit log.
+type ActivityEvent struct {
+	OccurredAt time.Time
+	ActorEmail string
+	Action     string
+	EntityType string
+	Detail     []byte
+}
+
+// ListActivity returns recent audit events for an engagement. Elastic staff
+// only: the audit log names internal actions (notes edits, library moves) that
+// have no business in a customer view.
+func (s *Store) ListActivity(ctx context.Context, u User, pocID string, since time.Time) ([]ActivityEvent, error) {
+	if err := s.canRead(ctx, u, pocID); err != nil {
+		return nil, err
+	}
+	if !u.Role.IsElastic() {
+		return nil, ErrNotAllowed
+	}
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT occurred_at, actor_email, action, entity_type, detail
+		   FROM audit_events
+		  WHERE poc_id = $1 AND occurred_at >= $2
+		    AND action NOT IN ('auth.login', 'auth.logout', 'auth.login.failed')
+		  ORDER BY occurred_at DESC
+		  LIMIT 200`, pocID, since)
+	if err != nil {
+		return nil, fmt.Errorf("list activity: %w", err)
+	}
+	defer rows.Close()
+
+	out := []ActivityEvent{}
+	for rows.Next() {
+		var e ActivityEvent
+		if err := rows.Scan(&e.OccurredAt, &e.ActorEmail, &e.Action, &e.EntityType, &e.Detail); err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
 }

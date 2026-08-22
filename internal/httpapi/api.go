@@ -105,6 +105,7 @@ func (a *API) Routes() http.Handler {
 	// The scorecard is readable by anyone on the engagement -- the customer sees
 	// the same numbers the Elastic team does.
 	mux.HandleFunc("GET /api/pocs/{id}/scorecard", a.requireAuth(a.scorecard))
+	mux.HandleFunc("GET /api/pocs/{id}/activity", elastic(a.activity))
 
 	// Comments: customers may post, which with confirmation is the whole of what
 	// they can write.
