@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
   api, LABEL, type ActionItem, type Demo, type Requirement, type User,
 } from "./api";
+import EvidencePanel from "./EvidencePanel";
 
 /**
  * Running the engagement: what is scheduled, what was delivered, and who owes
@@ -188,6 +189,7 @@ function DemoCard({
             <textarea defaultValue={d.notes} readOnly={!staff}
               onBlur={(e) => e.target.value !== d.notes && onRun(() => api.updateDemo(pocId, d.id, { notes: e.target.value }))} />
           </div>
+          <EvidencePanel pocId={pocId} demoId={d.id} canEdit={staff} />
           <div>
             <label>Requirements this demo covers</label>
             {requirements.length === 0 && <p className="muted small">No requirements yet.</p>}

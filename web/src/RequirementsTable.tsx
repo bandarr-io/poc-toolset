@@ -4,6 +4,7 @@ import {
   type Confirmation, type Requirement, type Section, type Team, type User,
 } from "./api";
 import Comments from "./Comments";
+import EvidencePanel from "./EvidencePanel";
 
 /**
  * The data-entry surface. Fast fields (fit, priority, teams, flags) sit inline in
@@ -366,6 +367,7 @@ function Row({
                   Customer confirmation recorded {new Date(r.confirmed_at).toLocaleString()}
                 </div>
               )}
+              <EvidencePanel pocId={pocId} requirementId={r.id} canEdit={staff} />
               <Comments pocId={pocId} requirementId={r.id} user={user} />
               {staff && <AddToLibrary pocId={pocId} requirementId={r.id} />}
             </div>

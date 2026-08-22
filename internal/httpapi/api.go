@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"poc-toolset/internal/auth"
+	"poc-toolset/internal/blob"
 	"poc-toolset/internal/config"
 	"poc-toolset/internal/store"
 	"poc-toolset/internal/webui"
@@ -23,13 +24,15 @@ type API struct {
 	store   *store.Store
 	cfg     config.Config
 	limiter *auth.Limiter
+	blob    blob.Store // nil when object storage is not configured
 }
 
-func New(s *store.Store, cfg config.Config) *API {
+func New(s *store.Store, cfg config.Config, bs blob.Store) *API {
 	return &API{
 		store:   s,
 		cfg:     cfg,
 		limiter: auth.NewLimiter(10, 15*time.Minute),
+		blob:    bs,
 	}
 }
 
@@ -140,6 +143,12 @@ func (a *API) Routes() http.Handler {
 	mux.HandleFunc("POST /api/pocs/{id}/reports", elastic(a.archiveReport))
 	mux.HandleFunc("GET /api/pocs/{id}/reports", a.requireAuth(a.listReports))
 	mux.HandleFunc("GET /api/pocs/{id}/reports/{reportID}/pdf", a.requireAuth(a.archivedReportPDF))
+
+	// Evidence: staff upload and delete; everyone on the engagement views.
+	mux.HandleFunc("POST /api/pocs/{id}/evidence", elastic(a.uploadEvidence))
+	mux.HandleFunc("GET /api/pocs/{id}/evidence", a.requireAuth(a.listEvidence))
+	mux.HandleFunc("GET /api/pocs/{id}/evidence/{evidenceID}/file", a.requireAuth(a.downloadEvidence))
+	mux.HandleFunc("DELETE /api/pocs/{id}/evidence/{evidenceID}", elastic(a.deleteEvidence))
 
 	// Everything that is not an API route is the single-page app.
 	mux.Handle("/", webui.Handler())

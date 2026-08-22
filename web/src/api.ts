@@ -228,6 +228,19 @@ export interface ActivityEvent {
   detail: Record<string, unknown> | null;
 }
 
+
+export interface Evidence {
+  id: string;
+  filename: string;
+  content_type: string;
+  bytes: number;
+  sha256: string;
+  requirement_id: string | null;
+  demo_event_id: string | null;
+  uploaded_by: string;
+  created_at: string;
+}
+
 export class ApiError extends Error {
   status: number;
   constructor(status: number, message: string) {
@@ -368,6 +381,28 @@ export const api = {
   activity: (poc: string, days = 7) =>
     get<{ events: ActivityEvent[] }>(`/api/pocs/${poc}/activity?days=${days}`)
       .then((r) => r.events ?? []),
+
+  listEvidence: (poc: string, opts?: { requirementId?: string; demoId?: string }) => {
+    const q = new URLSearchParams();
+    if (opts?.requirementId) q.set("requirement_id", opts.requirementId);
+    if (opts?.demoId) q.set("demo_id", opts.demoId);
+    const qs = q.toString();
+    return get<{ evidence: Evidence[] }>(`/api/pocs/${poc}/evidence${qs ? "?" + qs : ""}`)
+      .then((r) => r.evidence ?? []);
+  },
+  uploadEvidence: async (poc: string, file: File, opts?: { requirementId?: string; demoId?: string }) => {
+    const form = new FormData();
+    form.append("file", file);
+    if (opts?.requirementId) form.append("requirement_id", opts.requirementId);
+    if (opts?.demoId) form.append("demo_id", opts.demoId);
+    const res = await fetch(`/api/pocs/${poc}/evidence`, {
+      method: "POST", credentials: "same-origin", body: form,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new ApiError(res.status, data.error ?? `upload failed (${res.status})`);
+    return data as Evidence;
+  },
+  deleteEvidence: (poc: string, id: string) => del(`/api/pocs/${poc}/evidence/${id}`),
 
   invite: (email: string, role: Role, poc_id?: string) =>
     post<{ id: string }>("/api/invites", { email, role, poc_id: poc_id ?? "" }),

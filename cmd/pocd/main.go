@@ -11,6 +11,9 @@ import (
 	"syscall"
 	"time"
 
+	"fmt"
+
+	"poc-toolset/internal/blob"
 	"poc-toolset/internal/config"
 	"poc-toolset/internal/db"
 	"poc-toolset/internal/httpapi"
@@ -63,7 +66,23 @@ func run() error {
 		slog.Warn("session cookies are NOT marked Secure -- acceptable only for local or tailnet development")
 	}
 
-	api := httpapi.New(st, cfg)
+	// Object storage is optional: without it the app runs and the evidence
+	// endpoints say so, rather than the whole server refusing to start.
+	var bs blob.Store
+	if cfg.BlobEndpoint != "" {
+		bs, err = blob.New(ctx, blob.Config{
+			Endpoint: cfg.BlobEndpoint, AccessKey: cfg.BlobAccessKey,
+			SecretKey: cfg.BlobSecretKey, Bucket: cfg.BlobBucket, UseSSL: cfg.BlobUseSSL,
+		})
+		if err != nil {
+			return fmt.Errorf("object storage: %w", err)
+		}
+		slog.Info("object storage connected", "endpoint", cfg.BlobEndpoint, "bucket", cfg.BlobBucket)
+	} else {
+		slog.Warn("object storage not configured -- evidence uploads disabled")
+	}
+
+	api := httpapi.New(st, cfg, bs)
 	go purgeSessions(ctx, st)
 	go api.SweepLimiter(ctx)
 

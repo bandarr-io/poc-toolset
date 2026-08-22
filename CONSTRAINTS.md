@@ -35,10 +35,10 @@ anything entered there as disposable test content until the app has a permanent 
    no generated files kept between requests, no SQLite, no caches on disk that matter.
    A container that writes files it expects to find later is pinned to a VM forever.
 
-   This is the rule most likely to be broken by accident. Two known future pressure
-   points: evidence attachments (roadmap) go to S3-compatible blob storage, not disk;
-   generated report PDFs are streamed to the client or to blob storage, never saved
-   locally and served back.
+   This is the rule most likely to be broken by accident. Evidence attachments go
+   through `internal/blob` (S3 API; MinIO container today, any S3-compatible service
+   after a hosting move) -- never the app container's disk. Generated report PDFs are
+   archived in Postgres and streamed, never saved locally and served back.
 
 ## Locked architectural decisions
 

@@ -57,6 +57,10 @@ Deployed to the development box `nexus` (Raspberry Pi 5, aarch64) at
   into the binary.
 - **Step 7** added the customer-facing PDF report, rendered server-side with
   `github.com/go-pdf/fpdf`. `GET /api/pocs/{id}/report.pdf`.
+- **Evidence attachments**: files on requirements and demos, stored via the S3 API
+  (`internal/blob`; MinIO container on the Pi, data on the NVMe, mirrored by the
+  nightly backup). Staff upload and delete; customers view only -- enforced in the
+  store, not just the UI. Images, video, PDF, text; 200MB cap.
 - **Post-v1 hardening pass**: admin screen (/#/admin) for invites, users, and
   one-time password-reset links; nightly pg_dump on the Pi (03:17, 14-day
   retention, deploy/pi/backup.sh); portfolio aggregates on the engagement list

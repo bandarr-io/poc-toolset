@@ -26,6 +26,22 @@ services:
       timeout: 3s
       retries: 12
 
+  minio:
+    image: minio/minio:latest
+    restart: unless-stopped
+    command: server /data
+    environment:
+      MINIO_ROOT_USER: pocd
+      MINIO_ROOT_PASSWORD: ${MINIO_PASSWORD:?MINIO_PASSWORD is required}
+    volumes:
+      # On the NVMe (/var), never the SD card: recordings are large.
+      - /var/lib/pocd-minio:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
   app:
     build:
       context: ../..
@@ -41,10 +57,17 @@ services:
       SESSION_COOKIE_SECURE: "false"
       # Allowlisted as an admin only while the database has no users at all.
       BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
+      # Evidence object storage (S3 API via the minio service above).
+      BLOB_ENDPOINT: minio:9000
+      BLOB_ACCESS_KEY: pocd
+      BLOB_SECRET_KEY: ${MINIO_PASSWORD}
+      BLOB_BUCKET: evidence
     ports:
       - "${BIND_ADDR:-127.0.0.1}:8080:8080"
     depends_on:
       db:
+        condition: service_healthy
+      minio:
         condition: service_healthy
 
 volumes:

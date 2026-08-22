@@ -22,4 +22,10 @@ mv "$DIR/pocd-$STAMP.sql.gz.part" "$DIR/pocd-$STAMP.sql.gz"
 # Retention: 14 days.
 find "$DIR" -name 'pocd-*.sql.gz' -mtime +14 -delete
 
+# Evidence objects: incremental mirror of the MinIO volume. rsync only moves
+# changed files, so this stays cheap even when recordings accumulate.
+if [ -d /var/lib/pocd-minio ]; then
+  rsync -a --delete /var/lib/pocd-minio/ "$DIR/evidence-mirror/"
+fi
+
 echo "$(date -Is) ok $(du -h "$DIR/pocd-$STAMP.sql.gz" | cut -f1)"

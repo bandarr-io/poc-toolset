@@ -39,6 +39,14 @@ type Config struct {
 	// BootstrapAdminEmail is allowlisted as an admin when the database has no
 	// users at all. Ignored once anyone exists.
 	BootstrapAdminEmail string
+
+	// Object storage for evidence files (S3 API; MinIO today). All optional:
+	// with no endpoint the evidence feature reports itself unconfigured.
+	BlobEndpoint  string
+	BlobAccessKey string
+	BlobSecretKey string
+	BlobBucket    string
+	BlobUseSSL    bool
 }
 
 func Load() (Config, error) {
@@ -55,6 +63,11 @@ func Load() (Config, error) {
 		TrustProxy:          getbool("TRUST_PROXY", false),
 		SessionTTL:          sessionTTL,
 		BootstrapAdminEmail: os.Getenv("BOOTSTRAP_ADMIN_EMAIL"),
+		BlobEndpoint:        os.Getenv("BLOB_ENDPOINT"),
+		BlobAccessKey:       os.Getenv("BLOB_ACCESS_KEY"),
+		BlobSecretKey:       os.Getenv("BLOB_SECRET_KEY"),
+		BlobBucket:          getenv("BLOB_BUCKET", "evidence"),
+		BlobUseSSL:          getbool("BLOB_USE_SSL", false),
 	}
 	if c.DatabaseURL == "" {
 		return Config{}, fmt.Errorf("DATABASE_URL is required")
