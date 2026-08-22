@@ -146,45 +146,95 @@ label {
 
 /* ---------------------------------------------------------------- layout */
 
-header.top {
+/* ---------------------------------------------------------------- shell */
+
+.shell { display: flex; min-height: 100vh; }
+
+/* The side rail: obsidian on obsidian, separated by a hairline, collapsible.
+   (The Warp reference is top-bar-only; the sidebar is a deliberate layout
+   override -- it keeps the reference's surface and type language.) */
+aside.side {
+  width: 224px;
+  flex-shrink: 0;
   display: flex;
-  align-items: center;
-  gap: 24px;
-  padding: 14px 24px;
-  background: var(--color-obsidian);
+  flex-direction: column;
   position: sticky;
   top: 0;
-  z-index: 20;
-  /* The reference bar floats on the void: no border, no shadow. */
+  height: 100vh;
+  background: var(--color-obsidian);
+  border-right: 1px solid var(--color-onyx);
+  transition: width 150ms ease, transform 150ms ease;
+  overflow: hidden;
 }
-header.top .brand {
-  font-weight: 600;
+aside.side.collapsed { width: 0; border-right: none; }
+
+.side-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 14px 20px 18px;
+  white-space: nowrap;
+}
+.side-toggle, .side-open {
+  border: 1px solid var(--color-carbon);
+  background: transparent;
+  color: var(--color-ash);
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 7px;
+  line-height: 1;
+  font-size: 12px;
+}
+.side-toggle:hover, .side-open:hover { color: var(--color-bone); border-color: var(--color-ash-mid); }
+.side-open { position: fixed; top: 16px; left: 16px; z-index: 30; background: var(--color-graphite); }
+
+.side-nav { display: flex; flex-direction: column; padding: 0 10px; gap: 2px; }
+.side-nav button {
+  border: none;
+  background: none;
+  border-radius: 7px;
+  text-align: left;
+  padding: 7px 12px;
+  color: var(--color-ash);
   font-size: 14px;
   letter-spacing: -0.14px;
+  white-space: nowrap;
+  border-left: 2px solid transparent;
+}
+.side-nav button:hover { color: var(--color-ash-light); background: var(--color-graphite); }
+.side-nav button[aria-current="true"] {
   color: var(--color-bone);
+  font-weight: 600;
+  background: var(--color-graphite);
+  border-left-color: var(--color-violet);
 }
-header.top .brand::before {
-  /* A 2x2 grid glyph in the violet, echoing the product-mark convention. */
-  content: "";
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  margin-right: 9px;
-  border-radius: 2px;
-  box-shadow: 5px 0 0 0 var(--color-violet), 0 5px 0 0 var(--color-violet),
-              5px 5px 0 0 var(--color-violet);
-  background: var(--color-violet);
-  transform: translateY(-4px) scale(0.62);
+.side-label {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--color-iron);
+  padding: 18px 12px 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-header.top .spacer { flex: 1; }
-header.top .who { color: var(--color-ash); font-size: 12px; letter-spacing: 0.12px; }
-header.top button.link { color: var(--color-ash); font-size: 14px; }
-header.top button.link:hover { color: var(--color-bone); }
+
+.side-foot {
+  margin-top: auto;
+  padding: 14px 18px 18px;
+  border-top: 1px solid var(--color-onyx);
+  white-space: nowrap;
+}
+.side-foot .who { font-size: 12px; color: var(--color-ash-mid); margin-bottom: 10px; }
+.side-foot button { font-size: 12px; padding: 5px 14px; }
+
+.content { flex: 1; min-width: 0; }
 
 main {
-  padding: 32px 24px 64px;
-  max-width: var(--page-max-width);
-  margin: 0 auto;
+  padding: 28px 32px 64px;
+  /* Full-width layout: the content uses the whole display. */
+  max-width: none;
 }
 
 /* ---------------------------------------------------------------- surfaces */
@@ -218,31 +268,6 @@ h2 {
   line-height: 1.2;
   margin: 32px 0 12px;
   color: var(--color-ash-light);
-}
-
-/* ---------------------------------------------------------------- tabs */
-
-.tabs {
-  display: flex;
-  gap: 4px;
-  border-bottom: 1px solid var(--color-onyx);
-  margin-bottom: 24px;
-}
-.tabs button {
-  border: none;
-  background: none;
-  border-radius: 0;
-  border-bottom: 1px solid transparent;
-  margin-bottom: -1px;
-  padding: 9px 14px;
-  color: var(--color-ash);
-  font-size: 14px;
-}
-.tabs button:hover { color: var(--color-ash-light); }
-.tabs button[aria-selected="true"] {
-  color: var(--color-bone);
-  border-bottom-color: var(--color-bone);
-  font-weight: 600;
 }
 
 /* ---------------------------------------------------------------- tables */

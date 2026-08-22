@@ -118,6 +118,10 @@ if it fails, tenancy is broken, whatever else passes.
   chromatic because state is data, and Matter is substituted with bundled Inter.
 - Dark-only. Do not reintroduce a light theme without a sanctioned light variant
   of the design reference.
+- Layout: a collapsible left side rail (state in localStorage) with full-width
+  content -- a deliberate user override of the reference's top-bar-only rule. The
+  active tab lives in the route (`#/pocs/:id/:tab`), so sidebar links are real
+  navigation and tabs deep-link.
 - The scorecard is a server-side aggregate (`GET /api/pocs/{id}/scorecard`), not
   something the client derives from whichever rows it loaded. Step 7's PDF reads the
   same numbers. The small summary bar above the requirements table is the exception:

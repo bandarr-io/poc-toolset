@@ -9,16 +9,15 @@ import RunPanel from "./RunPanel";
 import SyncPanel from "./SyncPanel";
 import CatalogPanel from "./CatalogPanel";
 
-type Tab = "scorecard" | "sync" | "requirements" | "run" | "sections" | "teams" | "usecases" | "library";
+export type Tab = "scorecard" | "sync" | "requirements" | "run" | "sections" | "teams" | "usecases" | "library";
 
 export default function POCDetail({
-  pocId, user, onBack, onOpenPOC,
-}: { pocId: string; user: User; onBack: () => void; onOpenPOC: (id: string) => void }) {
+  pocId, user, tab, onOpenPOC,
+}: { pocId: string; user: User; tab: Tab; onOpenPOC: (id: string) => void }) {
   const [poc, setPOC] = useState<POC | null>(null);
   const [teams, setTeams] = useState<Team[]>([]);
   const [sections, setSections] = useState<Section[]>([]);
   const [requirements, setRequirements] = useState<Requirement[]>([]);
-  const [tab, setTab] = useState<Tab>("scorecard");
   const [err, setErr] = useState("");
 
   const staff = isElastic(user);
@@ -42,25 +41,11 @@ export default function POCDetail({
   if (err) return <div className="err">{err}</div>;
   if (!poc) return <p className="muted">Loading…</p>;
 
-  const tabs: [Tab, string][] = staff
-    ? [["scorecard", "Scorecard"], ["sync", "Sync"], ["requirements", "Requirements"],
-       ["run", "Run"], ["sections", "Sections"], ["teams", "Teams"], ["usecases", "Use cases"],
-       ["library", "Library"]]
-    : [["scorecard", "Scorecard"], ["sync", "Sync"], ["requirements", "Requirements"],
-       ["run", "Schedule"], ["usecases", "Use cases"]];
-
   return (
     <>
-      <div className="row" style={{ marginBottom: 12 }}>
-        <button onClick={onBack}>← Engagements</button>
+      <div className="row" style={{ marginBottom: 20 }}>
         <h1 className="grow" style={{ margin: 0 }}>{poc.customer_name}</h1>
         {staff && <CloneButton pocId={pocId} onCloned={onOpenPOC} />}
-      </div>
-
-      <div className="tabs">
-        {tabs.map(([id, label]) => (
-          <button key={id} aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>
-        ))}
       </div>
 
       {tab === "scorecard" && <Scorecard pocId={pocId} />}
@@ -71,7 +56,7 @@ export default function POCDetail({
       {tab === "requirements" && (
         <RequirementsTable
           pocId={pocId} user={user} teams={teams} sections={sections}
-          onNeedSections={() => setTab("sections")}
+          onNeedSections={() => { window.location.hash = `/pocs/${pocId}/sections`; }}
         />
       )}
       {tab === "sections" && staff && (
