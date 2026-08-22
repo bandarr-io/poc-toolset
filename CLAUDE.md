@@ -55,6 +55,10 @@ Deployed to the development box `nexus` (Raspberry Pi 5, aarch64) at
   teams, sections, requirements with the fit / demonstrated / confirmed split, and
   use cases. The frontend is a plain React SPA -- deliberately not EUI -- compiled
   into the binary.
+- **Step 4** added the scorecard and comment threads: a server-side aggregate with
+  per-section, per-team, and per-priority counts, a pass/fail verdict derived from
+  the universal requirements, client-side filters, and a discussion thread on each
+  requirement that both sides can read.
 
 Commercial PaaS was evaluated and set aside; if the tool is adopted it moves to an
 Elastic-provided environment. No real customer engagement data belongs on the
@@ -93,5 +97,11 @@ if it fails, tenancy is broken, whatever else passes.
   nowhere else. It takes the viewer so the rule lives in one function.
 - Teams belong to a POC. There are no global team codes.
 - The frontend is plain React. No component library, no EUI -- a deliberate choice.
-- Rollups shown in the UI are computed from the loaded rows, never fetched as
-  stored totals.
+- The scorecard is a server-side aggregate (`GET /api/pocs/{id}/scorecard`), not
+  something the client derives from whichever rows it loaded. Step 7's PDF reads the
+  same numbers. The small summary bar above the requirements table is the exception:
+  it is a convenience over the loaded rows and deliberately ignores active filters.
+- Comments are visible to everyone on the engagement, customers included. Elastic
+  prose the customer must not see belongs in `elastic_only_notes`.
+- An operator cannot delete a customer's comment; authors delete their own, admins
+  delete any. The thread is a record, not something one side edits.

@@ -1,0 +1,248 @@
+package store
+
+import (
+	"context"
+	"fmt"
+	"strings"
+)
+
+// ---------------------------------------------------------------- scorecard
+
+// Scorecard computes every number from the current rows. Nothing is stored and
+// nothing is cached: the workbook this replaces kept its totals by hand and they
+// were already inconsistent with the rows beneath them.
+func (s *Store) Scorecard(ctx context.Context, u User, pocID string) (Scorecard, error) {
+	if err := s.canRead(ctx, u, pocID); err != nil {
+		return Scorecard{}, err
+	}
+
+	var sc Scorecard
+	err := s.db.QueryRowContext(ctx, `
+		SELECT count(*),
+		       count(*) FILTER (WHERE fit = 'meets'),
+		       count(*) FILTER (WHERE demonstrated_on IS NOT NULL),
+		       count(*) FILTER (WHERE customer_confirmation = 'confirmed'),
+		       count(*) FILTER (WHERE customer_confirmation = 'rejected'),
+		       count(*) FILTER (WHERE reviewed_internal),
+		       count(*) FILTER (WHERE is_universal),
+		       count(*) FILTER (WHERE is_universal AND customer_confirmation = 'confirmed'),
+		       count(*) FILTER (WHERE is_universal AND demonstrated_on IS NOT NULL)
+		  FROM requirements WHERE poc_id = $1`, pocID).
+		Scan(&sc.Total, &sc.FitMeets, &sc.Demonstrated, &sc.Confirmed, &sc.Rejected,
+			&sc.Reviewed, &sc.UniversalTotal, &sc.UniversalConfirmed, &sc.UniversalDemonstrated)
+	if err != nil {
+		return Scorecard{}, fmt.Errorf("scorecard totals: %w", err)
+	}
+
+	sc.Verdict, err = s.verdict(ctx, pocID, sc)
+	if err != nil {
+		return Scorecard{}, err
+	}
+
+	if sc.Sections, err = s.sectionScores(ctx, pocID); err != nil {
+		return Scorecard{}, err
+	}
+	if sc.ByPriority, err = s.priorityCounts(ctx, pocID); err != nil {
+		return Scorecard{}, err
+	}
+	if sc.ByTeam, err = s.teamScores(ctx, pocID); err != nil {
+		return Scorecard{}, err
+	}
+	return sc, nil
+}
+
+// verdict reports the engagement outcome from the universal requirements alone.
+// Anything rejected fails it; everything confirmed passes; otherwise it is still
+// open. With no universal requirements marked, there is no bar to judge against.
+func (s *Store) verdict(ctx context.Context, pocID string, sc Scorecard) (string, error) {
+	if sc.UniversalTotal == 0 {
+		return "undefined", nil
+	}
+	var rejected int
+	if err := s.db.QueryRowContext(ctx,
+		`SELECT count(*) FROM requirements
+		  WHERE poc_id = $1 AND is_universal AND customer_confirmation = 'rejected'`,
+		pocID).Scan(&rejected); err != nil {
+		return "", fmt.Errorf("verdict: %w", err)
+	}
+	switch {
+	case rejected > 0:
+		return "fail", nil
+	case sc.UniversalConfirmed == sc.UniversalTotal:
+		return "pass", nil
+	default:
+		return "pending", nil
+	}
+}
+
+func (s *Store) sectionScores(ctx context.Context, pocID string) ([]SectionScore, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT sec.id, sec.name, sec.position,
+		       count(r.id),
+		       count(r.id) FILTER (WHERE r.fit = 'meets'),
+		       count(r.id) FILTER (WHERE r.demonstrated_on IS NOT NULL),
+		       count(r.id) FILTER (WHERE r.customer_confirmation = 'confirmed'),
+		       count(r.id) FILTER (WHERE r.customer_confirmation = 'rejected'),
+		       count(r.id) FILTER (WHERE r.reviewed_internal)
+		  FROM sections sec
+		  LEFT JOIN requirements r ON r.section_id = sec.id AND r.poc_id = sec.poc_id
+		 WHERE sec.poc_id = $1
+		 GROUP BY sec.id
+		 ORDER BY sec.position, lower(sec.name)`, pocID)
+	if err != nil {
+		return nil, fmt.Errorf("section scores: %w", err)
+	}
+	defer rows.Close()
+
+	out := []SectionScore{}
+	for rows.Next() {
+		var v SectionScore
+		if err := rows.Scan(&v.SectionID, &v.Name, &v.Position, &v.Total, &v.FitMeets,
+			&v.Demonstrated, &v.Confirmed, &v.Rejected, &v.Reviewed); err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) priorityCounts(ctx context.Context, pocID string) (map[string]int, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT priority, count(*) FROM requirements WHERE poc_id = $1 GROUP BY priority`, pocID)
+	if err != nil {
+		return nil, fmt.Errorf("priority counts: %w", err)
+	}
+	defer rows.Close()
+
+	out := map[string]int{}
+	for rows.Next() {
+		var p string
+		var n int
+		if err := rows.Scan(&p, &n); err != nil {
+			return nil, err
+		}
+		out[p] = n
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) teamScores(ctx context.Context, pocID string) ([]TeamScore, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT t.code, t.name,
+		       count(r.id),
+		       count(r.id) FILTER (WHERE r.customer_confirmation = 'confirmed')
+		  FROM teams t
+		  LEFT JOIN requirement_teams rt ON rt.team_id = t.id
+		  LEFT JOIN requirements r       ON r.id = rt.requirement_id
+		 WHERE t.poc_id = $1
+		 GROUP BY t.id
+		 ORDER BY t.position, lower(t.code)`, pocID)
+	if err != nil {
+		return nil, fmt.Errorf("team scores: %w", err)
+	}
+	defer rows.Close()
+
+	out := []TeamScore{}
+	for rows.Next() {
+		var v TeamScore
+		if err := rows.Scan(&v.Code, &v.Name, &v.Total, &v.Confirmed); err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
+// ---------------------------------------------------------------- comments
+
+// ListComments returns the thread for one requirement, or the whole engagement
+// when requirementID is empty. Everyone who can see the POC sees every comment.
+func (s *Store) ListComments(ctx context.Context, u User, pocID, requirementID string) ([]Comment, error) {
+	if err := s.canRead(ctx, u, pocID); err != nil {
+		return nil, err
+	}
+	q := `SELECT id, poc_id, requirement_id, author_id, author_email, author_name, body, created_at
+	        FROM comments WHERE poc_id = $1`
+	args := []any{pocID}
+	if requirementID != "" {
+		q += ` AND requirement_id = $2`
+		args = append(args, requirementID)
+	}
+	q += ` ORDER BY created_at`
+
+	rows, err := s.db.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, fmt.Errorf("list comments: %w", err)
+	}
+	defer rows.Close()
+
+	out := []Comment{}
+	for rows.Next() {
+		var c Comment
+		if err := rows.Scan(&c.ID, &c.POCID, &c.RequirementID, &c.AuthorID,
+			&c.AuthorEmail, &c.AuthorName, &c.Body, &c.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// AddComment posts to the thread. Customers may comment -- it is one of the two
+// things they can do besides read.
+func (s *Store) AddComment(ctx context.Context, u User, pocID, requirementID, body string) (Comment, error) {
+	if err := s.canRead(ctx, u, pocID); err != nil {
+		return Comment{}, err
+	}
+	body = strings.TrimSpace(body)
+	if body == "" {
+		return Comment{}, fmt.Errorf("a comment cannot be empty")
+	}
+	if len(body) > 10000 {
+		return Comment{}, fmt.Errorf("a comment cannot be longer than 10000 characters")
+	}
+
+	var req any
+	if requirementID != "" {
+		req = requirementID
+	}
+	name := u.DisplayName
+	if name == "" {
+		name = u.Email
+	}
+
+	var c Comment
+	err := s.db.QueryRowContext(ctx,
+		`INSERT INTO comments (poc_id, requirement_id, author_id, author_email, author_name, body)
+		 VALUES ($1, $2, $3, $4, $5, $6)
+		 RETURNING id, poc_id, requirement_id, author_id, author_email, author_name, body, created_at`,
+		pocID, req, u.ID, u.Email, name, body).
+		Scan(&c.ID, &c.POCID, &c.RequirementID, &c.AuthorID, &c.AuthorEmail, &c.AuthorName, &c.Body, &c.CreatedAt)
+	if err != nil {
+		return Comment{}, fmt.Errorf("add comment: %w", err)
+	}
+	return c, nil
+}
+
+// DeleteComment removes a comment. Authors may remove their own; admins may
+// remove any. An operator cannot delete a customer's comment -- the thread is a
+// record, not something one side edits.
+func (s *Store) DeleteComment(ctx context.Context, u User, pocID, commentID string) error {
+	if err := s.canRead(ctx, u, pocID); err != nil {
+		return err
+	}
+	q := `DELETE FROM comments WHERE poc_id = $1 AND id = $2`
+	args := []any{pocID, commentID}
+	if !u.IsAdmin() {
+		q += ` AND author_id = $3`
+		args = append(args, u.ID)
+	}
+	res, err := s.db.ExecContext(ctx, q, args...)
+	if err != nil {
+		return fmt.Errorf("delete comment: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}

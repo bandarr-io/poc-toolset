@@ -4,8 +4,9 @@ import RequirementsTable from "./RequirementsTable";
 import TeamsPanel from "./TeamsPanel";
 import SectionsPanel from "./SectionsPanel";
 import UseCasesPanel from "./UseCasesPanel";
+import Scorecard from "./Scorecard";
 
-type Tab = "requirements" | "sections" | "teams" | "usecases";
+type Tab = "scorecard" | "requirements" | "sections" | "teams" | "usecases";
 
 export default function POCDetail({
   pocId, user, onBack,
@@ -13,7 +14,7 @@ export default function POCDetail({
   const [poc, setPOC] = useState<POC | null>(null);
   const [teams, setTeams] = useState<Team[]>([]);
   const [sections, setSections] = useState<Section[]>([]);
-  const [tab, setTab] = useState<Tab>("requirements");
+  const [tab, setTab] = useState<Tab>("scorecard");
   const [err, setErr] = useState("");
 
   const staff = isElastic(user);
@@ -37,8 +38,9 @@ export default function POCDetail({
   if (!poc) return <p className="muted">Loading…</p>;
 
   const tabs: [Tab, string][] = staff
-    ? [["requirements", "Requirements"], ["sections", "Sections"], ["teams", "Teams"], ["usecases", "Use cases"]]
-    : [["requirements", "Requirements"], ["usecases", "Use cases"]];
+    ? [["scorecard", "Scorecard"], ["requirements", "Requirements"], ["sections", "Sections"],
+       ["teams", "Teams"], ["usecases", "Use cases"]]
+    : [["scorecard", "Scorecard"], ["requirements", "Requirements"], ["usecases", "Use cases"]];
 
   return (
     <>
@@ -53,6 +55,7 @@ export default function POCDetail({
         ))}
       </div>
 
+      {tab === "scorecard" && <Scorecard pocId={pocId} />}
       {tab === "requirements" && (
         <RequirementsTable
           pocId={pocId} user={user} teams={teams} sections={sections}

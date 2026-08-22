@@ -3,6 +3,7 @@ import {
   api, DEMO_OPTIONS, FIT_OPTIONS, isElastic, LABEL, PRIORITY_OPTIONS,
   type Confirmation, type Requirement, type Section, type Team, type User,
 } from "./api";
+import Comments from "./Comments";
 
 /**
  * The data-entry surface. Fast fields (fit, priority, teams, flags) sit inline in
@@ -21,6 +22,14 @@ export default function RequirementsTable({
   const [saving, setSaving] = useState<Record<string, boolean>>({});
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const focusNext = useRef<string | null>(null);
+
+  // Filters are applied client-side: an engagement is tens of requirements, not
+  // thousands, so a round trip per keystroke would be slower than filtering here.
+  // The scorecard tab always reports the unfiltered totals.
+  const [fTeam, setFTeam] = useState("");
+  const [fPriority, setFPriority] = useState("");
+  const [fConfirm, setFConfirm] = useState("");
+  const [fText, setFText] = useState("");
 
   const staff = isElastic(user);
 
@@ -81,10 +90,49 @@ export default function RequirementsTable({
   // date, priority, teams, key, customer = 9.
   const cols = staff ? 10 : 9;
 
+  const visible = reqs.filter((r) => {
+    if (fTeam && !r.team_codes.includes(fTeam)) return false;
+    if (fPriority && r.priority !== fPriority) return false;
+    if (fConfirm && r.customer_confirmation !== fConfirm) return false;
+    if (fText && !r.capability.toLowerCase().includes(fText.toLowerCase())) return false;
+    return true;
+  });
+  const filtered = visible.length !== reqs.length;
+
   return (
     <>
       {errors.new && <div className="err">{errors.new}</div>}
       <Summary reqs={reqs} />
+
+      <div className="card row" style={{ gap: 8, flexWrap: "wrap" }}>
+        <input className="grow" style={{ minWidth: 200 }} placeholder="Filter by capability…"
+          value={fText} onChange={(e) => setFText(e.target.value)} />
+        <select style={{ width: 130 }} value={fTeam} onChange={(e) => setFTeam(e.target.value)}>
+          <option value="">All teams</option>
+          {teams.map((t) => <option key={t.id} value={t.code}>{t.code}</option>)}
+        </select>
+        <select style={{ width: 150 }} value={fPriority} onChange={(e) => setFPriority(e.target.value)}>
+          <option value="">All priorities</option>
+          {PRIORITY_OPTIONS.filter((p) => p !== "unset").map((p) => (
+            <option key={p} value={p}>{LABEL[p]}</option>
+          ))}
+        </select>
+        <select style={{ width: 150 }} value={fConfirm} onChange={(e) => setFConfirm(e.target.value)}>
+          <option value="">Any confirmation</option>
+          {["pending", "confirmed", "rejected"].map((c) => (
+            <option key={c} value={c}>{LABEL[c]}</option>
+          ))}
+        </select>
+        {filtered && (
+          <>
+            <span className="small muted">{visible.length} of {reqs.length}</span>
+            <button className="link" onClick={() => { setFText(""); setFTeam(""); setFPriority(""); setFConfirm(""); }}>
+              Clear
+            </button>
+          </>
+        )}
+      </div>
+
       <div className="tablewrap">
         <table>
           <thead>
@@ -103,10 +151,13 @@ export default function RequirementsTable({
           </thead>
           <tbody>
             {sections.map((sec) => {
-              const rows = reqs.filter((r) => r.section_id === sec.id);
+              const rows = visible.filter((r) => r.section_id === sec.id);
+              // While filtering, a section with no matches is noise.
+              if (filtered && rows.length === 0) return null;
               return (
                 <FragmentSection
                   key={sec.id} sec={sec} rows={rows} cols={cols} staff={staff}
+                  pocId={pocId} user={user}
                   teams={teams} errors={errors} saving={saving} open={open}
                   focusNext={focusNext}
                   onToggle={(id) => setOpen((o) => ({ ...o, [id]: !o[id] }))}
@@ -156,6 +207,7 @@ function Stat({ label, value }: { label: string; value: string }) {
 
 function FragmentSection(props: {
   sec: Section; rows: Requirement[]; cols: number; staff: boolean; teams: Team[];
+  pocId: string; user: User;
   errors: Record<string, string>; saving: Record<string, boolean>; open: Record<string, boolean>;
   focusNext: React.RefObject<string | null>;
   onToggle: (id: string) => void;
@@ -188,8 +240,9 @@ function FragmentSection(props: {
 
 function Row({
   r, staff, teams, errors, saving, open, focusNext, onToggle, onSave, onRemove, onConfirm, cols,
+  pocId, user,
 }: {
-  r: Requirement; staff: boolean; teams: Team[]; cols: number;
+  r: Requirement; staff: boolean; teams: Team[]; cols: number; pocId: string; user: User;
   errors: Record<string, string>; saving: Record<string, boolean>; open: Record<string, boolean>;
   focusNext: React.RefObject<string | null>;
   onToggle: (id: string) => void;
@@ -313,6 +366,7 @@ function Row({
                   Customer confirmation recorded {new Date(r.confirmed_at).toLocaleString()}
                 </div>
               )}
+              <Comments pocId={pocId} requirementId={r.id} user={user} />
             </div>
           </td>
         </tr>

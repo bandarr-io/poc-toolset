@@ -90,6 +90,16 @@ func (a *API) Routes() http.Handler {
 	mux.HandleFunc("PATCH /api/pocs/{id}/use-cases/{ucID}", elastic(a.updateUseCase))
 	mux.HandleFunc("DELETE /api/pocs/{id}/use-cases/{ucID}", elastic(a.deleteUseCase))
 
+	// The scorecard is readable by anyone on the engagement -- the customer sees
+	// the same numbers the Elastic team does.
+	mux.HandleFunc("GET /api/pocs/{id}/scorecard", a.requireAuth(a.scorecard))
+
+	// Comments: customers may post, which with confirmation is the whole of what
+	// they can write.
+	mux.HandleFunc("GET /api/pocs/{id}/comments", a.requireAuth(a.listComments))
+	mux.HandleFunc("POST /api/pocs/{id}/comments", a.requireAuth(a.addComment))
+	mux.HandleFunc("DELETE /api/pocs/{id}/comments/{commentID}", a.requireAuth(a.deleteComment))
+
 	// Everything that is not an API route is the single-page app.
 	mux.Handle("/", webui.Handler())
 

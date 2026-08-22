@@ -13,7 +13,7 @@ todos:
     status: completed
   - id: scorecard-customer
     content: Living scorecard with computed rollups and the fit / demonstrated / confirmed split; customer role limited to read, comment, and confirm.
-    status: pending
+    status: completed
   - id: run-poc
     content: Demo calendar tied to requirements, action items and blockers with owners, weekly sync view.
     status: pending

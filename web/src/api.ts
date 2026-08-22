@@ -84,6 +84,49 @@ export const LABEL: Record<string, string> = {
   elastic_admin: "Admin", elastic_operator: "Operator", customer_user: "Customer",
 };
 
+
+export interface SectionScore {
+  section_id: string;
+  name: string;
+  position: number;
+  total: number;
+  fit_meets: number;
+  demonstrated: number;
+  confirmed: number;
+  rejected: number;
+  reviewed: number;
+}
+
+export interface TeamScore {
+  code: string;
+  name: string;
+  total: number;
+  confirmed: number;
+}
+
+export type Verdict = "pass" | "fail" | "pending" | "undefined";
+
+export interface Scorecard {
+  totals: {
+    requirements: number; fit_meets: number; demonstrated: number;
+    confirmed: number; rejected: number; reviewed: number;
+  };
+  universal: { total: number; confirmed: number; demonstrated: number; verdict: Verdict };
+  sections: SectionScore[];
+  by_priority: Record<string, number>;
+  by_team: TeamScore[];
+}
+
+export interface Comment {
+  id: string;
+  requirement_id: string | null;
+  author_id: string | null;
+  author_name: string;
+  author_email: string;
+  body: string;
+  created_at: string;
+}
+
 export class ApiError extends Error {
   status: number;
   constructor(status: number, message: string) {
@@ -157,6 +200,16 @@ export const api = {
   updateUseCase: (poc: string, id: string, uc: Partial<UseCase>) =>
     patch<UseCase>(`/api/pocs/${poc}/use-cases/${id}`, uc),
   deleteUseCase: (poc: string, id: string) => del(`/api/pocs/${poc}/use-cases/${id}`),
+
+  scorecard: (poc: string) => get<Scorecard>(`/api/pocs/${poc}/scorecard`),
+
+  listComments: (poc: string, requirementId?: string) =>
+    get<{ comments: Comment[] }>(
+      `/api/pocs/${poc}/comments` + (requirementId ? `?requirement_id=${requirementId}` : ""),
+    ).then((r) => r.comments ?? []),
+  addComment: (poc: string, requirement_id: string, body: string) =>
+    post<Comment>(`/api/pocs/${poc}/comments`, { requirement_id, body }),
+  deleteComment: (poc: string, id: string) => del(`/api/pocs/${poc}/comments/${id}`),
 
   invite: (email: string, role: Role, poc_id?: string) =>
     post<{ id: string }>("/api/invites", { email, role, poc_id: poc_id ?? "" }),

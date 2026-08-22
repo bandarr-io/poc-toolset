@@ -178,3 +178,56 @@ type RequirementInput struct {
 	Position         *int
 	TeamCodes        *[]string
 }
+
+type Comment struct {
+	ID            string
+	POCID         string
+	RequirementID sql.NullString
+	AuthorID      sql.NullString
+	AuthorEmail   string
+	AuthorName    string
+	Body          string
+	CreatedAt     time.Time
+}
+
+// SectionScore is one row of the scorecard: the counts for a single section.
+type SectionScore struct {
+	SectionID    string
+	Name         string
+	Position     int
+	Total        int
+	FitMeets     int
+	Demonstrated int
+	Confirmed    int
+	Rejected     int
+	Reviewed     int
+}
+
+// Scorecard is the Overall Metrics sheet, computed rather than typed. Nothing
+// here is stored; every number is a query against the current rows.
+type Scorecard struct {
+	Total        int
+	FitMeets     int
+	Demonstrated int
+	Confirmed    int
+	Rejected     int
+	Reviewed     int
+
+	// The small set of requirements that decide the engagement.
+	UniversalTotal        int
+	UniversalConfirmed    int
+	UniversalDemonstrated int
+	// pass | fail | pending | undefined
+	Verdict string
+
+	Sections   []SectionScore
+	ByPriority map[string]int
+	ByTeam     []TeamScore
+}
+
+type TeamScore struct {
+	Code      string
+	Name      string
+	Total     int
+	Confirmed int
+}

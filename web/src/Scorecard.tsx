@@ -1,0 +1,171 @@
+import { useEffect, useState } from "react";
+import { api, LABEL, PRIORITY_OPTIONS, type Scorecard as SC, type Verdict } from "./api";
+
+/**
+ * The Overall Metrics sheet, computed. Every number here comes from the server
+ * aggregate on each load -- nothing is stored, and nothing is derived from
+ * whichever rows the requirements table happens to have in memory.
+ */
+export default function Scorecard({ pocId }: { pocId: string }) {
+  const [sc, setSC] = useState<SC | null>(null);
+  const [err, setErr] = useState("");
+
+  useEffect(() => {
+    api.scorecard(pocId).then(setSC).catch((e) => setErr(e.message));
+  }, [pocId]);
+
+  if (err) return <div className="err">{err}</div>;
+  if (!sc) return <p className="muted">Loading…</p>;
+
+  const t = sc.totals;
+  return (
+    <>
+      <VerdictBanner v={sc.universal.verdict} confirmed={sc.universal.confirmed} total={sc.universal.total} />
+
+      <div className="card row" style={{ gap: 28, flexWrap: "wrap" }}>
+        <Big label="Requirements" value={t.requirements} />
+        <Big label="Elastic meets" value={t.fit_meets} of={t.requirements} />
+        <Big label="Demonstrated" value={t.demonstrated} of={t.requirements} />
+        <Big label="Customer confirmed" value={t.confirmed} of={t.requirements} />
+        {t.rejected > 0 && <Big label="Rejected" value={t.rejected} of={t.requirements} bad />}
+        <Big label="Reviewed internally" value={t.reviewed} of={t.requirements} />
+      </div>
+
+      <h2>By section</h2>
+      <div className="tablewrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Section</th><th style={{ width: 70 }}>Total</th>
+              <th style={{ width: 110 }}>Meets</th><th style={{ width: 110 }}>Shown</th>
+              <th style={{ width: 110 }}>Confirmed</th><th style={{ width: 200 }}>Progress</th>
+            </tr>
+          </thead>
+          <tbody>
+            {sc.sections.map((s) => (
+              <tr key={s.section_id}>
+                <td>{s.name}</td>
+                <td>{s.total}</td>
+                <td>{fraction(s.fit_meets, s.total)}</td>
+                <td>{fraction(s.demonstrated, s.total)}</td>
+                <td>
+                  {fraction(s.confirmed, s.total)}
+                  {s.rejected > 0 && <span className="pill bad" style={{ marginLeft: 6 }}>{s.rejected} rejected</span>}
+                </td>
+                <td><Bar done={s.confirmed} shown={s.demonstrated} total={s.total} /></td>
+              </tr>
+            ))}
+            {sc.sections.length === 0 && (
+              <tr><td colSpan={6} className="muted">No sections yet.</td></tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="row" style={{ gap: 16, alignItems: "flex-start", flexWrap: "wrap" }}>
+        <div className="grow" style={{ minWidth: 280 }}>
+          <h2>By customer priority</h2>
+          <div className="tablewrap">
+            <table style={{ minWidth: 0 }}>
+              <thead><tr><th>Priority</th><th style={{ width: 80 }}>Count</th></tr></thead>
+              <tbody>
+                {PRIORITY_OPTIONS.filter((p) => sc.by_priority[p]).reverse().map((p) => (
+                  <tr key={p}><td>{LABEL[p]}</td><td>{sc.by_priority[p]}</td></tr>
+                ))}
+                {Object.keys(sc.by_priority).length === 0 && (
+                  <tr><td colSpan={2} className="muted">Nothing yet.</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div className="grow" style={{ minWidth: 320 }}>
+          <h2>By team</h2>
+          <div className="tablewrap">
+            <table style={{ minWidth: 0 }}>
+              <thead>
+                <tr><th style={{ width: 70 }}>Code</th><th>Team</th><th style={{ width: 80 }}>Reqs</th><th style={{ width: 110 }}>Confirmed</th></tr>
+              </thead>
+              <tbody>
+                {sc.by_team.map((t) => (
+                  <tr key={t.code}>
+                    <td><code>{t.code}</code></td>
+                    <td>{t.name}</td>
+                    <td>{t.total}</td>
+                    <td>{fraction(t.confirmed, t.total)}</td>
+                  </tr>
+                ))}
+                {sc.by_team.length === 0 && (
+                  <tr><td colSpan={4} className="muted">No teams yet.</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function VerdictBanner({ v, confirmed, total }: { v: Verdict; confirmed: number; total: number }) {
+  const copy: Record<Verdict, { title: string; body: string; cls: string }> = {
+    pass: {
+      title: "Pass",
+      body: `All ${total} requirements that decide this engagement are confirmed by the customer.`,
+      cls: "ok",
+    },
+    fail: {
+      title: "Fail",
+      body: "The customer rejected at least one of the requirements that decide this engagement.",
+      cls: "bad",
+    },
+    pending: {
+      title: "Open",
+      body: `${confirmed} of ${total} deciding requirements confirmed. The outcome is not settled.`,
+      cls: "warn",
+    },
+    undefined: {
+      title: "No pass/fail bar set",
+      body: "Mark the requirements that decide the outcome with the Key column to get a verdict.",
+      cls: "",
+    },
+  };
+  const c = copy[v];
+  return (
+    <div className="card row" style={{ gap: 14 }}>
+      <span className={`pill ${c.cls}`} style={{ fontSize: 13, padding: "4px 12px" }}>{c.title}</span>
+      <span className="muted">{c.body}</span>
+    </div>
+  );
+}
+
+function Big({ label, value, of, bad }: { label: string; value: number; of?: number; bad?: boolean }) {
+  return (
+    <div>
+      <div className="muted" style={{ fontSize: 11 }}>{label}</div>
+      <div style={{ fontSize: 22, fontWeight: 650, color: bad ? "var(--bad)" : undefined }}>
+        {value}
+        {of !== undefined && <span className="muted" style={{ fontSize: 14, fontWeight: 400 }}> / {of}</span>}
+      </div>
+    </div>
+  );
+}
+
+function fraction(n: number, of: number) {
+  if (of === 0) return <span className="muted">—</span>;
+  return <>{n} <span className="muted small">/ {of}</span></>;
+}
+
+/** Confirmed fills solid; demonstrated-but-unconfirmed shows as a lighter band. */
+function Bar({ done, shown, total }: { done: number; shown: number; total: number }) {
+  if (total === 0) return <span className="muted">—</span>;
+  const pct = (n: number) => `${Math.round((n / total) * 100)}%`;
+  return (
+    <div style={{ height: 8, background: "var(--bg-subtle)", borderRadius: 999, overflow: "hidden", border: "1px solid var(--border)" }}>
+      <div style={{ width: pct(Math.max(shown, done)), height: "100%", background: "var(--border-strong)" }}>
+        <div style={{ width: total ? `${(done / Math.max(shown, done, 1)) * 100}%` : 0, height: "100%", background: "var(--ok)" }} />
+      </div>
+    </div>
+  );
+}
