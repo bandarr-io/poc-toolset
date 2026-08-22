@@ -71,41 +71,46 @@ export default function App() {
 
   return (
     <div className="shell">
+      {/* Collapsed, the rail narrows to a slim strip rather than vanishing, so
+          the toggle never floats over content. The brand glyph IS the toggle. */}
       <aside className={"side" + (collapsed ? " collapsed" : "")}>
         <div className="side-head">
-          <button className="side-toggle" title="Collapse navigation" onClick={toggleSide}>⟨</button>
-          <span className="brand">POC Toolset</span>
+          <button className="glyph" onClick={toggleSide}
+            title={collapsed ? "Expand navigation" : "Collapse navigation"}
+            aria-label={collapsed ? "Expand navigation" : "Collapse navigation"} />
+          {!collapsed && <span className="brand">POC Toolset</span>}
         </div>
 
-        <nav className="side-nav">
-          <button aria-current={!pocId} onClick={() => navigate("/")}>Engagements</button>
+        {!collapsed && (
+          <>
+            <nav className="side-nav">
+              <button aria-current={!pocId} onClick={() => navigate("/")}>Engagements</button>
 
-          {pocId && (
-            <>
-              <div className="side-label">{currentPOC?.customer_name ?? "Engagement"}</div>
-              {tabs.map(([id, label]) => (
-                <button key={id} aria-current={tab === id}
-                  onClick={() => navigate(`/pocs/${pocId}/${id}`)}>
-                  {label}
-                </button>
-              ))}
-            </>
-          )}
-        </nav>
+              {pocId && (
+                <>
+                  <div className="side-label">{currentPOC?.customer_name ?? "Engagement"}</div>
+                  {tabs.map(([id, label]) => (
+                    <button key={id} aria-current={tab === id}
+                      onClick={() => navigate(`/pocs/${pocId}/${id}`)}>
+                      {label}
+                    </button>
+                  ))}
+                </>
+              )}
+            </nav>
 
-        <div className="side-foot">
-          <div className="who">
-            {user.display_name || user.email}
-            <span className="muted"> · {LABEL[user.role]}</span>
-          </div>
-          <button onClick={async () => { await api.logout(); setUser(null); }}>Sign out</button>
-        </div>
+            <div className="side-foot">
+              <div className="who">
+                {user.display_name || user.email}
+                <span className="muted"> · {LABEL[user.role]}</span>
+              </div>
+              <button onClick={async () => { await api.logout(); setUser(null); }}>Sign out</button>
+            </div>
+          </>
+        )}
       </aside>
 
       <div className="content">
-        {collapsed && (
-          <button className="side-open" title="Open navigation" onClick={toggleSide}>⟩</button>
-        )}
         <main>
           {pocId ? (
             <POCDetail

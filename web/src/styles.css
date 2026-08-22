@@ -166,28 +166,50 @@ aside.side {
   transition: width 150ms ease, transform 150ms ease;
   overflow: hidden;
 }
-aside.side.collapsed { width: 0; border-right: none; }
+aside.side.collapsed { width: 52px; }
 
 .side-head {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 16px 14px 20px 18px;
+  padding: 16px 14px 20px 15px;
   white-space: nowrap;
 }
-.side-toggle, .side-open {
-  border: 1px solid var(--color-carbon);
-  background: transparent;
-  color: var(--color-ash);
-  width: 26px;
-  height: 26px;
-  padding: 0;
-  border-radius: 7px;
-  line-height: 1;
-  font-size: 12px;
+
+.side-head .brand {
+  font-weight: 600;
+  font-size: 14px;
+  letter-spacing: -0.14px;
+  color: var(--color-bone);
 }
-.side-toggle:hover, .side-open:hover { color: var(--color-bone); border-color: var(--color-ash-mid); }
-.side-open { position: fixed; top: 16px; left: 16px; z-index: 30; background: var(--color-graphite); }
+
+/* The brand glyph doubles as the collapse toggle: a 2x2 violet grid that dims
+   at rest and brightens on hover, echoing the reference's product-mark motif. */
+button.glyph {
+  position: relative;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  background: none;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+button.glyph::before {
+  content: "";
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 1.5px;
+  background: var(--color-violet);
+  box-shadow: 8px 0 0 0 var(--color-violet), 0 8px 0 0 var(--color-violet),
+              8px 8px 0 0 var(--color-violet);
+  opacity: 0.75;
+  transition: opacity 150ms ease;
+}
+button.glyph:hover::before { opacity: 1; }
 
 .side-nav { display: flex; flex-direction: column; padding: 0 10px; gap: 2px; }
 .side-nav button {
