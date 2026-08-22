@@ -57,6 +57,13 @@ Deployed to the development box `nexus` (Raspberry Pi 5, aarch64) at
   into the binary.
 - **Step 7** added the customer-facing PDF report, rendered server-side with
   `github.com/go-pdf/fpdf`. `GET /api/pocs/{id}/report.pdf`.
+- **Post-v1 hardening pass**: admin screen (/#/admin) for invites, users, and
+  one-time password-reset links; nightly pg_dump on the Pi (03:17, 14-day
+  retention, deploy/pi/backup.sh); portfolio aggregates on the engagement list
+  with an active/closed/archived lifecycle; immutable report archive in
+  Postgres (insert and read only); staff-only activity feed from the audit log;
+  copy-as-markdown weekly digest. Automated digest email still waits on an
+  SES/Resend account.
 - **Post-v1**: use cases link to the requirements they exercise
   (`use_case_requirements`). The report renders "Exercises N requirements, M
   confirmed" under each use case; links travel with a clone (they are shape, not
