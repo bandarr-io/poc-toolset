@@ -46,6 +46,17 @@ export default function POCDetail({
     <>
       <div className="row" style={{ marginBottom: 20 }}>
         <h1 className="grow" style={{ margin: 0 }}>{poc.customer_name}</h1>
+        {staff && (
+          <select
+            style={{ width: 120 }} value={poc.status}
+            title="Engagement lifecycle. Closing stamps the close date; reopening clears it."
+            onChange={(e) => api.setPOCStatus(pocId, e.target.value).then(reload)}
+          >
+            <option value="active">Active</option>
+            <option value="closed">Closed</option>
+            <option value="archived">Archived</option>
+          </select>
+        )}
         {staff && <CloneButton pocId={pocId} onCloned={onOpenPOC} />}
       </div>
 

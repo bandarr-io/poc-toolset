@@ -197,6 +197,18 @@ export interface OpenInvite {
   expires_at: string | null;
 }
 
+
+export interface PortfolioPOC extends POC {
+  total: number;
+  confirmed: number;
+  rejected: number;
+  verdict: Verdict;
+  blocked: number;
+  overdue: number;
+  next_demo: string | null;
+  closed_on: string | null;
+}
+
 export class ApiError extends Error {
   status: number;
   constructor(status: number, message: string) {
@@ -326,6 +338,9 @@ export const api = {
     post<{ status: string }>("/api/auth/password", { current, new: newPassword }),
   listInvites: () => get<{ invites: OpenInvite[] }>("/api/invites").then((r) => r.invites ?? []),
   revokeInvite: (id: string) => del(`/api/invites/${id}`),
+
+  portfolio: () => get<{ pocs: PortfolioPOC[] }>("/api/portfolio").then((r) => r.pocs ?? []),
+  setPOCStatus: (id: string, status: string) => patch<POC>(`/api/pocs/${id}`, { status }),
 
   invite: (email: string, role: Role, poc_id?: string) =>
     post<{ id: string }>("/api/invites", { email, role, poc_id: poc_id ?? "" }),

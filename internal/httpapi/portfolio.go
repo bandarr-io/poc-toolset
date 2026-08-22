@@ -1,0 +1,61 @@
+package httpapi
+
+import (
+	"net/http"
+
+	"poc-toolset/internal/store"
+)
+
+// portfolio backs the engagement list: every visible POC with its aggregates.
+func (a *API) portfolio(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFrom(r.Context())
+	rows, err := a.store.Portfolio(r.Context(), u)
+	if err != nil {
+		writeStoreErr(w, err, "could not load the portfolio")
+		return
+	}
+	out := make([]map[string]any, 0, len(rows))
+	for _, p := range rows {
+		m := publicPOC(p.POC)
+		m["total"] = p.Total
+		m["confirmed"] = p.Confirmed
+		m["rejected"] = p.Rejected
+		m["verdict"] = p.Verdict
+		m["blocked"] = p.Blocked
+		m["overdue"] = p.Overdue
+		if p.NextDemo.Valid {
+			m["next_demo"] = p.NextDemo.Time
+		} else {
+			m["next_demo"] = nil
+		}
+		if p.ClosedOn.Valid {
+			m["closed_on"] = p.ClosedOn.Time.Format("2006-01-02")
+		} else {
+			m["closed_on"] = nil
+		}
+		out = append(out, m)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"pocs": out})
+}
+
+func (a *API) patchPOC(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFrom(r.Context())
+	var req struct {
+		Status string `json:"status"`
+	}
+	if err := decode(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, errBadInput.Error())
+		return
+	}
+	p, err := a.store.SetPOCStatus(r.Context(), u, r.PathValue("id"), req.Status)
+	if err != nil {
+		writeStoreErr(w, err, "could not update the engagement")
+		return
+	}
+	a.audit(r.Context(), store.AuditEntry{
+		ActorID: u.ID, ActorEmail: u.Email, POCID: p.ID, Action: "poc.status",
+		EntityType: "poc", EntityID: p.ID,
+		Detail: map[string]any{"status": p.Status}, IP: a.clientIP(r),
+	})
+	writeJSON(w, http.StatusOK, publicPOC(p))
+}

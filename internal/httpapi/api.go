@@ -57,6 +57,7 @@ func (a *API) Routes() http.Handler {
 	mux.HandleFunc("GET /api/pocs", a.requireAuth(a.listPOCs))
 	mux.HandleFunc("POST /api/pocs", a.requireRole(a.createPOC, store.RoleAdmin, store.RoleOperator))
 	mux.HandleFunc("GET /api/pocs/{id}", a.requireAuth(a.getPOC))
+	mux.HandleFunc("GET /api/portfolio", a.requireAuth(a.portfolio))
 
 	mux.HandleFunc("POST /api/invites", a.requireRole(a.invite, store.RoleAdmin))
 	mux.HandleFunc("GET /api/invites", a.requireRole(a.listInvites, store.RoleAdmin))
@@ -74,6 +75,8 @@ func (a *API) Routes() http.Handler {
 	elastic := func(h http.HandlerFunc) http.HandlerFunc {
 		return a.requireRole(h, store.RoleAdmin, store.RoleOperator)
 	}
+
+	mux.HandleFunc("PATCH /api/pocs/{id}", elastic(a.patchPOC))
 
 	mux.HandleFunc("GET /api/pocs/{id}/teams", a.requireAuth(a.listTeams))
 	mux.HandleFunc("POST /api/pocs/{id}/teams", elastic(a.createTeam))
