@@ -1,171 +1,375 @@
-:root {
-  --bg: #ffffff;
-  --bg-subtle: #f6f7f9;
-  --bg-raised: #ffffff;
-  --border: #dfe3e8;
-  --border-strong: #c3cad3;
-  --text: #1b1f24;
-  --text-dim: #616b78;
-  --accent: #0b64dd;
-  --accent-fg: #ffffff;
-  --ok: #0b7a4b;
-  --warn: #9a6400;
-  --bad: #b3261e;
-  --universal: #0b7a4b;
-  --radius: 6px;
-  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
-}
+/*
+ * Warp-derived design system: obsidian canvas, achromatic surfaces stepped by
+ * hex value rather than shadow, typography carrying hierarchy, and a single
+ * violet used only as functional punctuation -- links, focus, accents.
+ *
+ * Deliberate deviations from the reference, both functional:
+ *   - confirmed / rejected / pending keep muted green / red / amber. Status is
+ *     data, not decoration; a scorecard with gray-only states fails its job.
+ *   - Matter is substituted with bundled Inter (the reference's own fallback);
+ *     CONSTRAINTS.md forbids external font hosts.
+ */
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #14171c;
-    --bg-subtle: #1a1e24;
-    --bg-raised: #1e232a;
-    --border: #2b323b;
-    --border-strong: #3d4652;
-    --text: #e6e9ed;
-    --text-dim: #98a2b0;
-    --accent: #4d9bff;
-    --accent-fg: #07101f;
-    --ok: #4ec98a;
-    --warn: #e0a800;
-    --bad: #ff8a80;
-    --universal: #4ec98a;
-  }
+:root {
+  /* -------- Warp tokens */
+  --color-obsidian: #000000;
+  --color-graphite: #121212;
+  --color-onyx: #1e1e1d;
+  --color-carbon: #333333;
+  --color-slate-deep: #40403f;
+  --color-bone: #faf9f6;
+  --color-ash-light: #e3e2e0;
+  --color-ash-mid: #b4b4b2;
+  --color-ash: #868684;
+  --color-iron: #666469;
+  --color-ink: #080808;
+  --color-violet: #cbb0f7;
+
+  /* Muted functional status colors -- quiet enough for the obsidian canvas. */
+  --status-ok: #7fd4a8;
+  --status-warn: #d9b96a;
+  --status-bad: #e8867c;
+
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --radius-buttons: 33px;
+  --radius-tags: 50px;
+  --radius-cards: 20px;
+  --radius-inputs: 7px;
+
+  --page-max-width: 1200px;
+  --card-padding: 24px;
+
+  /* -------- legacy aliases: existing components reference these names */
+  --bg: var(--color-obsidian);
+  --bg-subtle: var(--color-graphite);
+  --bg-raised: var(--color-onyx);
+  --border: var(--color-onyx);
+  --border-strong: var(--color-carbon);
+  --text: var(--color-bone);
+  --text-dim: var(--color-ash);
+  --accent: var(--color-violet);
+  --accent-fg: var(--color-ink);
+  --ok: var(--status-ok);
+  --warn: var(--status-warn);
+  --bad: var(--status-bad);
+  --universal: var(--color-violet);
+  --radius: var(--radius-inputs);
+  --mono: var(--font-mono);
 }
 
 * { box-sizing: border-box; }
 
 body {
   margin: 0;
-  background: var(--bg);
-  color: var(--text);
-  font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: var(--color-obsidian);
+  color: var(--color-bone);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.25;
+  letter-spacing: -0.14px;
+  -webkit-font-smoothing: antialiased;
 }
 
-a { color: var(--accent); }
+a { color: var(--color-violet); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+::selection { background: var(--color-slate-deep); color: var(--color-bone); }
+
+/* ---------------------------------------------------------------- controls */
 
 button {
   font: inherit;
-  padding: 6px 12px;
-  border: 1px solid var(--border-strong);
-  background: var(--bg-raised);
-  color: var(--text);
-  border-radius: var(--radius);
+  letter-spacing: -0.14px;
+  padding: 7px 18px;
+  border: 1px solid var(--color-carbon);
+  background: transparent;
+  color: var(--color-ash-mid);
+  border-radius: var(--radius-buttons);
   cursor: pointer;
+  transition: border-color 150ms ease, color 150ms ease, background 150ms ease;
 }
-button:hover { border-color: var(--accent); }
-button.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
-button.danger:hover { border-color: var(--bad); color: var(--bad); }
-button.link { border: none; background: none; color: var(--accent); padding: 2px 4px; }
-button:disabled { opacity: .5; cursor: not-allowed; }
+button:hover { border-color: var(--color-ash-mid); color: var(--color-bone); }
+
+/* The system has no chromatic CTA: the primary action is a filled bone pill. */
+button.primary {
+  background: var(--color-bone);
+  color: var(--color-ink);
+  border-color: var(--color-bone);
+  font-weight: 600;
+}
+button.primary:hover { background: var(--color-ash-light); border-color: var(--color-ash-light); color: var(--color-ink); }
+
+button.danger:hover { border-color: var(--status-bad); color: var(--status-bad); }
+
+button.link {
+  border: none;
+  background: none;
+  color: var(--color-ash);
+  padding: 2px 6px;
+  border-radius: 7px;
+}
+button.link:hover { color: var(--color-bone); background: none; }
+
+button:disabled { opacity: 0.4; cursor: not-allowed; }
 
 input, select, textarea {
   font: inherit;
-  padding: 5px 8px;
-  border: 1px solid var(--border);
-  background: var(--bg);
-  color: var(--text);
-  border-radius: var(--radius);
+  letter-spacing: -0.14px;
+  padding: 6px 10px;
+  border: 1px solid var(--color-carbon);
+  background: var(--color-graphite);
+  color: var(--color-bone);
+  border-radius: var(--radius-inputs);
   width: 100%;
+  transition: border-color 150ms ease;
 }
+input::placeholder, textarea::placeholder { color: var(--color-iron); }
+input:hover, select:hover, textarea:hover { border-color: var(--color-slate-deep); }
 input:focus, select:focus, textarea:focus {
-  outline: 2px solid var(--accent);
-  outline-offset: -1px;
-  border-color: var(--accent);
+  outline: none;
+  border-color: var(--color-violet);
 }
-textarea { resize: vertical; min-height: 60px; }
-label { display: block; font-size: 12px; color: var(--text-dim); margin-bottom: 4px; }
+input[type="checkbox"] { accent-color: var(--color-violet); }
+textarea { resize: vertical; min-height: 60px; line-height: 1.38; }
+
+label {
+  display: block;
+  font-size: 10px;
+  font-weight: 400;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--color-ash);
+  margin-bottom: 6px;
+}
 
 /* ---------------------------------------------------------------- layout */
 
 header.top {
-  display: flex; align-items: center; gap: 16px;
-  padding: 10px 20px;
-  border-bottom: 1px solid var(--border);
-  background: var(--bg-subtle);
-  position: sticky; top: 0; z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 14px 24px;
+  background: var(--color-obsidian);
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  /* The reference bar floats on the void: no border, no shadow. */
 }
-header.top .brand { font-weight: 650; letter-spacing: -.01em; }
+header.top .brand {
+  font-weight: 600;
+  font-size: 14px;
+  letter-spacing: -0.14px;
+  color: var(--color-bone);
+}
+header.top .brand::before {
+  /* A 2x2 grid glyph in the violet, echoing the product-mark convention. */
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 9px;
+  border-radius: 2px;
+  box-shadow: 5px 0 0 0 var(--color-violet), 0 5px 0 0 var(--color-violet),
+              5px 5px 0 0 var(--color-violet);
+  background: var(--color-violet);
+  transform: translateY(-4px) scale(0.62);
+}
 header.top .spacer { flex: 1; }
-header.top .who { color: var(--text-dim); font-size: 13px; }
+header.top .who { color: var(--color-ash); font-size: 12px; letter-spacing: 0.12px; }
+header.top button.link { color: var(--color-ash); font-size: 14px; }
+header.top button.link:hover { color: var(--color-bone); }
 
-main { padding: 20px; max-width: 1500px; margin: 0 auto; }
+main {
+  padding: 32px 24px 64px;
+  max-width: var(--page-max-width);
+  margin: 0 auto;
+}
+
+/* ---------------------------------------------------------------- surfaces */
 
 .card {
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--bg-raised);
-  padding: 16px;
+  border: 1px solid var(--color-onyx);
+  border-radius: var(--radius-cards);
+  background: var(--color-graphite);
+  padding: var(--card-padding);
   margin-bottom: 16px;
 }
 
-.row { display: flex; gap: 8px; align-items: center; }
+.row { display: flex; gap: 10px; align-items: center; }
 .grow { flex: 1; }
-.muted { color: var(--text-dim); }
-.small { font-size: 12px; }
-.stack > * + * { margin-top: 12px; }
+.muted { color: var(--color-ash); }
+.small { font-size: 12px; letter-spacing: 0.12px; }
+.stack > * + * { margin-top: 14px; }
 
-h1 { font-size: 20px; margin: 0 0 4px; }
-h2 { font-size: 15px; margin: 20px 0 8px; }
-
-.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 16px; }
-.tabs button {
-  border: none; background: none; border-bottom: 2px solid transparent;
-  border-radius: 0; padding: 8px 14px; color: var(--text-dim);
+h1 {
+  font-size: 24px;
+  font-weight: 400;
+  letter-spacing: -0.29px;
+  line-height: 1.19;
+  margin: 0 0 4px;
+  color: var(--color-bone);
 }
-.tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+h2 {
+  font-size: 18px;
+  font-weight: 400;
+  letter-spacing: -0.18px;
+  line-height: 1.2;
+  margin: 32px 0 12px;
+  color: var(--color-ash-light);
+}
 
-/* ---------------------------------------------------------------- table */
+/* ---------------------------------------------------------------- tabs */
 
-.tablewrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius); }
+.tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--color-onyx);
+  margin-bottom: 24px;
+}
+.tabs button {
+  border: none;
+  background: none;
+  border-radius: 0;
+  border-bottom: 1px solid transparent;
+  margin-bottom: -1px;
+  padding: 9px 14px;
+  color: var(--color-ash);
+  font-size: 14px;
+}
+.tabs button:hover { color: var(--color-ash-light); }
+.tabs button[aria-selected="true"] {
+  color: var(--color-bone);
+  border-bottom-color: var(--color-bone);
+  font-weight: 600;
+}
+
+/* ---------------------------------------------------------------- tables */
+
+.tablewrap {
+  overflow-x: auto;
+  border: 1px solid var(--color-onyx);
+  border-radius: 10px;
+  background: var(--color-graphite);
+}
 table { border-collapse: collapse; width: 100%; min-width: 1000px; }
-th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: middle; }
-/* Sticky inside .tablewrap is scoped to that scroll container, not the viewport,
-   so top must be 0 here. Offsetting by the page header's height pushes the row
-   down and hides the first record behind it. */
-th { background: var(--bg-subtle); font-size: 12px; color: var(--text-dim); font-weight: 600; position: sticky; top: 0; z-index: 5; }
-tbody tr:hover { background: var(--bg-subtle); }
-td input, td select { border-color: transparent; background: transparent; }
-td input:hover, td select:hover { border-color: var(--border); }
+th, td {
+  text-align: left;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--color-onyx);
+  vertical-align: middle;
+}
+th {
+  background: var(--color-graphite);
+  font-size: 10px;
+  font-weight: 400;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--color-ash);
+  position: sticky;
+  top: 0;
+  z-index: 5;
+}
+tbody tr { transition: background 150ms ease; }
+tbody tr:hover { background: var(--color-onyx); }
+tbody tr:last-child td { border-bottom: none; }
+td input, td select {
+  border-color: transparent;
+  background: transparent;
+  border-radius: var(--radius-inputs);
+  /* Table cells are width-constrained; the standalone control padding eats the
+     text ("Meets" truncating to "Meet"). */
+  padding: 5px 4px;
+}
+td input:hover, td select:hover { border-color: var(--color-carbon); }
 
 tr.section-head td {
-  background: var(--bg-subtle);
-  font-weight: 650;
-  border-top: 2px solid var(--border-strong);
+  background: var(--color-onyx);
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--color-ash-light);
+  border-top: 1px solid var(--color-carbon);
 }
+
+/* ---------------------------------------------------------------- pills */
 
 .pill {
-  display: inline-block; padding: 1px 7px; border-radius: 999px;
-  font-size: 11px; font-weight: 600; border: 1px solid var(--border-strong);
+  display: inline-block;
+  white-space: nowrap;
+  padding: 3px 12px;
+  border-radius: var(--radius-tags);
+  font-size: 10px;
+  font-weight: 400;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  border: 1px solid var(--color-carbon);
+  color: var(--color-ash-mid);
+  background: transparent;
 }
-.pill.ok { color: var(--ok); border-color: var(--ok); }
-.pill.warn { color: var(--warn); border-color: var(--warn); }
-.pill.bad { color: var(--bad); border-color: var(--bad); }
-.pill.universal { color: var(--universal); border-color: var(--universal); }
+.pill.ok { color: var(--status-ok); border-color: color-mix(in srgb, var(--status-ok) 45%, transparent); }
+.pill.warn { color: var(--status-warn); border-color: color-mix(in srgb, var(--status-warn) 45%, transparent); }
+.pill.bad { color: var(--status-bad); border-color: color-mix(in srgb, var(--status-bad) 45%, transparent); }
+.pill.universal { color: var(--color-violet); border-color: color-mix(in srgb, var(--color-violet) 45%, transparent); }
 
 .err {
-  border: 1px solid var(--bad); color: var(--bad);
-  padding: 8px 12px; border-radius: var(--radius); margin-bottom: 12px;
-  background: color-mix(in srgb, var(--bad) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--status-bad) 50%, transparent);
+  color: var(--status-bad);
+  padding: 10px 14px;
+  border-radius: 10px;
+  margin-bottom: 14px;
+  background: color-mix(in srgb, var(--status-bad) 7%, transparent);
+  font-size: 13px;
 }
 
-.saving { font-size: 11px; color: var(--text-dim); font-family: var(--mono); }
+.saving { font-size: 11px; color: var(--color-iron); font-family: var(--font-mono); }
 
 /* ---------------------------------------------------------------- auth */
 
-.auth { max-width: 340px; margin: 12vh auto; }
-.auth .card { padding: 24px; }
+.auth { max-width: 360px; margin: 14vh auto 0; padding: 0 24px; }
+.auth h1 {
+  font-size: 32px;
+  font-weight: 400;
+  letter-spacing: -0.64px;
+  line-height: 1.15;
+}
+.auth h1::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 12px;
+  border-radius: 2px;
+  box-shadow: 6px 0 0 0 var(--color-violet), 0 6px 0 0 var(--color-violet),
+              6px 6px 0 0 var(--color-violet);
+  background: var(--color-violet);
+  transform: translateY(-6px) scale(0.62);
+}
+.auth .card { padding: 28px; }
+.auth button.link { color: var(--color-violet); }
+.auth button.link:hover { color: var(--color-bone); }
 
-/* An anchor styled as a button, for downloads the browser must handle itself. */
+/* ---------------------------------------------------------------- misc */
+
+/* An anchor styled as the primary pill, for downloads the browser must handle. */
 .button-link {
   display: inline-block;
   font: inherit;
-  padding: 6px 12px;
-  border: 1px solid var(--accent);
-  background: var(--accent);
-  color: var(--accent-fg);
-  border-radius: var(--radius);
+  font-weight: 600;
+  font-size: 14px;
+  letter-spacing: -0.14px;
+  padding: 8px 20px;
+  border: 1px solid var(--color-bone);
+  background: var(--color-bone);
+  color: var(--color-ink);
+  border-radius: var(--radius-buttons);
   text-decoration: none;
+  transition: background 150ms ease;
 }
-.button-link:hover { filter: brightness(1.08); }
+.button-link:hover { background: var(--color-ash-light); border-color: var(--color-ash-light); text-decoration: none; }
+
+code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--color-violet);
+}

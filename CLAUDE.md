@@ -110,6 +110,14 @@ if it fails, tenancy is broken, whatever else passes.
   nowhere else. It takes the viewer so the rule lives in one function.
 - Teams belong to a POC. There are no global team codes.
 - The frontend is plain React. No component library, no EUI -- a deliberate choice.
+- The visual system is a Warp-derived reference (see the token block at the top of
+  `web/src/styles.css`): obsidian canvas, surfaces stepped by hex value instead of
+  shadows, pill buttons (33px), pill tags (50px, uppercase 10px), and violet
+  (#cbb0f7) used only for links, focus, and accents -- never a filled CTA. Two
+  deliberate deviations, documented in the stylesheet header: status colors stay
+  chromatic because state is data, and Matter is substituted with bundled Inter.
+- Dark-only. Do not reintroduce a light theme without a sanctioned light variant
+  of the design reference.
 - The scorecard is a server-side aggregate (`GET /api/pocs/{id}/scorecard`), not
   something the client derives from whichever rows it loaded. Step 7's PDF reads the
   same numbers. The small summary bar above the requirements table is the exception:
