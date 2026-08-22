@@ -511,3 +511,13 @@ code {
 .cal-chip.bad { border-color: color-mix(in srgb, var(--status-bad) 45%, transparent); color: var(--status-bad); }
 .cal-chip.neutral { border-color: var(--color-carbon); color: var(--color-ash-mid); }
 .cal-chip.muted { color: var(--color-iron); text-decoration: line-through; }
+
+/* ---------------------------------------------------------------- gantt drag */
+
+.gantt-bar.draggable, .gantt-point.draggable { cursor: grab; touch-action: none; }
+.gantt-bar.dragging, .gantt-point.dragging {
+  cursor: grabbing;
+  outline: 1px solid var(--color-violet);
+  outline-offset: 1px;
+}
+.gantt-row:has(.dragging) { background: var(--color-onyx); }

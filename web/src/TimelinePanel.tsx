@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { api, type ActionItem, type Demo } from "./api";
+import { api, isElastic, type ActionItem, type Demo, type User } from "./api";
 
 /**
  * Two views of the same dates: a Gantt for spans (action items run from
@@ -7,19 +7,42 @@ import { api, type ActionItem, type Demo } from "./api";
  * lands when". Both hand-rolled -- a charting dependency would fight the
  * bundled-only constraint for two small views.
  */
-export default function TimelinePanel({ pocId }: { pocId: string }) {
+export default function TimelinePanel({ pocId, user }: { pocId: string; user: User }) {
   const [view, setView] = useState<"gantt" | "calendar">("gantt");
   const [demos, setDemos] = useState<Demo[]>([]);
   const [items, setItems] = useState<ActionItem[]>([]);
   const [err, setErr] = useState("");
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
+  const reload = () =>
     Promise.all([api.listDemos(pocId), api.listActions(pocId)])
-      .then(([d, a]) => { setDemos(d); setItems(a); })
-      .catch((e) => setErr(e.message))
-      .finally(() => setLoading(false));
+      .then(([d, a]) => { setDemos(d); setItems(a); });
+
+  useEffect(() => {
+    reload().catch((e) => setErr(e.message)).finally(() => setLoading(false));
   }, [pocId]);
+
+  const canEdit = isElastic(user);
+
+  /** Commit a drag: demos move their scheduled date, action items their due date. */
+  async function moveSpan(s: Span, days: number) {
+    setErr("");
+    try {
+      if (s.demo) {
+        // Keep the time of day; shift the date.
+        const base = s.demo.scheduled_for ? new Date(s.demo.scheduled_for) : new Date(s.start);
+        base.setDate(base.getDate() + days);
+        await api.updateDemo(pocId, s.demo.id, { scheduled_for: base.toISOString() });
+      } else if (s.item) {
+        const end = new Date(s.end);
+        end.setDate(end.getDate() + days);
+        await api.updateAction(pocId, s.item.id, { due_on: iso(end) });
+      }
+      await reload();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Could not reschedule");
+    }
+  }
 
   if (err) return <div className="err">{err}</div>;
   if (loading) return <p className="muted">Loading…</p>;
@@ -34,14 +57,16 @@ export default function TimelinePanel({ pocId }: { pocId: string }) {
           <button aria-pressed={view === "calendar"} onClick={() => setView("calendar")}>Calendar</button>
         </div>
         <span className="small muted">
-          Demos and action items. Schedule them on the Run tab.
+          {view === "gantt" && canEdit
+            ? "Drag a bar or diamond to reschedule. Delivered demos and done items stay put."
+            : "Demos and action items. Schedule them on the Run tab."}
         </span>
       </div>
 
       {empty ? (
         <div className="card muted">Nothing scheduled yet.</div>
       ) : view === "gantt" ? (
-        <Gantt demos={demos} items={items} />
+        <Gantt demos={demos} items={items} canEdit={canEdit} onMove={moveSpan} />
       ) : (
         <Calendar demos={demos} items={items} />
       )}
@@ -82,10 +107,26 @@ interface Span {
   cls: string;
   note: string;
   dashed?: boolean;
+  draggable: boolean;
+  demo?: Demo;
+  item?: ActionItem;
 }
 
-function Gantt({ demos, items }: { demos: Demo[]; items: ActionItem[] }) {
+interface DragState {
+  idx: number;
+  startX: number;
+  trackWidth: number;
+  days: number;
+}
+
+function Gantt({
+  demos, items, canEdit, onMove,
+}: {
+  demos: Demo[]; items: ActionItem[]; canEdit: boolean;
+  onMove: (s: Span, days: number) => Promise<void>;
+}) {
   const today = startOfDay(new Date());
+  const [drag, setDrag] = useState<DragState | null>(null);
 
   const spans = useMemo<Span[]>(() => {
     const out: Span[] = [];
@@ -98,6 +139,8 @@ function Gantt({ demos, items }: { demos: Demo[]; items: ActionItem[] }) {
         label: d.title, kind: "demo", start: when, end: when, point: true,
         cls: demoClass(d),
         note: d.status === "delivered" ? "delivered" : d.status,
+        draggable: d.status === "scheduled",
+        demo: d,
       });
     }
     for (const a of items) {
@@ -111,8 +154,10 @@ function Gantt({ demos, items }: { demos: Demo[]; items: ActionItem[] }) {
         cls: actionClass(a, today),
         note: a.status === "done" ? "done"
           : due ? (due < today ? "overdue" : `due ${iso(due)}`)
-          : "no due date",
+          : "no due date — drag to set one",
         dashed: !due && a.status !== "done",
+        draggable: a.status !== "done",
+        item: a,
       });
     }
     // Demos first (chronological), then actions (chronological).
@@ -132,6 +177,34 @@ function Gantt({ demos, items }: { demos: Demo[]; items: ActionItem[] }) {
   const first = new Date(min);
   first.setDate(first.getDate() + ((8 - first.getDay()) % 7));
   for (let t = startOfDay(first); t < max; t = new Date(t.getTime() + 7 * DAY)) ticks.push(t);
+
+  const dayPct = (DAY / total) * 100;
+
+  function down(e: React.PointerEvent, i: number) {
+    if (!canEdit || !spans[i].draggable) return;
+    const track = (e.currentTarget as HTMLElement).parentElement!;
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    setDrag({ idx: i, startX: e.clientX, trackWidth: track.getBoundingClientRect().width, days: 0 });
+    e.preventDefault();
+  }
+  function move(e: React.PointerEvent, i: number) {
+    if (!drag || drag.idx !== i) return;
+    const days = Math.round(((e.clientX - drag.startX) / drag.trackWidth) * (total / DAY));
+    if (days !== drag.days) setDrag({ ...drag, days });
+  }
+  function up(i: number) {
+    if (!drag || drag.idx !== i) return;
+    const days = drag.days;
+    setDrag(null);
+    if (days !== 0) void onMove(spans[i], days);
+  }
+
+  const shift = (i: number) => (drag && drag.idx === i ? drag.days * dayPct : 0);
+  const liveNote = (s: Span, i: number) => {
+    if (!drag || drag.idx !== i || drag.days === 0) return s.note;
+    const target = new Date(s.end.getTime() + drag.days * DAY);
+    return `→ ${iso(target)}`;
+  };
 
   return (
     <div className="card" style={{ padding: 0, overflow: "hidden" }}>
@@ -162,21 +235,34 @@ function Gantt({ demos, items }: { demos: Demo[]; items: ActionItem[] }) {
             ))}
             <span className="gantt-today" style={{ left: `${pct(today)}%` }} />
             {s.point ? (
-              <span className={`gantt-point ${s.cls}`} style={{ left: `${pct(s.start)}%` }}
-                title={`${s.label} — ${s.note}`} />
+              <span
+                className={`gantt-point ${s.cls}` +
+                  (canEdit && s.draggable ? " draggable" : "") +
+                  (drag?.idx === i ? " dragging" : "")}
+                style={{ left: `${pct(s.start) + shift(i)}%` }}
+                title={`${s.label} — ${s.note}`}
+                onPointerDown={(e) => down(e, i)}
+                onPointerMove={(e) => move(e, i)}
+                onPointerUp={() => up(i)}
+              />
             ) : (
               <span
-                className={`gantt-bar ${s.cls}${s.dashed ? " dashed" : ""}`}
+                className={`gantt-bar ${s.cls}${s.dashed ? " dashed" : ""}` +
+                  (canEdit && s.draggable ? " draggable" : "") +
+                  (drag?.idx === i ? " dragging" : "")}
                 style={{
                   left: `${pct(s.start)}%`,
-                  width: `${Math.max(pct(s.end) - pct(s.start), 0.8)}%`,
+                  width: `${Math.max(pct(s.end) - pct(s.start) + shift(i), 0.8)}%`,
                 }}
                 title={`${s.label} — ${s.note}`}
+                onPointerDown={(e) => down(e, i)}
+                onPointerMove={(e) => move(e, i)}
+                onPointerUp={() => up(i)}
               />
             )}
             <span className="gantt-note small muted"
-              style={{ left: `${Math.min(pct(s.end) + 1, 88)}%` }}>
-              {s.note}
+              style={{ left: `${Math.min(pct(s.end) + shift(i) + 1, 88)}%` }}>
+              {liveNote(s, i)}
             </span>
           </div>
         </div>
