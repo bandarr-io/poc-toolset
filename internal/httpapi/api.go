@@ -114,6 +114,14 @@ func (a *API) Routes() http.Handler {
 
 	mux.HandleFunc("GET /api/pocs/{id}/sync", a.requireAuth(a.weeklySync))
 
+	// Reuse. The catalog is not POC-scoped -- it is the shared library -- so it
+	// is restricted to Elastic staff at the store layer as well as here.
+	mux.HandleFunc("POST /api/pocs/{id}/clone", elastic(a.clonePOC))
+	mux.HandleFunc("GET /api/catalog", elastic(a.listCatalog))
+	mux.HandleFunc("DELETE /api/catalog/{entryID}", elastic(a.deleteCatalogEntry))
+	mux.HandleFunc("POST /api/pocs/{id}/catalog-add", elastic(a.addToCatalog))
+	mux.HandleFunc("POST /api/pocs/{id}/catalog-insert", elastic(a.insertFromCatalog))
+
 	// Everything that is not an API route is the single-page app.
 	mux.Handle("/", webui.Handler())
 

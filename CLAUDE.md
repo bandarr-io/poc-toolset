@@ -55,6 +55,9 @@ Deployed to the development box `nexus` (Raspberry Pi 5, aarch64) at
   teams, sections, requirements with the fit / demonstrated / confirmed split, and
   use cases. The frontend is a plain React SPA -- deliberately not EUI -- compiled
   into the binary.
+- **Step 6** added reuse: clone-a-POC, and a shared library that requirements and
+  use cases can be promoted into and inserted from. The library is the one thing in
+  this schema that is NOT POC-scoped, and is Elastic-only for that reason.
 - **Step 5** added running the engagement: a demo schedule tied to the requirements
   each demo covers, action items and blockers carrying which side owes the work, and
   a weekly sync view. Marking a demo delivered stamps `demonstrated_on` on every
@@ -114,3 +117,9 @@ if it fails, tenancy is broken, whatever else passes.
   never touch `customer_confirmation` -- showing something is not agreement.
 - `owner_side` on an action item is a column, not a convention. The argument at the
   end of a bad POC is always about who owed the work.
+- Cloning carries product facts (fit, priority, description, demo plan, teams) and
+  clears engagement facts (dates, confirmations, reviewed_internal). It never copies
+  `elastic_only_notes`, demos, action items, or comments.
+- `catalog_entries` is deliberately not POC-scoped. Only Elastic staff may read or
+  write it, enforced in `catalogGuard` as well as at the route. `elastic_only_notes`
+  are never promoted into it -- they concern one customer's situation.

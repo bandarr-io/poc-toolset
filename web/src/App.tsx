@@ -51,7 +51,11 @@ export default function App() {
       </header>
       <main>
         {pocMatch ? (
-          <POCDetail pocId={pocMatch[1]} user={user} onBack={() => navigate("/")} />
+          <POCDetail
+            pocId={pocMatch[1]} user={user}
+            onBack={() => navigate("/")}
+            onOpenPOC={(id) => navigate(`/pocs/${id}`)}
+          />
         ) : (
           <POCList user={user} canCreate={isElastic(user)} onOpen={(id) => navigate(`/pocs/${id}`)} />
         )}

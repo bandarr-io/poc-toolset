@@ -19,7 +19,7 @@ todos:
     status: completed
   - id: clone-catalog
     content: Clone-a-POC from any accessible engagement, plus an add-to-catalog action that promotes good requirements and demo scripts into a shared library.
-    status: pending
+    status: completed
   - id: report
     content: Customer-facing PDF at POC close — executive summary, universal pass/fail verdict, per-section scorecard, demo log, confirmations, open gaps.
     status: pending

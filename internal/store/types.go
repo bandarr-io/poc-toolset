@@ -279,3 +279,21 @@ type WeeklySync struct {
 	// engagement, and the thing most likely to be forgotten.
 	AwaitingConfirmation []Requirement
 }
+
+// CatalogEntry is a reusable requirement or use case, promoted out of an
+// engagement. Deliberately not POC-scoped -- see migration 00006.
+type CatalogEntry struct {
+	ID          string
+	Kind        string
+	Title       string
+	Description string
+	DemoPlan    string
+	Fit         string
+	SectionHint string
+	SourcePOCID sql.NullString
+	AddedByName string
+	TimesUsed   int
+	CreatedAt   time.Time
+}
+
+var ValidCatalogKind = []string{"requirement", "use_case"}

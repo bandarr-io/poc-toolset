@@ -367,6 +367,7 @@ function Row({
                 </div>
               )}
               <Comments pocId={pocId} requirementId={r.id} user={user} />
+              {staff && <AddToLibrary pocId={pocId} requirementId={r.id} />}
             </div>
           </td>
         </tr>
@@ -404,4 +405,37 @@ function Select({
 function ConfirmBadge({ c }: { c: Confirmation }) {
   const cls = c === "confirmed" ? "ok" : c === "rejected" ? "bad" : "warn";
   return <span className={`pill ${cls}`}>{LABEL[c]}</span>;
+}
+
+/**
+ * Promotes a requirement into the shared library. Internal notes, dates, and
+ * confirmations are stripped by the server -- only the reusable parts travel.
+ */
+function AddToLibrary({ pocId, requirementId }: { pocId: string; requirementId: string }) {
+  const [state, setState] = useState<"idle" | "busy" | "done" | "error">("idle");
+  const [err, setErr] = useState("");
+
+  if (state === "done") {
+    return <div className="small" style={{ color: "var(--ok)" }}>Added to the shared library.</div>;
+  }
+  return (
+    <div className="row" style={{ gap: 8 }}>
+      <button disabled={state === "busy"} onClick={async () => {
+        setState("busy");
+        try {
+          await api.addRequirementToCatalog(pocId, requirementId);
+          setState("done");
+        } catch (e) {
+          setErr(e instanceof Error ? e.message : "Could not add");
+          setState("error");
+        }
+      }}>
+        {state === "busy" ? "Adding…" : "Add to library"}
+      </button>
+      <span className="small muted">
+        Reusable in future engagements. Internal notes and dates are not copied.
+      </span>
+      {err && <span className="small" style={{ color: "var(--bad)" }}>{err}</span>}
+    </div>
+  );
 }

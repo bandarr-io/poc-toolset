@@ -167,6 +167,20 @@ export interface Sync {
   awaiting_confirmation: Requirement[];
 }
 
+
+export interface CatalogEntry {
+  id: string;
+  kind: "requirement" | "use_case";
+  title: string;
+  description: string;
+  demo_plan: string;
+  fit: Fit;
+  section_hint: string;
+  added_by_name: string;
+  times_used: number;
+  created_at: string;
+}
+
 export class ApiError extends Error {
   status: number;
   constructor(status: number, message: string) {
@@ -268,6 +282,20 @@ export const api = {
   deleteAction: (poc: string, id: string) => del(`/api/pocs/${poc}/action-items/${id}`),
 
   sync: (poc: string) => get<Sync>(`/api/pocs/${poc}/sync`),
+
+  clonePOC: (poc: string, customer_name: string, slug: string) =>
+    post<POC>(`/api/pocs/${poc}/clone`, { customer_name, slug }),
+
+  listCatalog: (kind?: string) =>
+    get<{ entries: CatalogEntry[] }>("/api/catalog" + (kind ? `?kind=${kind}` : ""))
+      .then((r) => r.entries ?? []),
+  addRequirementToCatalog: (poc: string, requirement_id: string) =>
+    post<CatalogEntry>(`/api/pocs/${poc}/catalog-add`, { kind: "requirement", requirement_id }),
+  addUseCaseToCatalog: (poc: string, use_case_id: string) =>
+    post<CatalogEntry>(`/api/pocs/${poc}/catalog-add`, { kind: "use_case", use_case_id }),
+  insertFromCatalog: (poc: string, entry_id: string, section_id?: string) =>
+    post<void>(`/api/pocs/${poc}/catalog-insert`, { entry_id, section_id: section_id ?? "" }),
+  deleteCatalogEntry: (id: string) => del(`/api/catalog/${id}`),
 
   invite: (email: string, role: Role, poc_id?: string) =>
     post<{ id: string }>("/api/invites", { email, role, poc_id: poc_id ?? "" }),

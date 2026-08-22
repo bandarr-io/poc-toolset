@@ -1,0 +1,305 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"strings"
+)
+
+// ---------------------------------------------------------------- clone
+
+// ClonePOC copies the shape of an engagement into a new one: teams, sections,
+// requirements with their team links, and use cases.
+//
+// What carries over and what does not is the whole design of this function.
+//
+//	Carried:  capability, description, demo_plan, fit, priority, is_universal,
+//	          team assignments, ordering. "Elastic meets this requirement" is a
+//	          fact about the product, not about the customer, so it travels.
+//
+//	Cleared:  demonstrated_on, demonstrable, customer_confirmation, confirmed_by,
+//	          confirmed_at, reviewed_internal. These are facts about one
+//	          engagement and would be lies in the next one.
+//
+//	Dropped:  elastic_only_notes, demos, action items, comments, audit history.
+//	          Internal notes concern one customer's situation and must not travel;
+//	          the rest is that engagement's history, not a template.
+func (s *Store) ClonePOC(ctx context.Context, u User, sourceID, customerName, slug string) (POC, error) {
+	if !u.Role.IsElastic() {
+		return POC{}, ErrNotAllowed
+	}
+	// The caller must be able to see what they are copying.
+	if _, err := s.GetPOC(ctx, u, sourceID); err != nil {
+		return POC{}, err
+	}
+	if strings.TrimSpace(customerName) == "" || strings.TrimSpace(slug) == "" {
+		return POC{}, fmt.Errorf("customer name and slug are required")
+	}
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return POC{}, err
+	}
+	defer tx.Rollback()
+
+	var newID string
+	if err := tx.QueryRowContext(ctx,
+		`INSERT INTO pocs (customer_name, slug, universal_pass_fail, created_by)
+		 SELECT $2, $3, p.universal_pass_fail, $4 FROM pocs p WHERE p.id = $1
+		 RETURNING id`,
+		sourceID, strings.TrimSpace(customerName), strings.TrimSpace(slug), u.ID).Scan(&newID); err != nil {
+		return POC{}, fmt.Errorf("create cloned poc: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO poc_memberships (poc_id, user_id, added_by) VALUES ($1, $2, $2)`,
+		newID, u.ID); err != nil {
+		return POC{}, fmt.Errorf("add creator membership: %w", err)
+	}
+
+	// Teams and sections keep their old ids in a mapping table expression so the
+	// requirement copy can translate foreign keys in one statement each.
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO teams (poc_id, code, name, primary_focus, position)
+		SELECT $2, code, name, primary_focus, position FROM teams WHERE poc_id = $1`,
+		sourceID, newID); err != nil {
+		return POC{}, fmt.Errorf("copy teams: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO sections (poc_id, name, position)
+		SELECT $2, name, position FROM sections WHERE poc_id = $1`,
+		sourceID, newID); err != nil {
+		return POC{}, fmt.Errorf("copy sections: %w", err)
+	}
+
+	// Sections are matched by name because the copy above did not preserve ids.
+	// Section names are unique per POC, so this is exact.
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO requirements
+		    (poc_id, section_id, capability, description, demo_plan, fit, priority,
+		     is_universal, position)
+		SELECT $2, ns.id, r.capability, r.description, r.demo_plan, r.fit, r.priority,
+		       r.is_universal, r.position
+		  FROM requirements r
+		  JOIN sections os ON os.id = r.section_id AND os.poc_id = $1
+		  JOIN sections ns ON ns.poc_id = $2 AND lower(ns.name) = lower(os.name)
+		 WHERE r.poc_id = $1`,
+		sourceID, newID); err != nil {
+		return POC{}, fmt.Errorf("copy requirements: %w", err)
+	}
+
+	// Team links, translated through capability and team code.
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO requirement_teams (poc_id, requirement_id, team_id)
+		SELECT $2, nr.id, nt.id
+		  FROM requirement_teams rt
+		  JOIN requirements orq ON orq.id = rt.requirement_id AND orq.poc_id = $1
+		  JOIN teams ot         ON ot.id = rt.team_id
+		  JOIN requirements nr  ON nr.poc_id = $2 AND nr.capability = orq.capability
+		  JOIN teams nt         ON nt.poc_id = $2 AND lower(nt.code) = lower(ot.code)
+		 WHERE rt.poc_id = $1
+		ON CONFLICT DO NOTHING`,
+		sourceID, newID); err != nil {
+		return POC{}, fmt.Errorf("copy requirement teams: %w", err)
+	}
+
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO use_cases (poc_id, ref, name, elastic_feature_alignment, poc_example, position)
+		SELECT $2, ref, name, elastic_feature_alignment, poc_example, position
+		  FROM use_cases WHERE poc_id = $1`,
+		sourceID, newID); err != nil {
+		return POC{}, fmt.Errorf("copy use cases: %w", err)
+	}
+
+	if err := tx.Commit(); err != nil {
+		return POC{}, err
+	}
+	return s.GetPOC(ctx, u, newID)
+}
+
+// ---------------------------------------------------------------- catalog
+
+// catalogGuard restricts the library to Elastic staff. It holds content derived
+// from other customers' engagements.
+func catalogGuard(u User) error {
+	if !u.Role.IsElastic() {
+		return ErrNotAllowed
+	}
+	return nil
+}
+
+const catalogSelect = `
+    SELECT id, kind, title, description, demo_plan, fit, section_hint,
+           source_poc_id, added_by_name, times_used, created_at
+      FROM catalog_entries`
+
+func scanCatalog(sc interface{ Scan(...any) error }) (CatalogEntry, error) {
+	var c CatalogEntry
+	err := sc.Scan(&c.ID, &c.Kind, &c.Title, &c.Description, &c.DemoPlan, &c.Fit,
+		&c.SectionHint, &c.SourcePOCID, &c.AddedByName, &c.TimesUsed, &c.CreatedAt)
+	return c, err
+}
+
+func (s *Store) ListCatalog(ctx context.Context, u User, kind string) ([]CatalogEntry, error) {
+	if err := catalogGuard(u); err != nil {
+		return nil, err
+	}
+	q := catalogSelect
+	args := []any{}
+	if kind != "" {
+		if !OneOf(kind, ValidCatalogKind) {
+			return nil, fmt.Errorf("kind must be requirement or use_case")
+		}
+		q += ` WHERE kind = $1`
+		args = append(args, kind)
+	}
+	q += ` ORDER BY times_used DESC, lower(title)`
+
+	rows, err := s.db.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, fmt.Errorf("list catalog: %w", err)
+	}
+	defer rows.Close()
+
+	out := []CatalogEntry{}
+	for rows.Next() {
+		c, err := scanCatalog(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// AddRequirementToCatalog promotes a requirement into the shared library.
+// elastic_only_notes are deliberately not copied: they are about one customer.
+func (s *Store) AddRequirementToCatalog(ctx context.Context, u User, pocID, reqID string) (CatalogEntry, error) {
+	if err := catalogGuard(u); err != nil {
+		return CatalogEntry{}, err
+	}
+	r, err := s.GetRequirement(ctx, u, pocID, reqID)
+	if err != nil {
+		return CatalogEntry{}, err
+	}
+
+	var sectionName string
+	_ = s.db.QueryRowContext(ctx,
+		`SELECT name FROM sections WHERE poc_id = $1 AND id = $2`, pocID, r.SectionID).Scan(&sectionName)
+
+	name := u.DisplayName
+	if name == "" {
+		name = u.Email
+	}
+
+	c, err := scanCatalog(s.db.QueryRowContext(ctx, `
+		INSERT INTO catalog_entries
+		    (kind, title, description, demo_plan, fit, section_hint, source_poc_id, added_by, added_by_name)
+		VALUES ('requirement', $1, $2, $3, $4, $5, $6, $7, $8)
+		RETURNING id, kind, title, description, demo_plan, fit, section_hint,
+		          source_poc_id, added_by_name, times_used, created_at`,
+		r.Capability, r.Description, r.DemoPlan, r.Fit, sectionName, pocID, u.ID, name))
+	if err != nil {
+		return CatalogEntry{}, fmt.Errorf("add requirement to catalog: %w", err)
+	}
+	return c, nil
+}
+
+func (s *Store) AddUseCaseToCatalog(ctx context.Context, u User, pocID, ucID string) (CatalogEntry, error) {
+	if err := catalogGuard(u); err != nil {
+		return CatalogEntry{}, err
+	}
+	ucs, err := s.ListUseCases(ctx, u, pocID)
+	if err != nil {
+		return CatalogEntry{}, err
+	}
+	var found *UseCase
+	for i := range ucs {
+		if ucs[i].ID == ucID {
+			found = &ucs[i]
+			break
+		}
+	}
+	if found == nil {
+		return CatalogEntry{}, ErrNotFound
+	}
+
+	name := u.DisplayName
+	if name == "" {
+		name = u.Email
+	}
+	c, err := scanCatalog(s.db.QueryRowContext(ctx, `
+		INSERT INTO catalog_entries
+		    (kind, title, description, demo_plan, source_poc_id, added_by, added_by_name)
+		VALUES ('use_case', $1, $2, $3, $4, $5, $6)
+		RETURNING id, kind, title, description, demo_plan, fit, section_hint,
+		          source_poc_id, added_by_name, times_used, created_at`,
+		found.Name, found.ElasticFeatureAlignment, found.POCExample, pocID, u.ID, name))
+	if err != nil {
+		return CatalogEntry{}, fmt.Errorf("add use case to catalog: %w", err)
+	}
+	return c, nil
+}
+
+// InsertFromCatalog copies a catalog entry into an engagement. Requirements need
+// a target section; use cases do not.
+func (s *Store) InsertFromCatalog(ctx context.Context, u User, pocID, entryID, sectionID string) error {
+	if err := catalogGuard(u); err != nil {
+		return err
+	}
+	if err := s.canWrite(ctx, u, pocID); err != nil {
+		return err
+	}
+
+	c, err := scanCatalog(s.db.QueryRowContext(ctx, catalogSelect+` WHERE id = $1`, entryID))
+	if err == sql.ErrNoRows {
+		return ErrNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("load catalog entry: %w", err)
+	}
+
+	switch c.Kind {
+	case "requirement":
+		if sectionID == "" {
+			return fmt.Errorf("a section is required when inserting a requirement")
+		}
+		if _, err := s.db.ExecContext(ctx, `
+			INSERT INTO requirements (poc_id, section_id, capability, description, demo_plan, fit, position)
+			VALUES ($1, $2, $3, $4, $5, $6,
+			        coalesce((SELECT max(position) + 1 FROM requirements
+			                   WHERE poc_id = $1 AND section_id = $2), 0))`,
+			pocID, sectionID, c.Title, c.Description, c.DemoPlan, c.Fit); err != nil {
+			return fmt.Errorf("insert requirement from catalog: %w", err)
+		}
+	case "use_case":
+		if _, err := s.db.ExecContext(ctx, `
+			INSERT INTO use_cases (poc_id, name, elastic_feature_alignment, poc_example, position)
+			VALUES ($1, $2, $3, $4,
+			        coalesce((SELECT max(position) + 1 FROM use_cases WHERE poc_id = $1), 0))`,
+			pocID, c.Title, c.Description, c.DemoPlan); err != nil {
+			return fmt.Errorf("insert use case from catalog: %w", err)
+		}
+	default:
+		return fmt.Errorf("unknown catalog kind %q", c.Kind)
+	}
+
+	// Usage count is how the list ranks itself: what people actually reuse rises.
+	_, _ = s.db.ExecContext(ctx,
+		`UPDATE catalog_entries SET times_used = times_used + 1 WHERE id = $1`, entryID)
+	return nil
+}
+
+func (s *Store) DeleteCatalogEntry(ctx context.Context, u User, entryID string) error {
+	if err := catalogGuard(u); err != nil {
+		return err
+	}
+	res, err := s.db.ExecContext(ctx, `DELETE FROM catalog_entries WHERE id = $1`, entryID)
+	if err != nil {
+		return fmt.Errorf("delete catalog entry: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
