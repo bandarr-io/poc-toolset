@@ -144,6 +144,20 @@ label {
   margin-bottom: 6px;
 }
 
+/* Checkbox/radio rows are content, not field captions: restore body styling.
+   Without this, requirement names in the demo and use-case pickers render as
+   10px uppercase eyebrow text. */
+label.row {
+  display: flex;
+  font-size: 14px;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: -0.14px;
+  color: var(--color-bone);
+  margin-bottom: 0;
+  cursor: pointer;
+}
+
 /* ---------------------------------------------------------------- layout */
 
 /* ---------------------------------------------------------------- shell */

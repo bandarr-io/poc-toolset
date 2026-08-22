@@ -1,19 +1,44 @@
-import { useEffect, useState } from "react";
-import { api, LABEL, type Requirement, type UseCase } from "./api";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { api, LABEL, type Requirement, type Section, type UseCase } from "./api";
 
+/**
+ * Use cases are the stories -- one per customer team, usually -- that the
+ * scored requirements exist to back up. The list stays collapsed (one line per
+ * story, with its link back to the score); the editor opens one at a time.
+ */
 export default function UseCasesPanel({
-  pocId, canEdit, requirements,
-}: { pocId: string; canEdit: boolean; requirements: Requirement[] }) {
+  pocId, canEdit, requirements, sections,
+}: {
+  pocId: string; canEdit: boolean;
+  requirements: Requirement[]; sections: Section[];
+}) {
   const [ucs, setUCs] = useState<UseCase[]>([]);
+  const [open, setOpen] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
+  const focusNew = useRef<string | null>(null);
 
-  const reload = () => api.listUseCases(pocId).then(setUCs).finally(() => setLoading(false));
-  useEffect(() => { void reload(); }, [pocId]);
+  const reload = () => api.listUseCases(pocId).then(setUCs);
+  useEffect(() => {
+    reload().catch((e) => setErr(e.message)).finally(() => setLoading(false));
+  }, [pocId]);
+
+  const reqByID = useMemo(() => {
+    const m = new Map<string, Requirement>();
+    for (const r of requirements) m.set(r.id, r);
+    return m;
+  }, [requirements]);
 
   async function add() {
+    setErr("");
     try {
-      await api.createUseCase(pocId, { name: "New use case", position: ucs.length });
+      const uc = await api.createUseCase(pocId, {
+        name: "New use case",
+        ref: `4.${ucs.length + 1}`,
+        position: ucs.length,
+      });
+      focusNew.current = uc.id;
+      setOpen(uc.id);
       await reload();
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Could not add use case");
@@ -25,66 +50,210 @@ export default function UseCasesPanel({
   return (
     <>
       {err && <div className="err">{err}</div>}
-      {canEdit && <button className="primary" onClick={add} style={{ marginBottom: 12 }}>+ Add use case</button>}
-      {ucs.length === 0 && <p className="muted">No use cases yet.</p>}
 
-      {ucs.map((uc) => (
-        <div className="card stack" key={uc.id}>
+      {ucs.length === 0 ? (
+        <div className="card">
+          <p style={{ marginTop: 0 }}>
+            A use case is the story you tell one customer team — why Elastic fits
+            their world, and what you will show them to prove it. The requirements
+            are the score; use cases are the narrative that makes the score land.
+          </p>
+          <p className="small muted">
+            A good starting shape is one use case per team on the Teams tab.
+            Link each one to the requirements it exercises and the customer
+            report will show the story next to its confirmations.
+          </p>
+          {canEdit && <button className="primary" onClick={add}>Write the first use case</button>}
+        </div>
+      ) : (
+        <>
+          {canEdit && (
+            <div className="row" style={{ marginBottom: 14 }}>
+              <button className="primary" onClick={add}>+ Add use case</button>
+              <span className="small muted">One per customer team is the usual shape.</span>
+            </div>
+          )}
+          {ucs.map((uc) => (
+            <UseCaseCard
+              key={uc.id} uc={uc} pocId={pocId} canEdit={canEdit}
+              requirements={requirements} sections={sections} reqByID={reqByID}
+              open={open === uc.id}
+              autoFocus={focusNew.current === uc.id}
+              onFocused={() => { focusNew.current = null; }}
+              onToggle={() => setOpen(open === uc.id ? null : uc.id)}
+              onChanged={reload}
+            />
+          ))}
+        </>
+      )}
+    </>
+  );
+}
+
+function UseCaseCard({
+  uc, pocId, canEdit, requirements, sections, reqByID, open, autoFocus,
+  onFocused, onToggle, onChanged,
+}: {
+  uc: UseCase; pocId: string; canEdit: boolean;
+  requirements: Requirement[]; sections: Section[];
+  reqByID: Map<string, Requirement>;
+  open: boolean; autoFocus: boolean;
+  onFocused: () => void; onToggle: () => void; onChanged: () => Promise<unknown>;
+}) {
+  const nameRef = useRef<HTMLInputElement>(null);
+  const [filter, setFilter] = useState("");
+  const [promoted, setPromoted] = useState(false);
+
+  useEffect(() => {
+    if (open && autoFocus) {
+      nameRef.current?.focus();
+      nameRef.current?.select();
+      onFocused();
+    }
+  }, [open, autoFocus, onFocused]);
+
+  const linked = uc.requirement_ids
+    .map((id) => reqByID.get(id))
+    .filter((r): r is Requirement => !!r);
+  const confirmed = linked.filter((r) => r.customer_confirmation === "confirmed").length;
+  const rejected = linked.filter((r) => r.customer_confirmation === "rejected").length;
+
+  const save = (patch: Partial<UseCase>) =>
+    api.updateUseCase(pocId, uc.id, { ...uc, ...patch }).then(onChanged);
+
+  return (
+    <div className="card" style={{ padding: open ? 24 : "12px 24px" }}>
+      {/* Collapsed row: the story and its score, one line. */}
+      <div className="row" style={{ cursor: "pointer" }} onClick={onToggle}>
+        <button className="link" onClick={(e) => { e.stopPropagation(); onToggle(); }}>
+          {open ? "▾" : "▸"}
+        </button>
+        <span className="muted small" style={{ width: 34 }}>{uc.ref}</span>
+        <strong className="grow">{uc.name}</strong>
+        {linked.length === 0 ? (
+          <span className="pill">no requirements linked</span>
+        ) : (
+          <>
+            <span className={"pill " + (confirmed === linked.length ? "ok" : "")}>
+              {confirmed} / {linked.length} confirmed
+            </span>
+            {rejected > 0 && <span className="pill bad">{rejected} rejected</span>}
+          </>
+        )}
+      </div>
+
+      {open && (
+        <div className="stack" style={{ marginTop: 16 }}>
           <div className="row">
-            <input style={{ width: 80 }} defaultValue={uc.ref} placeholder="4.1" readOnly={!canEdit}
-              onBlur={(e) => api.updateUseCase(pocId, uc.id, { ...uc, ref: e.target.value }).then(reload)} />
-            <input className="grow" defaultValue={uc.name} placeholder="Name" readOnly={!canEdit}
-              onBlur={(e) => api.updateUseCase(pocId, uc.id, { ...uc, name: e.target.value }).then(reload)} />
-            {canEdit && (
-              <button className="link danger" onClick={() => api.deleteUseCase(pocId, uc.id).then(reload)}>×</button>
-            )}
+            <div style={{ width: 90 }}>
+              <label>Ref</label>
+              <input defaultValue={uc.ref} readOnly={!canEdit}
+                onBlur={(e) => e.target.value !== uc.ref && save({ ref: e.target.value })} />
+            </div>
+            <div className="grow">
+              <label>Team / story name</label>
+              <input ref={nameRef} defaultValue={uc.name} readOnly={!canEdit}
+                placeholder="e.g. CSIRT"
+                onBlur={(e) => e.target.value !== uc.name && save({ name: e.target.value })} />
+            </div>
+          </div>
+
+          <div>
+            <label>Why Elastic fits — the story for this team</label>
+            <textarea defaultValue={uc.elastic_feature_alignment} readOnly={!canEdit}
+              style={{ minHeight: 110 }}
+              placeholder="The features that matter to this team, and why they beat the status quo…"
+              onBlur={(e) => e.target.value !== uc.elastic_feature_alignment &&
+                save({ elastic_feature_alignment: e.target.value })} />
           </div>
           <div>
-            <label>Elastic feature alignment</label>
-            <textarea defaultValue={uc.elastic_feature_alignment} readOnly={!canEdit} style={{ minHeight: 100 }}
-              onBlur={(e) => api.updateUseCase(pocId, uc.id, { ...uc, elastic_feature_alignment: e.target.value }).then(reload)} />
-          </div>
-          <div>
-            <label>POC example — what we would show</label>
+            <label>The proof — what we will show in the demo</label>
             <textarea defaultValue={uc.poc_example} readOnly={!canEdit}
-              onBlur={(e) => api.updateUseCase(pocId, uc.id, { ...uc, poc_example: e.target.value }).then(reload)} />
+              placeholder="The concrete walkthrough that makes the story credible…"
+              onBlur={(e) => e.target.value !== uc.poc_example && save({ poc_example: e.target.value })} />
           </div>
           <div>
             <label>Additional notes</label>
             <textarea defaultValue={uc.additional_notes} readOnly={!canEdit}
-              onBlur={(e) => api.updateUseCase(pocId, uc.id, { ...uc, additional_notes: e.target.value }).then(reload)} />
+              onBlur={(e) => e.target.value !== uc.additional_notes &&
+                save({ additional_notes: e.target.value })} />
           </div>
+
           <div>
             <label>
-              Requirements this use case exercises
-              {uc.requirement_ids.length > 0 && ` (${uc.requirement_ids.length})`}
+              Requirements this story exercises
+              {linked.length > 0 && ` — ${confirmed} of ${linked.length} confirmed`}
             </label>
+            <p className="small muted" style={{ margin: "0 0 8px" }}>
+              The customer report prints these under the story with their
+              confirmation state, so the narrative carries its own evidence.
+            </p>
             {requirements.length === 0 ? (
               <p className="muted small">No requirements in this engagement yet.</p>
             ) : (
-              <div style={{ maxHeight: 220, overflowY: "auto", border: "1px solid var(--border)", borderRadius: 6, padding: 8 }}>
-                {requirements.map((r) => {
-                  const linked = uc.requirement_ids.includes(r.id);
-                  return (
-                    <label key={r.id} className="row" style={{ gap: 8, marginBottom: 2 }}>
-                      <input type="checkbox" style={{ width: "auto" }} disabled={!canEdit} checked={linked}
-                        onChange={(e) => {
-                          const next = e.target.checked
-                            ? [...uc.requirement_ids, r.id]
-                            : uc.requirement_ids.filter((x) => x !== r.id);
-                          void api.setUseCaseRequirements(pocId, uc.id, next).then(reload);
-                        }} />
-                      <span className="grow">{r.capability}</span>
-                      {r.is_universal && <span className="pill universal">key</span>}
-                      <span className="small muted">{LABEL[r.customer_confirmation]}</span>
-                    </label>
-                  );
-                })}
-              </div>
+              <>
+                {requirements.length > 8 && (
+                  <input placeholder="Filter requirements…" value={filter}
+                    onChange={(e) => setFilter(e.target.value)}
+                    style={{ marginBottom: 8 }} />
+                )}
+                <div style={{ maxHeight: 280, overflowY: "auto", border: "1px solid var(--border)", borderRadius: 10, padding: 10 }}>
+                  {sections.map((sec) => {
+                    const rows = requirements.filter((r) =>
+                      r.section_id === sec.id &&
+                      (!filter || r.capability.toLowerCase().includes(filter.toLowerCase())));
+                    if (rows.length === 0) return null;
+                    return (
+                      <div key={sec.id} style={{ marginBottom: 8 }}>
+                        <div className="small muted"
+                          style={{ textTransform: "uppercase", letterSpacing: 1, fontSize: 10, margin: "4px 0" }}>
+                          {sec.name}
+                        </div>
+                        {rows.map((r) => {
+                          const isLinked = uc.requirement_ids.includes(r.id);
+                          return (
+                            <label key={r.id} className="row" style={{ gap: 8, marginBottom: 2 }}>
+                              <input type="checkbox" style={{ width: "auto" }}
+                                disabled={!canEdit} checked={isLinked}
+                                onChange={(e) => {
+                                  const next = e.target.checked
+                                    ? [...uc.requirement_ids, r.id]
+                                    : uc.requirement_ids.filter((x) => x !== r.id);
+                                  void api.setUseCaseRequirements(pocId, uc.id, next).then(onChanged);
+                                }} />
+                              <span className="grow">{r.capability}</span>
+                              {r.is_universal && <span className="pill universal">key</span>}
+                              <span className="small muted">{LABEL[r.customer_confirmation]}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
             )}
           </div>
+
+          {canEdit && (
+            <div className="row">
+              {promoted ? (
+                <span className="small" style={{ color: "var(--ok)" }}>Added to the shared library.</span>
+              ) : (
+                <button onClick={() =>
+                  api.addUseCaseToCatalog(pocId, uc.id).then(() => setPromoted(true))}>
+                  Add to library
+                </button>
+              )}
+              <span className="grow" />
+              <button className="danger"
+                onClick={() => api.deleteUseCase(pocId, uc.id).then(onChanged)}>
+                Delete use case
+              </button>
+            </div>
+          )}
         </div>
-      ))}
-    </>
+      )}
+    </div>
   );
 }
