@@ -20,6 +20,18 @@ docker compose up -d --build
 | `POSTGRES_PASSWORD` | Required. Generated once, kept in `.env`, never committed. |
 | `BIND_ADDR` | Address to publish on. Defaults to `127.0.0.1`. Set to the tailnet IP to reach it from other tailnet devices. |
 
+## HTTPS
+
+`tailscale serve` proxies `https://nexus.tail9f3c0e.ts.net` (managed Let's
+Encrypt certificate, auto-renewed) to the app on port 8080. Set up once with:
+
+```bash
+sudo tailscale serve --bg http://100.118.194.7:8080
+```
+
+Google sign-in requires this HTTPS origin; `PUBLIC_URL` in `.env` must match.
+The plain `http://nexus:8080` address still works alongside it.
+
 ## Notes
 
 - Ports 80 and 443 on this host are already in use (pihole and another service), which
