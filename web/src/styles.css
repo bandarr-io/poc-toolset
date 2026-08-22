@@ -213,16 +213,36 @@ button.glyph:hover::before { opacity: 1; }
 
 .side-nav { display: flex; flex-direction: column; padding: 0 10px; gap: 2px; }
 .side-nav button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   border: none;
   background: none;
   border-radius: 7px;
   text-align: left;
-  padding: 7px 12px;
+  padding: 7px 10px;
   color: var(--color-ash);
   font-size: 14px;
   letter-spacing: -0.14px;
   white-space: nowrap;
   border-left: 2px solid transparent;
+}
+.side-nav button svg { flex-shrink: 0; opacity: 0.85; }
+
+/* Collapsed: an icon-only rail. Navigation stays available; labels and the
+   switcher yield to the strip. */
+aside.side.collapsed .side-nav { padding: 0 7px; }
+aside.side.collapsed .side-nav button { justify-content: center; padding: 8px 0; }
+aside.side.collapsed .nav-label { display: none; }
+
+/* The quick engagement switcher. A dropdown rather than a list of links, so
+   the rail stays the same size no matter how many engagements exist. */
+.side-switch {
+  margin: 2px 2px 8px;
+  width: calc(100% - 4px);
+  background: var(--color-graphite);
+  border-color: var(--color-onyx);
+  font-size: 13px;
 }
 .side-nav button:hover { color: var(--color-ash-light); background: var(--color-graphite); }
 .side-nav button[aria-current="true"] {

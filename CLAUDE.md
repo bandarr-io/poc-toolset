@@ -121,7 +121,12 @@ if it fails, tenancy is broken, whatever else passes.
 - Layout: a collapsible left side rail (state in localStorage) with full-width
   content -- a deliberate user override of the reference's top-bar-only rule. The
   active tab lives in the route (`#/pocs/:id/:tab`), so sidebar links are real
-  navigation and tabs deep-link.
+  navigation and tabs deep-link. Collapsed, the rail keeps an icon-only nav.
+- The rail never enumerates engagements; it shows one engagement's context. The
+  quick switcher is a dropdown and the Engagements page is the index, so the rail
+  stays constant-size no matter how many engagements exist. Keep it that way.
+- Nav icons live in `web/src/icons.tsx`: 16px inline SVG, 1.5px stroke,
+  currentColor. No icon fonts, no icon library.
 - The scorecard is a server-side aggregate (`GET /api/pocs/{id}/scorecard`), not
   something the client derives from whichever rows it loaded. Step 7's PDF reads the
   same numbers. The small summary bar above the requirements table is the exception:

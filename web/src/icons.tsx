@@ -1,0 +1,81 @@
+/**
+ * Geometric, minimal, monochrome line icons per the design reference: 16px,
+ * 1.5px stroke, currentColor so they inherit the nav's ash/bone states.
+ */
+
+const base = {
+  width: 16, height: 16, viewBox: "0 0 16 16", fill: "none",
+  stroke: "currentColor", strokeWidth: 1.5,
+  strokeLinecap: "round" as const, strokeLinejoin: "round" as const,
+  "aria-hidden": true,
+};
+
+export const icons = {
+  engagements: (
+    <svg {...base}>
+      <rect x="2" y="2" width="5" height="5" rx="1" />
+      <rect x="9" y="2" width="5" height="5" rx="1" />
+      <rect x="2" y="9" width="5" height="5" rx="1" />
+      <rect x="9" y="9" width="5" height="5" rx="1" />
+    </svg>
+  ),
+  scorecard: (
+    <svg {...base}>
+      <path d="M2.5 13.5v-4" />
+      <path d="M6.2 13.5v-7" />
+      <path d="M9.8 13.5v-10" />
+      <path d="M13.5 13.5v-5.5" />
+    </svg>
+  ),
+  sync: (
+    <svg {...base}>
+      <circle cx="8" cy="8" r="5.5" />
+      <path d="M8 5v3.2l2.2 1.3" />
+    </svg>
+  ),
+  requirements: (
+    <svg {...base}>
+      <path d="M2.5 4l1 1 2-2" />
+      <path d="M8 4.5h5.5" />
+      <path d="M2.5 8.5l1 1 2-2" />
+      <path d="M8 9h5.5" />
+      <path d="M8 13.5h5.5" />
+      <path d="M3 12.5h1.5" />
+    </svg>
+  ),
+  run: (
+    <svg {...base}>
+      <circle cx="8" cy="8" r="5.5" />
+      <path d="M6.5 5.8l3.5 2.2-3.5 2.2z" />
+    </svg>
+  ),
+  sections: (
+    <svg {...base}>
+      <rect x="2.5" y="2.5" width="11" height="3.2" rx="1" />
+      <rect x="2.5" y="8" width="11" height="5.5" rx="1" />
+    </svg>
+  ),
+  teams: (
+    <svg {...base}>
+      <circle cx="5.5" cy="5.5" r="2.2" />
+      <path d="M1.8 13.2c0-2 1.6-3.4 3.7-3.4s3.7 1.4 3.7 3.4" />
+      <circle cx="11.5" cy="5" r="1.8" />
+      <path d="M10.8 9.6c2 0 3.4 1.3 3.4 3.1" />
+    </svg>
+  ),
+  usecases: (
+    <svg {...base}>
+      <path d="M8 3.5c-1.3-1-3.4-1.2-5.5-.8v9.6c2.1-.4 4.2-.2 5.5.8 1.3-1 3.4-1.2 5.5-.8V2.7c-2.1-.4-4.2-.2-5.5.8z" />
+      <path d="M8 3.5v10" />
+    </svg>
+  ),
+  library: (
+    <svg {...base}>
+      <rect x="2" y="2.5" width="12" height="3.5" rx="1" />
+      <path d="M3.2 6v6.5A1.3 1.3 0 0 0 4.5 14h7a1.3 1.3 0 0 0 1.3-1.5V6" />
+      <path d="M6.5 9h3" />
+    </svg>
+  ),
+} as const;
+
+export type IconName = keyof typeof icons;

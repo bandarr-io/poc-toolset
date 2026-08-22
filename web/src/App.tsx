@@ -4,6 +4,7 @@ import { useHashRoute } from "./useHashRoute";
 import Login from "./Login";
 import POCList from "./POCList";
 import POCDetail, { type Tab } from "./POCDetail";
+import { icons, type IconName } from "./icons";
 
 /**
  * Layout: a collapsible side rail on the left, content using the full display.
@@ -11,14 +12,16 @@ import POCDetail, { type Tab } from "./POCDetail";
  * navigation and a tab can be deep-linked.
  */
 
-const STAFF_TABS: [Tab, string][] = [
-  ["scorecard", "Scorecard"], ["sync", "Sync"], ["requirements", "Requirements"],
-  ["run", "Run"], ["sections", "Sections"], ["teams", "Teams"],
-  ["usecases", "Use cases"], ["library", "Library"],
+const STAFF_TABS: [Tab, string, IconName][] = [
+  ["scorecard", "Scorecard", "scorecard"], ["sync", "Sync", "sync"],
+  ["requirements", "Requirements", "requirements"], ["run", "Run", "run"],
+  ["sections", "Sections", "sections"], ["teams", "Teams", "teams"],
+  ["usecases", "Use cases", "usecases"], ["library", "Library", "library"],
 ];
-const CUSTOMER_TABS: [Tab, string][] = [
-  ["scorecard", "Scorecard"], ["sync", "Sync"], ["requirements", "Requirements"],
-  ["run", "Schedule"], ["usecases", "Use cases"],
+const CUSTOMER_TABS: [Tab, string, IconName][] = [
+  ["scorecard", "Scorecard", "scorecard"], ["sync", "Sync", "sync"],
+  ["requirements", "Requirements", "requirements"], ["run", "Schedule", "run"],
+  ["usecases", "Use cases", "usecases"],
 ];
 
 export default function App() {
@@ -29,6 +32,7 @@ export default function App() {
     try { return localStorage.getItem("side-collapsed") === "1"; } catch { return false; }
   });
   const [currentPOC, setCurrentPOC] = useState<POC | null>(null);
+  const [pocs, setPOCs] = useState<POC[]>([]);
 
   const refresh = useCallback(async () => {
     try {
@@ -57,6 +61,15 @@ export default function App() {
     api.getPOC(pocId).then(setCurrentPOC).catch(() => setCurrentPOC(null));
   }, [pocId, user]);
 
+  // The quick switcher. Refetched when the engagement changes so a fresh clone
+  // appears without a reload. The rail itself never enumerates engagements --
+  // the switcher is a dropdown precisely so the rail stays constant-size no
+  // matter how many engagements exist.
+  useEffect(() => {
+    if (!user) return;
+    api.listPOCs().then(setPOCs).catch(() => {});
+  }, [user, pocId]);
+
   function toggleSide() {
     setCollapsed((c) => {
       try { localStorage.setItem("side-collapsed", c ? "0" : "1"); } catch { /* private mode */ }
@@ -81,32 +94,50 @@ export default function App() {
           {!collapsed && <span className="brand">POC Toolset</span>}
         </div>
 
-        {!collapsed && (
-          <>
-            <nav className="side-nav">
-              <button aria-current={!pocId} onClick={() => navigate("/")}>Engagements</button>
+        <nav className="side-nav">
+          <button aria-current={!pocId} title="Engagements" onClick={() => navigate("/")}>
+            {icons.engagements}
+            <span className="nav-label">Engagements</span>
+          </button>
 
-              {pocId && (
+          {pocId && (
+            <>
+              {!collapsed && (
                 <>
-                  <div className="side-label">{currentPOC?.customer_name ?? "Engagement"}</div>
-                  {tabs.map(([id, label]) => (
-                    <button key={id} aria-current={tab === id}
-                      onClick={() => navigate(`/pocs/${pocId}/${id}`)}>
-                      {label}
-                    </button>
-                  ))}
+                  <div className="side-label">Engagement</div>
+                  <select
+                    className="side-switch"
+                    value={pocId}
+                    onChange={(e) => navigate(`/pocs/${e.target.value}/${tab}`)}
+                  >
+                    {!pocs.some((p) => p.id === pocId) && (
+                      <option value={pocId}>{currentPOC?.customer_name ?? "Current"}</option>
+                    )}
+                    {pocs.map((p) => (
+                      <option key={p.id} value={p.id}>{p.customer_name}</option>
+                    ))}
+                  </select>
                 </>
               )}
-            </nav>
+              {tabs.map(([id, label, icon]) => (
+                <button key={id} aria-current={tab === id} title={label}
+                  onClick={() => navigate(`/pocs/${pocId}/${id}`)}>
+                  {icons[icon]}
+                  <span className="nav-label">{label}</span>
+                </button>
+              ))}
+            </>
+          )}
+        </nav>
 
-            <div className="side-foot">
-              <div className="who">
-                {user.display_name || user.email}
-                <span className="muted"> · {LABEL[user.role]}</span>
-              </div>
-              <button onClick={async () => { await api.logout(); setUser(null); }}>Sign out</button>
+        {!collapsed && (
+          <div className="side-foot">
+            <div className="who">
+              {user.display_name || user.email}
+              <span className="muted"> · {LABEL[user.role]}</span>
             </div>
-          </>
+            <button onClick={async () => { await api.logout(); setUser(null); }}>Sign out</button>
+          </div>
         )}
       </aside>
 
