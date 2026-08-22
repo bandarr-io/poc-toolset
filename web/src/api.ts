@@ -157,6 +157,7 @@ export interface ActionItem {
   status: ActionStatus;
   due_on: string | null;
   requirement_id: string | null;
+  created_at: string;
 }
 
 export interface Sync {

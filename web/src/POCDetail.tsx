@@ -8,8 +8,9 @@ import Scorecard from "./Scorecard";
 import RunPanel from "./RunPanel";
 import SyncPanel from "./SyncPanel";
 import CatalogPanel from "./CatalogPanel";
+import TimelinePanel from "./TimelinePanel";
 
-export type Tab = "scorecard" | "sync" | "requirements" | "run" | "sections" | "teams" | "usecases" | "library";
+export type Tab = "scorecard" | "sync" | "requirements" | "run" | "timeline" | "sections" | "teams" | "usecases" | "library";
 
 export default function POCDetail({
   pocId, user, tab, onOpenPOC,
@@ -50,6 +51,7 @@ export default function POCDetail({
 
       {tab === "scorecard" && <Scorecard pocId={pocId} />}
       {tab === "sync" && <SyncPanel pocId={pocId} user={user} />}
+      {tab === "timeline" && <TimelinePanel pocId={pocId} />}
       {tab === "run" && (
         <RunPanel pocId={pocId} user={user} requirements={requirements} onChanged={reload} />
       )}

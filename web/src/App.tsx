@@ -15,12 +15,14 @@ import { icons, type IconName } from "./icons";
 const STAFF_TABS: [Tab, string, IconName][] = [
   ["scorecard", "Scorecard", "scorecard"], ["sync", "Sync", "sync"],
   ["requirements", "Requirements", "requirements"], ["run", "Run", "run"],
+  ["timeline", "Timeline", "timeline"],
   ["sections", "Sections", "sections"], ["teams", "Teams", "teams"],
   ["usecases", "Use cases", "usecases"], ["library", "Library", "library"],
 ];
 const CUSTOMER_TABS: [Tab, string, IconName][] = [
   ["scorecard", "Scorecard", "scorecard"], ["sync", "Sync", "sync"],
   ["requirements", "Requirements", "requirements"], ["run", "Schedule", "run"],
+  ["timeline", "Timeline", "timeline"],
   ["usecases", "Use cases", "usecases"],
 ];
 

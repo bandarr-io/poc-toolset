@@ -29,6 +29,7 @@ func publicAction(a store.ActionItem) map[string]any {
 	out := map[string]any{
 		"id": a.ID, "title": a.Title, "detail": a.Detail,
 		"owner_side": a.OwnerSide, "owner_name": a.OwnerName, "status": a.Status,
+		"created_at": a.CreatedAt,
 	}
 	if a.DueOn.Valid {
 		out["due_on"] = a.DueOn.Time.Format("2006-01-02")

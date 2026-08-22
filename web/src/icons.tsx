@@ -76,6 +76,13 @@ export const icons = {
       <path d="M6.5 9h3" />
     </svg>
   ),
+  timeline: (
+    <svg {...base}>
+      <path d="M2.5 4.2h6" strokeWidth="2.2" />
+      <path d="M5.5 8h7.5" strokeWidth="2.2" />
+      <path d="M2.5 11.8h5" strokeWidth="2.2" />
+    </svg>
+  ),
 } as const;
 
 export type IconName = keyof typeof icons;

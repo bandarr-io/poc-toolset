@@ -440,3 +440,74 @@ code {
   font-size: 12px;
   color: var(--color-violet);
 }
+
+/* ---------------------------------------------------------------- timeline */
+
+.seg { display: inline-flex; border: 1px solid var(--color-carbon); border-radius: var(--radius-buttons); overflow: hidden; }
+.seg button { border: none; border-radius: 0; padding: 6px 16px; color: var(--color-ash); }
+.seg button[aria-pressed="true"] { background: var(--color-carbon); color: var(--color-bone); }
+
+.gantt-head { display: flex; border-bottom: 1px solid var(--color-onyx); }
+.gantt-row { display: flex; border-bottom: 1px solid var(--color-onyx); }
+.gantt-row:last-child { border-bottom: none; }
+.gantt-row:hover { background: var(--color-onyx); }
+.gantt-label {
+  width: 280px;
+  flex-shrink: 0;
+  padding: 9px 14px;
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-right: 1px solid var(--color-onyx);
+}
+.gantt-track { position: relative; flex: 1; min-height: 34px; overflow: hidden; }
+.gantt-tick { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--color-onyx); }
+.gantt-tick-label {
+  position: absolute; top: 6px; transform: translateX(4px);
+  font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px;
+  color: var(--color-iron); white-space: nowrap;
+}
+.gantt-today { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--color-violet); opacity: 0.7; }
+.gantt-bar {
+  position: absolute; top: 50%; transform: translateY(-50%);
+  height: 10px; border-radius: 5px;
+  background: var(--color-slate-deep);
+}
+.gantt-bar.ok { background: color-mix(in srgb, var(--status-ok) 55%, var(--color-graphite)); }
+.gantt-bar.bad { background: color-mix(in srgb, var(--status-bad) 55%, var(--color-graphite)); }
+.gantt-bar.neutral { background: var(--color-slate-deep); }
+.gantt-bar.dashed { background: none; border: 1px dashed var(--color-slate-deep); }
+.gantt-point {
+  position: absolute; top: 50%; transform: translate(-50%, -50%) rotate(45deg);
+  width: 9px; height: 9px; border-radius: 2px;
+  background: var(--color-violet);
+}
+.gantt-point.ok { background: var(--status-ok); }
+.gantt-point.muted { background: var(--color-iron); }
+.gantt-note { position: absolute; top: 50%; transform: translateY(-50%); white-space: nowrap; font-size: 11px; }
+
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); }
+.cal-head div {
+  padding: 6px 10px; font-size: 10px; text-transform: uppercase; letter-spacing: 1px;
+  color: var(--color-ash); border-top: 1px solid var(--color-onyx); border-bottom: 1px solid var(--color-onyx);
+}
+.cal-cell {
+  min-height: 96px; padding: 6px 8px;
+  border-right: 1px solid var(--color-onyx); border-bottom: 1px solid var(--color-onyx);
+  display: flex; flex-direction: column; gap: 3px; align-items: flex-start;
+}
+.cal-grid .cal-cell:nth-child(7n) { border-right: none; }
+.cal-cell.dim { opacity: 0.35; }
+.cal-day { font-size: 12px; color: var(--color-ash); padding: 1px 6px; border-radius: 999px; }
+.cal-day.today { background: var(--color-violet); color: var(--color-ink); font-weight: 600; }
+.cal-chip {
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 11px; padding: 1px 8px; border-radius: 999px;
+  border: 1px solid var(--color-carbon); color: var(--color-ash-mid);
+}
+.cal-chip.violet { border-color: color-mix(in srgb, var(--color-violet) 50%, transparent); color: var(--color-violet); }
+.cal-chip.ok { border-color: color-mix(in srgb, var(--status-ok) 45%, transparent); color: var(--status-ok); }
+.cal-chip.bad { border-color: color-mix(in srgb, var(--status-bad) 45%, transparent); color: var(--status-bad); }
+.cal-chip.neutral { border-color: var(--color-carbon); color: var(--color-ash-mid); }
+.cal-chip.muted { color: var(--color-iron); text-decoration: line-through; }

@@ -262,6 +262,7 @@ type ActionItem struct {
 	DueOn         sql.NullTime
 	RequirementID sql.NullString
 	CompletedAt   sql.NullTime
+	CreatedAt     time.Time
 }
 
 var (

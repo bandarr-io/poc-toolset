@@ -213,13 +213,13 @@ func (s *Store) DeleteDemo(ctx context.Context, u User, pocID, demoID string) er
 
 const actionSelect = `
     SELECT id, poc_id, title, detail, owner_side, owner_name, status, due_on,
-           requirement_id, completed_at
+           requirement_id, completed_at, created_at
       FROM action_items`
 
 func scanAction(sc interface{ Scan(...any) error }) (ActionItem, error) {
 	var a ActionItem
 	err := sc.Scan(&a.ID, &a.POCID, &a.Title, &a.Detail, &a.OwnerSide, &a.OwnerName,
-		&a.Status, &a.DueOn, &a.RequirementID, &a.CompletedAt)
+		&a.Status, &a.DueOn, &a.RequirementID, &a.CompletedAt, &a.CreatedAt)
 	return a, err
 }
 
@@ -266,7 +266,7 @@ func (s *Store) CreateActionItem(ctx context.Context, u User, pocID, title strin
 	a, err := scanAction(s.db.QueryRowContext(ctx,
 		`INSERT INTO action_items (poc_id, title, created_by) VALUES ($1, $2, $3)
 		 RETURNING id, poc_id, title, detail, owner_side, owner_name, status, due_on,
-		           requirement_id, completed_at`,
+		           requirement_id, completed_at, created_at`,
 		pocID, strings.TrimSpace(title), u.ID))
 	if err != nil {
 		return ActionItem{}, fmt.Errorf("create action item: %w", err)
@@ -341,7 +341,7 @@ func (s *Store) UpdateActionItem(ctx context.Context, u User, pocID, itemID stri
 		`UPDATE action_items SET `+strings.Join(set, ", ")+`
 		  WHERE poc_id = $1 AND id = $2
 		 RETURNING id, poc_id, title, detail, owner_side, owner_name, status, due_on,
-		           requirement_id, completed_at`, args...))
+		           requirement_id, completed_at, created_at`, args...))
 	if err == sql.ErrNoRows {
 		return ActionItem{}, ErrNotFound
 	}
