@@ -61,6 +61,7 @@ export interface UseCase {
   poc_example: string;
   additional_notes: string;
   position: number;
+  requirement_ids: string[];
 }
 
 export type Fit = "unknown" | "meets" | "partial" | "no";
@@ -254,6 +255,8 @@ export const api = {
   updateUseCase: (poc: string, id: string, uc: Partial<UseCase>) =>
     patch<UseCase>(`/api/pocs/${poc}/use-cases/${id}`, uc),
   deleteUseCase: (poc: string, id: string) => del(`/api/pocs/${poc}/use-cases/${id}`),
+  setUseCaseRequirements: (poc: string, id: string, requirement_ids: string[]) =>
+    request<UseCase>("PUT", `/api/pocs/${poc}/use-cases/${id}/requirements`, { requirement_ids }),
 
   scorecard: (poc: string) => get<Scorecard>(`/api/pocs/${poc}/scorecard`),
 

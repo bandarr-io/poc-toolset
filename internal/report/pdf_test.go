@@ -50,7 +50,13 @@ func sample() store.ReportData {
 		OpenItems: []store.ActionItem{
 			{Title: "Open firewall for the agent", OwnerSide: "customer", OwnerName: "Priya", Status: "blocked"},
 		},
-		UseCases: []store.UseCase{{Ref: "4.5", Name: "CSIRT", ElasticFeatureAlignment: "Attack Discovery groups alerts."}},
+		UseCases: []store.ReportUseCase{{
+			UseCase: store.UseCase{Ref: "4.5", Name: "CSIRT", ElasticFeatureAlignment: "Attack Discovery groups alerts."},
+			Requirements: []store.ReportRequirement{
+				{Capability: "Fast enterprise search, low query latency", Confirmation: "confirmed"},
+				{Capability: "Cross-source correlation", Confirmation: "pending"},
+			},
+		}},
 	}
 }
 
@@ -95,10 +101,11 @@ func TestReportContainsTheThingsThatMatter(t *testing.T) {
 		"decides outcome", // universal requirements are marked
 		// Parentheses are escaped in PDF string literals, so this searches a
 		// paren-free fragment of the same line.
-		"confirmed by Priya",           // confirmation is attributed
-		"Attack Discovery walkthrough", // the demo log
-		"Open items and gaps",          // gaps are reported, not hidden
-		"not accepted",                 // a rejection is stated plainly
+		"confirmed by Priya",                    // confirmation is attributed
+		"Attack Discovery walkthrough",          // the demo log
+		"Open items and gaps",                   // gaps are reported, not hidden
+		"not accepted",                          // a rejection is stated plainly
+		"Exercises 2 requirements, 1 confirmed", // use case tied to its score
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("report is missing %q", want)

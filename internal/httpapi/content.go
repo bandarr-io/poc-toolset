@@ -69,6 +69,7 @@ func publicUseCase(u store.UseCase) map[string]any {
 		"poc_example":               u.POCExample,
 		"additional_notes":          u.AdditionalNotes,
 		"position":                  u.Position,
+		"requirement_ids":           orEmpty(u.RequirementIDs),
 	}
 }
 
@@ -425,6 +426,32 @@ func (a *API) updateUseCase(w http.ResponseWriter, r *http.Request) {
 	a.audit(r.Context(), store.AuditEntry{
 		ActorID: u.ID, ActorEmail: u.Email, POCID: pocID, Action: "usecase.update",
 		EntityType: "use_case", EntityID: uc.ID, IP: a.clientIP(r),
+	})
+	writeJSON(w, http.StatusOK, publicUseCase(uc))
+}
+
+type ucLinksReq struct {
+	RequirementIDs []string `json:"requirement_ids"`
+}
+
+// setUseCaseRequirements rewrites which requirements a use case exercises.
+func (a *API) setUseCaseRequirements(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFrom(r.Context())
+	var req ucLinksReq
+	if err := decode(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, errBadInput.Error())
+		return
+	}
+	pocID := r.PathValue("id")
+	uc, err := a.store.SetUseCaseRequirements(r.Context(), u, pocID, r.PathValue("ucID"), req.RequirementIDs)
+	if err != nil {
+		writeStoreErr(w, err, "could not update use case requirements")
+		return
+	}
+	a.audit(r.Context(), store.AuditEntry{
+		ActorID: u.ID, ActorEmail: u.Email, POCID: pocID, Action: "usecase.link",
+		EntityType: "use_case", EntityID: uc.ID,
+		Detail: map[string]any{"requirements": len(uc.RequirementIDs)}, IP: a.clientIP(r),
 	})
 	writeJSON(w, http.StatusOK, publicUseCase(uc))
 }

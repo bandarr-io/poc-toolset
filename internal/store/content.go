@@ -418,8 +418,14 @@ func (s *Store) ListUseCases(ctx context.Context, u User, pocID string) ([]UseCa
 		return nil, err
 	}
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT id, poc_id, ref, name, elastic_feature_alignment, poc_example, additional_notes, position
-		   FROM use_cases WHERE poc_id = $1 ORDER BY position, ref`, pocID)
+		`SELECT u.id, u.poc_id, u.ref, u.name, u.elastic_feature_alignment, u.poc_example,
+		        u.additional_notes, u.position,
+		        coalesce(string_agg(ur.requirement_id::text, ',' ORDER BY ur.requirement_id), '')
+		   FROM use_cases u
+		   LEFT JOIN use_case_requirements ur ON ur.use_case_id = u.id
+		  WHERE u.poc_id = $1
+		  GROUP BY u.id
+		  ORDER BY u.position, u.ref`, pocID)
 	if err != nil {
 		return nil, fmt.Errorf("list use cases: %w", err)
 	}
@@ -428,9 +434,13 @@ func (s *Store) ListUseCases(ctx context.Context, u User, pocID string) ([]UseCa
 	var out []UseCase
 	for rows.Next() {
 		var uc UseCase
+		var reqs string
 		if err := rows.Scan(&uc.ID, &uc.POCID, &uc.Ref, &uc.Name, &uc.ElasticFeatureAlignment,
-			&uc.POCExample, &uc.AdditionalNotes, &uc.Position); err != nil {
+			&uc.POCExample, &uc.AdditionalNotes, &uc.Position, &reqs); err != nil {
 			return nil, err
+		}
+		if reqs != "" {
+			uc.RequirementIDs = strings.Split(reqs, ",")
 		}
 		out = append(out, uc)
 	}
@@ -479,6 +489,58 @@ func (s *Store) UpdateUseCase(ctx context.Context, u User, pocID, ucID string, u
 
 func (s *Store) DeleteUseCase(ctx context.Context, u User, pocID, ucID string) error {
 	return s.deleteScoped(ctx, u, pocID, "use_cases", ucID)
+}
+
+// SetUseCaseRequirements rewrites which requirements a use case exercises. The
+// composite foreign key rejects requirements from other engagements.
+func (s *Store) SetUseCaseRequirements(ctx context.Context, u User, pocID, ucID string, reqIDs []string) (UseCase, error) {
+	if err := s.canWrite(ctx, u, pocID); err != nil {
+		return UseCase{}, err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return UseCase{}, err
+	}
+	defer tx.Rollback()
+
+	// Confirm the use case belongs to this engagement before touching links.
+	var exists bool
+	if err := tx.QueryRowContext(ctx,
+		`SELECT EXISTS (SELECT 1 FROM use_cases WHERE poc_id = $1 AND id = $2)`, pocID, ucID).Scan(&exists); err != nil {
+		return UseCase{}, err
+	}
+	if !exists {
+		return UseCase{}, ErrNotFound
+	}
+
+	if _, err := tx.ExecContext(ctx,
+		`DELETE FROM use_case_requirements WHERE poc_id = $1 AND use_case_id = $2`, pocID, ucID); err != nil {
+		return UseCase{}, fmt.Errorf("clear use case requirements: %w", err)
+	}
+	for _, rid := range reqIDs {
+		if strings.TrimSpace(rid) == "" {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO use_case_requirements (poc_id, use_case_id, requirement_id)
+			 VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, pocID, ucID, rid); err != nil {
+			return UseCase{}, fmt.Errorf("link requirement %s: %w", rid, err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return UseCase{}, err
+	}
+
+	ucs, err := s.ListUseCases(ctx, u, pocID)
+	if err != nil {
+		return UseCase{}, err
+	}
+	for _, uc := range ucs {
+		if uc.ID == ucID {
+			return uc, nil
+		}
+	}
+	return UseCase{}, ErrNotFound
 }
 
 // ---------------------------------------------------------------- shared

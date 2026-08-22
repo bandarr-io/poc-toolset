@@ -89,6 +89,7 @@ func (a *API) Routes() http.Handler {
 	mux.HandleFunc("POST /api/pocs/{id}/use-cases", elastic(a.createUseCase))
 	mux.HandleFunc("PATCH /api/pocs/{id}/use-cases/{ucID}", elastic(a.updateUseCase))
 	mux.HandleFunc("DELETE /api/pocs/{id}/use-cases/{ucID}", elastic(a.deleteUseCase))
+	mux.HandleFunc("PUT /api/pocs/{id}/use-cases/{ucID}/requirements", elastic(a.setUseCaseRequirements))
 
 	// The scorecard is readable by anyone on the engagement -- the customer sees
 	// the same numbers the Elastic team does.

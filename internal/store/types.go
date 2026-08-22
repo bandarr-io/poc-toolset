@@ -140,6 +140,9 @@ type UseCase struct {
 	POCExample              string
 	AdditionalNotes         string
 	Position                int
+	// RequirementIDs are the requirements this use case exercises. Populated on
+	// list/get; written through SetUseCaseRequirements.
+	RequirementIDs []string
 }
 
 // Valid value sets, mirrored by CHECK constraints in migration 00003. Kept here

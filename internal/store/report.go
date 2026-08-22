@@ -39,6 +39,12 @@ type ReportDemo struct {
 	Requirements []string
 }
 
+// ReportUseCase pairs the narrative with the scored requirements it exercised.
+type ReportUseCase struct {
+	UseCase
+	Requirements []ReportRequirement
+}
+
 type ReportData struct {
 	POC         POC
 	GeneratedAt time.Time
@@ -48,7 +54,7 @@ type ReportData struct {
 	Sections    []ReportSection
 	Demos       []ReportDemo
 	OpenItems   []ActionItem
-	UseCases    []UseCase
+	UseCases    []ReportUseCase
 }
 
 // ReportDataFor assembles everything the customer-facing report needs. Anyone who
@@ -79,7 +85,7 @@ func (s *Store) ReportDataFor(ctx context.Context, u User, pocID string) (Report
 	}
 	data := ReportData{
 		POC: poc, GeneratedAt: time.Now(), GeneratedBy: name,
-		Score: score, Teams: teams, UseCases: useCases,
+		Score: score, Teams: teams,
 	}
 
 	// Requirements, joined to the confirming user so the report can say who
@@ -163,6 +169,45 @@ func (s *Store) ReportDataFor(ctx context.Context, u User, pocID string) (Report
 	}
 	if err := demoRows.Err(); err != nil {
 		return ReportData{}, err
+	}
+
+	// Use cases, each carrying the scored requirements it exercises. The rows
+	// are already loaded into data.Sections; index them by id via a second pass
+	// over the same query's source table to avoid re-scanning prose.
+	reqByID := map[string]ReportRequirement{}
+	idRows, err := s.db.QueryContext(ctx,
+		`SELECT id, capability FROM requirements WHERE poc_id = $1`, pocID)
+	if err != nil {
+		return ReportData{}, fmt.Errorf("report requirement ids: %w", err)
+	}
+	idToCap := map[string]string{}
+	for idRows.Next() {
+		var id, cap string
+		if err := idRows.Scan(&id, &cap); err != nil {
+			idRows.Close()
+			return ReportData{}, err
+		}
+		idToCap[id] = cap
+	}
+	idRows.Close()
+	if err := idRows.Err(); err != nil {
+		return ReportData{}, err
+	}
+	for _, sec := range data.Sections {
+		for _, r := range sec.Requirements {
+			reqByID[r.Capability] = r
+		}
+	}
+	for _, uc := range useCases {
+		ruc := ReportUseCase{UseCase: uc}
+		for _, rid := range uc.RequirementIDs {
+			if cap, ok := idToCap[rid]; ok {
+				if r, ok := reqByID[cap]; ok {
+					ruc.Requirements = append(ruc.Requirements, r)
+				}
+			}
+		}
+		data.UseCases = append(data.UseCases, ruc)
 	}
 
 	items, err := s.ListActionItems(ctx, u, pocID)

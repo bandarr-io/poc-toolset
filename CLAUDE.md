@@ -57,6 +57,10 @@ Deployed to the development box `nexus` (Raspberry Pi 5, aarch64) at
   into the binary.
 - **Step 7** added the customer-facing PDF report, rendered server-side with
   `github.com/go-pdf/fpdf`. `GET /api/pocs/{id}/report.pdf`.
+- **Post-v1**: use cases link to the requirements they exercise
+  (`use_case_requirements`). The report renders "Exercises N requirements, M
+  confirmed" under each use case; links travel with a clone (they are shape, not
+  engagement state).
 - **Step 6** added reuse: clone-a-POC, and a shared library that requirements and
   use cases can be promoted into and inserted from. The library is the one thing in
   this schema that is NOT POC-scoped, and is Elastic-only for that reason.

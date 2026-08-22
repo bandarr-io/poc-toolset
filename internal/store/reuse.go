@@ -111,6 +111,23 @@ func (s *Store) ClonePOC(ctx context.Context, u User, sourceID, customerName, sl
 		return POC{}, fmt.Errorf("copy use cases: %w", err)
 	}
 
+	// Which requirements a use case exercises is shape, not engagement state, so
+	// the links travel. Translated by use-case name and requirement capability,
+	// both preserved verbatim by the copies above.
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO use_case_requirements (poc_id, use_case_id, requirement_id)
+		SELECT $2, nu.id, nr.id
+		  FROM use_case_requirements ur
+		  JOIN use_cases ou   ON ou.id = ur.use_case_id AND ou.poc_id = $1
+		  JOIN requirements orq ON orq.id = ur.requirement_id
+		  JOIN use_cases nu   ON nu.poc_id = $2 AND nu.name = ou.name AND nu.ref = ou.ref
+		  JOIN requirements nr ON nr.poc_id = $2 AND nr.capability = orq.capability
+		 WHERE ur.poc_id = $1
+		ON CONFLICT DO NOTHING`,
+		sourceID, newID); err != nil {
+		return POC{}, fmt.Errorf("copy use case links: %w", err)
+	}
+
 	if err := tx.Commit(); err != nil {
 		return POC{}, err
 	}

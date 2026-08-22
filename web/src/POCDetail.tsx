@@ -80,7 +80,9 @@ export default function POCDetail({
       {tab === "teams" && staff && (
         <TeamsPanel pocId={pocId} teams={teams} onChange={reload} />
       )}
-      {tab === "usecases" && <UseCasesPanel pocId={pocId} canEdit={staff} />}
+      {tab === "usecases" && (
+        <UseCasesPanel pocId={pocId} canEdit={staff} requirements={requirements} />
+      )}
       {tab === "library" && staff && (
         <CatalogPanel pocId={pocId} sections={sections} onInserted={reload} />
       )}

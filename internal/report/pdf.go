@@ -414,6 +414,35 @@ func (c *doc) useCases() {
 			p.SetFont("Helvetica", "I", 8.5)
 			p.MultiCell(bodyW, 4.1, c.tr("Demonstrated as: "+clip(uc.POCExample, 700)), "", "L", false)
 		}
+
+		// The link this section exists for: the story tied to the score.
+		if len(uc.Requirements) > 0 {
+			confirmed := 0
+			for _, r := range uc.Requirements {
+				if r.Confirmation == "confirmed" {
+					confirmed++
+				}
+			}
+			p.Ln(1)
+			p.SetFont("Helvetica", "B", 8.5)
+			c.setText(ink)
+			p.MultiCell(bodyW, 4.3, c.tr(fmt.Sprintf(
+				"Exercises %d requirement%s, %d confirmed:",
+				len(uc.Requirements), plural(len(uc.Requirements)), confirmed)), "", "L", false)
+			p.SetFont("Helvetica", "", 8.5)
+			for _, r := range uc.Requirements {
+				c.rowGuard(5)
+				switch r.Confirmation {
+				case "confirmed":
+					c.setText(green)
+				case "rejected":
+					c.setText(red)
+				default:
+					c.setText(inkSoft)
+				}
+				p.MultiCell(bodyW, 4.1, c.tr("   •  "+clip(r.Capability, 95)+"  ("+confWord(r.Confirmation)+")"), "", "L", false)
+			}
+		}
 		p.Ln(4)
 	}
 }
@@ -473,6 +502,24 @@ func clip(s string, n int) string {
 		return s
 	}
 	return s[:n-1] + "…"
+}
+
+func plural(n int) string {
+	if n == 1 {
+		return ""
+	}
+	return "s"
+}
+
+func confWord(c string) string {
+	switch c {
+	case "confirmed":
+		return "confirmed"
+	case "rejected":
+		return "not accepted"
+	default:
+		return "awaiting confirmation"
+	}
 }
 
 func fitWord(fit string) string {

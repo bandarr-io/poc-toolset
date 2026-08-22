@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
-import { api, type UseCase } from "./api";
+import { api, LABEL, type Requirement, type UseCase } from "./api";
 
-export default function UseCasesPanel({ pocId, canEdit }: { pocId: string; canEdit: boolean }) {
+export default function UseCasesPanel({
+  pocId, canEdit, requirements,
+}: { pocId: string; canEdit: boolean; requirements: Requirement[] }) {
   const [ucs, setUCs] = useState<UseCase[]>([]);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
@@ -51,6 +53,35 @@ export default function UseCasesPanel({ pocId, canEdit }: { pocId: string; canEd
             <label>Additional notes</label>
             <textarea defaultValue={uc.additional_notes} readOnly={!canEdit}
               onBlur={(e) => api.updateUseCase(pocId, uc.id, { ...uc, additional_notes: e.target.value }).then(reload)} />
+          </div>
+          <div>
+            <label>
+              Requirements this use case exercises
+              {uc.requirement_ids.length > 0 && ` (${uc.requirement_ids.length})`}
+            </label>
+            {requirements.length === 0 ? (
+              <p className="muted small">No requirements in this engagement yet.</p>
+            ) : (
+              <div style={{ maxHeight: 220, overflowY: "auto", border: "1px solid var(--border)", borderRadius: 6, padding: 8 }}>
+                {requirements.map((r) => {
+                  const linked = uc.requirement_ids.includes(r.id);
+                  return (
+                    <label key={r.id} className="row" style={{ gap: 8, marginBottom: 2 }}>
+                      <input type="checkbox" style={{ width: "auto" }} disabled={!canEdit} checked={linked}
+                        onChange={(e) => {
+                          const next = e.target.checked
+                            ? [...uc.requirement_ids, r.id]
+                            : uc.requirement_ids.filter((x) => x !== r.id);
+                          void api.setUseCaseRequirements(pocId, uc.id, next).then(reload);
+                        }} />
+                      <span className="grow">{r.capability}</span>
+                      {r.is_universal && <span className="pill universal">key</span>}
+                      <span className="small muted">{LABEL[r.customer_confirmation]}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       ))}

@@ -195,3 +195,88 @@ func TestDeletingASectionRemovesItsRequirements(t *testing.T) {
 		t.Fatalf("requirements outlived their section: %d left", len(reqs))
 	}
 }
+
+func TestUseCaseRequirementLinks(t *testing.T) {
+	s, ctx, admin, op, _, poc := setupPOC(t)
+	sec, _ := s.CreateSection(ctx, op, poc.ID, store.Section{Name: "Search"})
+	a, _ := s.CreateRequirement(ctx, op, poc.ID, sec.ID, "Fast search")
+	b, _ := s.CreateRequirement(ctx, op, poc.ID, sec.ID, "Correlation")
+	uc, err := s.CreateUseCase(ctx, op, poc.ID, store.UseCase{Ref: "4.5", Name: "CSIRT"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Run("links round-trip", func(t *testing.T) {
+		got, err := s.SetUseCaseRequirements(ctx, op, poc.ID, uc.ID, []string{a.ID, b.ID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got.RequirementIDs) != 2 {
+			t.Fatalf("want 2 links, got %v", got.RequirementIDs)
+		}
+		listed, _ := s.ListUseCases(ctx, op, poc.ID)
+		if len(listed[0].RequirementIDs) != 2 {
+			t.Fatal("links not visible through ListUseCases")
+		}
+	})
+
+	t.Run("setting replaces rather than accumulates", func(t *testing.T) {
+		got, err := s.SetUseCaseRequirements(ctx, op, poc.ID, uc.ID, []string{a.ID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got.RequirementIDs) != 1 || got.RequirementIDs[0] != a.ID {
+			t.Fatalf("replace failed: %v", got.RequirementIDs)
+		}
+	})
+
+	t.Run("another engagement's requirement is rejected", func(t *testing.T) {
+		invite(t, s, ctx, admin, "other-uc@elastic.co", store.RoleOperator, "")
+		other := register(t, s, ctx, "other-uc@elastic.co")
+		otherPOC, _ := s.CreatePOC(ctx, other, "Other", "other-uc")
+		otherSec, _ := s.CreateSection(ctx, other, otherPOC.ID, store.Section{Name: "Theirs"})
+		foreign, _ := s.CreateRequirement(ctx, other, otherPOC.ID, otherSec.ID, "Foreign")
+
+		if _, err := s.SetUseCaseRequirements(ctx, op, poc.ID, uc.ID, []string{foreign.ID}); err == nil {
+			t.Fatal("a use case linked another engagement's requirement")
+		}
+	})
+
+	t.Run("deleting a requirement drops the link, not the use case", func(t *testing.T) {
+		if _, err := s.SetUseCaseRequirements(ctx, op, poc.ID, uc.ID, []string{a.ID, b.ID}); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.DeleteRequirement(ctx, op, poc.ID, b.ID); err != nil {
+			t.Fatal(err)
+		}
+		listed, _ := s.ListUseCases(ctx, op, poc.ID)
+		if len(listed) != 1 {
+			t.Fatal("use case vanished with its requirement")
+		}
+		if len(listed[0].RequirementIDs) != 1 {
+			t.Fatalf("dangling link survived: %v", listed[0].RequirementIDs)
+		}
+	})
+
+	t.Run("links travel with a clone", func(t *testing.T) {
+		clone, err := s.ClonePOC(ctx, op, poc.ID, "Linked Clone", "linked-clone")
+		if err != nil {
+			t.Fatal(err)
+		}
+		ucs, _ := s.ListUseCases(ctx, op, clone.ID)
+		if len(ucs) != 1 || len(ucs[0].RequirementIDs) != 1 {
+			t.Fatalf("links did not travel: %+v", ucs)
+		}
+		// And they point at the clone's own requirements, not the source's.
+		reqs, _ := s.ListRequirements(ctx, op, clone.ID)
+		valid := map[string]bool{}
+		for _, r := range reqs {
+			valid[r.ID] = true
+		}
+		for _, rid := range ucs[0].RequirementIDs {
+			if !valid[rid] {
+				t.Fatal("a cloned link points outside the clone")
+			}
+		}
+	})
+}
