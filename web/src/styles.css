@@ -521,3 +521,32 @@ code {
   outline-offset: 1px;
 }
 .gantt-row:has(.dragging) { background: var(--color-onyx); }
+
+/* ---------------------------------------------------------------- narrow screens */
+
+/* A customer exec opening the scorecard link on a phone is a normal event.
+   The rail overlays instead of squeezing content; tables already scroll
+   sideways inside .tablewrap; paddings tighten. */
+@media (max-width: 760px) {
+  main { padding: 18px 14px 48px; }
+
+  aside.side {
+    position: fixed;
+    left: 0; top: 0; bottom: 0;
+    z-index: 40;
+    box-shadow: 60px 0 0 100vw rgba(0, 0, 0, 0.55); /* scrim over content */
+  }
+  aside.side.collapsed { box-shadow: none; }
+
+  .content { width: 100%; }
+  /* Reserve the slim rail's width so it never covers content. */
+  aside.side.collapsed + .content { padding-left: 52px; }
+
+  h1 { font-size: 20px; }
+  .card { padding: 14px; border-radius: 12px; }
+  .row { flex-wrap: wrap; }
+
+  .gantt-label { width: 150px; font-size: 12px; }
+  .cal-cell { min-height: 64px; padding: 3px 4px; }
+  .cal-chip { font-size: 9px; padding: 0 5px; }
+}

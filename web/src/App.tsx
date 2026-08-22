@@ -33,7 +33,12 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [route, navigate] = useHashRoute();
   const [collapsed, setCollapsed] = useState(() => {
-    try { return localStorage.getItem("side-collapsed") === "1"; } catch { return false; }
+    try {
+      const saved = localStorage.getItem("side-collapsed");
+      if (saved !== null) return saved === "1";
+    } catch { /* private mode */ }
+    // No saved preference: start collapsed on narrow screens so content leads.
+    return window.matchMedia?.("(max-width: 760px)").matches ?? false;
   });
   const [currentPOC, setCurrentPOC] = useState<POC | null>(null);
   const [pocs, setPOCs] = useState<POC[]>([]);

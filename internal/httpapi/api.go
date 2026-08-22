@@ -237,3 +237,19 @@ func (a *API) audit(ctx context.Context, e store.AuditEntry) {
 }
 
 var errBadInput = errors.New("invalid request body")
+
+// SweepLimiter drops expired rate-limit windows periodically. Without it the
+// attempt map only ever grows -- slowly, but a long-lived server would carry
+// every address that ever failed a login.
+func (a *API) SweepLimiter(ctx context.Context) {
+	t := time.NewTicker(30 * time.Minute)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			a.limiter.Sweep()
+		}
+	}
+}

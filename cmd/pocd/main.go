@@ -63,11 +63,13 @@ func run() error {
 		slog.Warn("session cookies are NOT marked Secure -- acceptable only for local or tailnet development")
 	}
 
+	api := httpapi.New(st, cfg)
 	go purgeSessions(ctx, st)
+	go api.SweepLimiter(ctx)
 
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           httpapi.New(st, cfg).Routes(),
+		Handler:           api.Routes(),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
