@@ -79,3 +79,102 @@ type AuditEntry struct {
 	Detail     map[string]any
 	IP         string
 }
+
+// ---------------------------------------------------------------- content model
+
+type Team struct {
+	ID           string
+	POCID        string
+	Code         string
+	Name         string
+	PrimaryFocus string
+	Position     int
+}
+
+type Section struct {
+	ID       string
+	POCID    string
+	Name     string
+	Position int
+}
+
+// Requirement keeps fit, demonstration, and customer confirmation as three
+// separate states. Collapsing them is the specific failure of the spreadsheet
+// this product replaces.
+type Requirement struct {
+	ID          string
+	POCID       string
+	SectionID   string
+	Capability  string
+	Description string
+
+	// ElasticOnlyNotes must never reach a customer_user. Shape responses with
+	// PublicRequirement, which takes the viewer and drops this field for them.
+	ElasticOnlyNotes string
+
+	Fit            string
+	Demonstrable   string
+	DemoPlan       string
+	DemonstratedOn sql.NullTime
+
+	ReviewedInternal bool
+
+	CustomerConfirmation string
+	ConfirmedBy          sql.NullString
+	ConfirmedAt          sql.NullTime
+
+	Priority    string
+	IsUniversal bool
+	Position    int
+
+	// TeamCodes is populated by list and get, not stored on the row.
+	TeamCodes []string
+}
+
+type UseCase struct {
+	ID                      string
+	POCID                   string
+	Ref                     string
+	Name                    string
+	ElasticFeatureAlignment string
+	POCExample              string
+	AdditionalNotes         string
+	Position                int
+}
+
+// Valid value sets, mirrored by CHECK constraints in migration 00003. Kept here
+// so the API can reject bad input with a useful message instead of surfacing a
+// database error.
+var (
+	ValidFit          = []string{"unknown", "meets", "partial", "no"}
+	ValidDemonstrable = []string{"unknown", "yes", "no"}
+	ValidConfirmation = []string{"pending", "confirmed", "rejected"}
+	ValidPriority     = []string{"unset", "low", "medium", "medium_high", "high", "very_high", "critical"}
+)
+
+func OneOf(v string, allowed []string) bool {
+	for _, a := range allowed {
+		if v == a {
+			return true
+		}
+	}
+	return false
+}
+
+// RequirementInput carries the writable fields. A nil pointer means "leave
+// unchanged", which lets a PATCH update one field without clobbering the rest.
+type RequirementInput struct {
+	SectionID        *string
+	Capability       *string
+	Description      *string
+	ElasticOnlyNotes *string
+	Fit              *string
+	Demonstrable     *string
+	DemoPlan         *string
+	DemonstratedOn   *string // ISO date, or "" to clear
+	ReviewedInternal *bool
+	Priority         *string
+	IsUniversal      *bool
+	Position         *int
+	TeamCodes        *[]string
+}

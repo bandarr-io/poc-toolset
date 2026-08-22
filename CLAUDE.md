@@ -46,7 +46,9 @@ Steps 1 and 2 of the build order are complete.
 Deployed to the development box `nexus` (Raspberry Pi 5, aarch64) at
 `http://nexus:8080` over Tailscale. See `deploy/pi/README.md`.
 
-The content model -- teams, sections, requirements, use cases, demos -- is step 3.
+- **Step 3 (in progress)** added the content model and authoring API: per-POC teams,
+  sections, requirements with the fit / demonstrated / confirmed split, and use cases.
+  The React UI is the remaining half of this step.
 
 Commercial PaaS was evaluated and set aside; if the tool is adopted it moves to an
 Elastic-provided environment. No real customer engagement data belongs on the
@@ -79,3 +81,8 @@ if it fails, tenancy is broken, whatever else passes.
 - Out-of-scope reads return `ErrNotFound`, never `ErrNotAllowed` -- a caller must not
   be able to confirm that a record they cannot see exists.
 - Audit writes must never fail a user's operation; log the failure instead.
+- `fit`, `demonstrable`/`demonstrated_on`, and `customer_confirmation` are three
+  independent states. Setting one must never imply another.
+- Elastic-only notes leave the server through `PublicRequirement(viewer, r)` and
+  nowhere else. It takes the viewer so the rule lives in one function.
+- Teams belong to a POC. There are no global team codes.

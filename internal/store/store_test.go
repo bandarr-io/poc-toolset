@@ -13,6 +13,9 @@ import (
 	"poc-toolset/internal/store"
 )
 
+// testCtx is context.Context, aliased so helper signatures stay readable.
+type testCtx = context.Context
+
 // testStore connects to TEST_DATABASE_URL, migrates, and empties the tables.
 // Without that variable the suite skips rather than failing, so `go test ./...`
 // stays useful on a machine with no database.

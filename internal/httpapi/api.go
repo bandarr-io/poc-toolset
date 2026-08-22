@@ -59,6 +59,36 @@ func (a *API) Routes() http.Handler {
 
 	mux.HandleFunc("POST /api/invites", a.requireRole(a.invite, store.RoleAdmin))
 
+	// Content. Reads are open to anyone who can see the POC -- the store scopes
+	// them and PublicRequirement drops Elastic-only notes for customers. Writes
+	// are Elastic staff only, with one exception: recording a confirmation.
+	elastic := func(h http.HandlerFunc) http.HandlerFunc {
+		return a.requireRole(h, store.RoleAdmin, store.RoleOperator)
+	}
+
+	mux.HandleFunc("GET /api/pocs/{id}/teams", a.requireAuth(a.listTeams))
+	mux.HandleFunc("POST /api/pocs/{id}/teams", elastic(a.createTeam))
+	mux.HandleFunc("PATCH /api/pocs/{id}/teams/{teamID}", elastic(a.updateTeam))
+	mux.HandleFunc("DELETE /api/pocs/{id}/teams/{teamID}", elastic(a.deleteTeam))
+
+	mux.HandleFunc("GET /api/pocs/{id}/sections", a.requireAuth(a.listSections))
+	mux.HandleFunc("POST /api/pocs/{id}/sections", elastic(a.createSection))
+	mux.HandleFunc("PATCH /api/pocs/{id}/sections/{sectionID}", elastic(a.updateSection))
+	mux.HandleFunc("DELETE /api/pocs/{id}/sections/{sectionID}", elastic(a.deleteSection))
+
+	mux.HandleFunc("GET /api/pocs/{id}/requirements", a.requireAuth(a.listRequirements))
+	mux.HandleFunc("POST /api/pocs/{id}/requirements", elastic(a.createRequirement))
+	mux.HandleFunc("GET /api/pocs/{id}/requirements/{reqID}", a.requireAuth(a.getRequirement))
+	mux.HandleFunc("PATCH /api/pocs/{id}/requirements/{reqID}", elastic(a.patchRequirement))
+	mux.HandleFunc("DELETE /api/pocs/{id}/requirements/{reqID}", elastic(a.deleteRequirement))
+	// Customers may confirm; the store re-checks that they can see the POC.
+	mux.HandleFunc("POST /api/pocs/{id}/requirements/{reqID}/confirm", a.requireAuth(a.confirmRequirement))
+
+	mux.HandleFunc("GET /api/pocs/{id}/use-cases", a.requireAuth(a.listUseCases))
+	mux.HandleFunc("POST /api/pocs/{id}/use-cases", elastic(a.createUseCase))
+	mux.HandleFunc("PATCH /api/pocs/{id}/use-cases/{ucID}", elastic(a.updateUseCase))
+	mux.HandleFunc("DELETE /api/pocs/{id}/use-cases/{ucID}", elastic(a.deleteUseCase))
+
 	return a.withLogging(mux)
 }
 

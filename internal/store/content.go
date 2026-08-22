@@ -1,0 +1,506 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"strings"
+	"time"
+)
+
+// canRead reports whether the user may see this POC at all. It reuses GetPOC so
+// there is still exactly one definition of visibility.
+func (s *Store) canRead(ctx context.Context, u User, pocID string) error {
+	_, err := s.GetPOC(ctx, u, pocID)
+	return err
+}
+
+// canWrite additionally requires Elastic staff. Customers read, comment, and
+// confirm; they never edit content.
+func (s *Store) canWrite(ctx context.Context, u User, pocID string) error {
+	if err := s.canRead(ctx, u, pocID); err != nil {
+		return err
+	}
+	if !u.Role.IsElastic() {
+		return ErrNotAllowed
+	}
+	return nil
+}
+
+// ---------------------------------------------------------------- teams
+
+func (s *Store) ListTeams(ctx context.Context, u User, pocID string) ([]Team, error) {
+	if err := s.canRead(ctx, u, pocID); err != nil {
+		return nil, err
+	}
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT id, poc_id, code, name, primary_focus, position
+		   FROM teams WHERE poc_id = $1 ORDER BY position, lower(code)`, pocID)
+	if err != nil {
+		return nil, fmt.Errorf("list teams: %w", err)
+	}
+	defer rows.Close()
+
+	var out []Team
+	for rows.Next() {
+		var t Team
+		if err := rows.Scan(&t.ID, &t.POCID, &t.Code, &t.Name, &t.PrimaryFocus, &t.Position); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) CreateTeam(ctx context.Context, u User, pocID string, t Team) (Team, error) {
+	if err := s.canWrite(ctx, u, pocID); err != nil {
+		return Team{}, err
+	}
+	// Team codes are joined with commas when aggregated for a requirement, so a
+	// comma in a code would corrupt that list.
+	if strings.ContainsAny(t.Code, ",") || strings.TrimSpace(t.Code) == "" {
+		return Team{}, fmt.Errorf("team code must be non-empty and must not contain a comma")
+	}
+	err := s.db.QueryRowContext(ctx,
+		`INSERT INTO teams (poc_id, code, name, primary_focus, position)
+		 VALUES ($1, $2, $3, $4, $5)
+		 RETURNING id, poc_id, code, name, primary_focus, position`,
+		pocID, strings.TrimSpace(t.Code), t.Name, t.PrimaryFocus, t.Position).
+		Scan(&t.ID, &t.POCID, &t.Code, &t.Name, &t.PrimaryFocus, &t.Position)
+	if err != nil {
+		return Team{}, fmt.Errorf("create team: %w", err)
+	}
+	return t, nil
+}
+
+func (s *Store) UpdateTeam(ctx context.Context, u User, pocID, teamID string, t Team) (Team, error) {
+	if err := s.canWrite(ctx, u, pocID); err != nil {
+		return Team{}, err
+	}
+	err := s.db.QueryRowContext(ctx,
+		`UPDATE teams SET name = $3, primary_focus = $4, position = $5
+		 WHERE poc_id = $1 AND id = $2
+		 RETURNING id, poc_id, code, name, primary_focus, position`,
+		pocID, teamID, t.Name, t.PrimaryFocus, t.Position).
+		Scan(&t.ID, &t.POCID, &t.Code, &t.Name, &t.PrimaryFocus, &t.Position)
+	if err == sql.ErrNoRows {
+		return Team{}, ErrNotFound
+	}
+	if err != nil {
+		return Team{}, fmt.Errorf("update team: %w", err)
+	}
+	return t, nil
+}
+
+func (s *Store) DeleteTeam(ctx context.Context, u User, pocID, teamID string) error {
+	return s.deleteScoped(ctx, u, pocID, "teams", teamID)
+}
+
+// ---------------------------------------------------------------- sections
+
+func (s *Store) ListSections(ctx context.Context, u User, pocID string) ([]Section, error) {
+	if err := s.canRead(ctx, u, pocID); err != nil {
+		return nil, err
+	}
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT id, poc_id, name, position FROM sections
+		  WHERE poc_id = $1 ORDER BY position, lower(name)`, pocID)
+	if err != nil {
+		return nil, fmt.Errorf("list sections: %w", err)
+	}
+	defer rows.Close()
+
+	var out []Section
+	for rows.Next() {
+		var sec Section
+		if err := rows.Scan(&sec.ID, &sec.POCID, &sec.Name, &sec.Position); err != nil {
+			return nil, err
+		}
+		out = append(out, sec)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) CreateSection(ctx context.Context, u User, pocID string, sec Section) (Section, error) {
+	if err := s.canWrite(ctx, u, pocID); err != nil {
+		return Section{}, err
+	}
+	if strings.TrimSpace(sec.Name) == "" {
+		return Section{}, fmt.Errorf("section name is required")
+	}
+	err := s.db.QueryRowContext(ctx,
+		`INSERT INTO sections (poc_id, name, position) VALUES ($1, $2, $3)
+		 RETURNING id, poc_id, name, position`,
+		pocID, strings.TrimSpace(sec.Name), sec.Position).
+		Scan(&sec.ID, &sec.POCID, &sec.Name, &sec.Position)
+	if err != nil {
+		return Section{}, fmt.Errorf("create section: %w", err)
+	}
+	return sec, nil
+}
+
+func (s *Store) UpdateSection(ctx context.Context, u User, pocID, sectionID string, sec Section) (Section, error) {
+	if err := s.canWrite(ctx, u, pocID); err != nil {
+		return Section{}, err
+	}
+	err := s.db.QueryRowContext(ctx,
+		`UPDATE sections SET name = $3, position = $4 WHERE poc_id = $1 AND id = $2
+		 RETURNING id, poc_id, name, position`,
+		pocID, sectionID, strings.TrimSpace(sec.Name), sec.Position).
+		Scan(&sec.ID, &sec.POCID, &sec.Name, &sec.Position)
+	if err == sql.ErrNoRows {
+		return Section{}, ErrNotFound
+	}
+	if err != nil {
+		return Section{}, fmt.Errorf("update section: %w", err)
+	}
+	return sec, nil
+}
+
+func (s *Store) DeleteSection(ctx context.Context, u User, pocID, sectionID string) error {
+	return s.deleteScoped(ctx, u, pocID, "sections", sectionID)
+}
+
+// ---------------------------------------------------------------- requirements
+
+// Team codes are aggregated with string_agg rather than array_agg because scanning
+// a Postgres text[] through database/sql needs driver-specific plumbing. Commas
+// are rejected in team codes so the join is unambiguous.
+const requirementSelect = `
+    SELECT r.id, r.poc_id, r.section_id, r.capability, r.description, r.elastic_only_notes,
+           r.fit, r.demonstrable, r.demo_plan, r.demonstrated_on, r.reviewed_internal,
+           r.customer_confirmation, r.confirmed_by, r.confirmed_at,
+           r.priority, r.is_universal, r.position,
+           coalesce(string_agg(t.code, ',' ORDER BY t.position, lower(t.code)), '')
+      FROM requirements r
+      LEFT JOIN requirement_teams rt ON rt.requirement_id = r.id
+      LEFT JOIN teams t             ON t.id = rt.team_id`
+
+func scanRequirement(sc interface{ Scan(...any) error }) (Requirement, error) {
+	var r Requirement
+	var codes string
+	err := sc.Scan(&r.ID, &r.POCID, &r.SectionID, &r.Capability, &r.Description, &r.ElasticOnlyNotes,
+		&r.Fit, &r.Demonstrable, &r.DemoPlan, &r.DemonstratedOn, &r.ReviewedInternal,
+		&r.CustomerConfirmation, &r.ConfirmedBy, &r.ConfirmedAt,
+		&r.Priority, &r.IsUniversal, &r.Position, &codes)
+	if err != nil {
+		return Requirement{}, err
+	}
+	if codes != "" {
+		r.TeamCodes = strings.Split(codes, ",")
+	}
+	return r, nil
+}
+
+func (s *Store) ListRequirements(ctx context.Context, u User, pocID string) ([]Requirement, error) {
+	if err := s.canRead(ctx, u, pocID); err != nil {
+		return nil, err
+	}
+	rows, err := s.db.QueryContext(ctx, requirementSelect+`
+		 WHERE r.poc_id = $1
+		 GROUP BY r.id
+		 ORDER BY r.position, r.created_at`, pocID)
+	if err != nil {
+		return nil, fmt.Errorf("list requirements: %w", err)
+	}
+	defer rows.Close()
+
+	var out []Requirement
+	for rows.Next() {
+		r, err := scanRequirement(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) GetRequirement(ctx context.Context, u User, pocID, reqID string) (Requirement, error) {
+	if err := s.canRead(ctx, u, pocID); err != nil {
+		return Requirement{}, err
+	}
+	r, err := scanRequirement(s.db.QueryRowContext(ctx, requirementSelect+`
+		 WHERE r.poc_id = $1 AND r.id = $2 GROUP BY r.id`, pocID, reqID))
+	if err == sql.ErrNoRows {
+		return Requirement{}, ErrNotFound
+	}
+	if err != nil {
+		return Requirement{}, fmt.Errorf("get requirement: %w", err)
+	}
+	return r, nil
+}
+
+func (s *Store) CreateRequirement(ctx context.Context, u User, pocID, sectionID, capability string) (Requirement, error) {
+	if err := s.canWrite(ctx, u, pocID); err != nil {
+		return Requirement{}, err
+	}
+	if strings.TrimSpace(capability) == "" {
+		return Requirement{}, fmt.Errorf("capability is required")
+	}
+	var id string
+	err := s.db.QueryRowContext(ctx,
+		`INSERT INTO requirements (poc_id, section_id, capability, position)
+		 VALUES ($1, $2, $3, coalesce((SELECT max(position) + 1 FROM requirements
+		                                WHERE poc_id = $1 AND section_id = $2), 0))
+		 RETURNING id`, pocID, sectionID, strings.TrimSpace(capability)).Scan(&id)
+	if err != nil {
+		return Requirement{}, fmt.Errorf("create requirement: %w", err)
+	}
+	return s.GetRequirement(ctx, u, pocID, id)
+}
+
+// UpdateRequirement applies only the fields that were supplied, so a caller can
+// change one thing without resending the whole record.
+func (s *Store) UpdateRequirement(ctx context.Context, u User, pocID, reqID string, in RequirementInput) (Requirement, error) {
+	if err := s.canWrite(ctx, u, pocID); err != nil {
+		return Requirement{}, err
+	}
+
+	set := []string{}
+	args := []any{pocID, reqID}
+	add := func(col string, val any) {
+		args = append(args, val)
+		set = append(set, fmt.Sprintf("%s = $%d", col, len(args)))
+	}
+
+	if in.SectionID != nil {
+		add("section_id", *in.SectionID)
+	}
+	if in.Capability != nil {
+		if strings.TrimSpace(*in.Capability) == "" {
+			return Requirement{}, fmt.Errorf("capability cannot be empty")
+		}
+		add("capability", strings.TrimSpace(*in.Capability))
+	}
+	if in.Description != nil {
+		add("description", *in.Description)
+	}
+	if in.ElasticOnlyNotes != nil {
+		add("elastic_only_notes", *in.ElasticOnlyNotes)
+	}
+	if in.Fit != nil {
+		if !OneOf(*in.Fit, ValidFit) {
+			return Requirement{}, fmt.Errorf("fit must be one of %s", strings.Join(ValidFit, ", "))
+		}
+		add("fit", *in.Fit)
+	}
+	if in.Demonstrable != nil {
+		if !OneOf(*in.Demonstrable, ValidDemonstrable) {
+			return Requirement{}, fmt.Errorf("demonstrable must be one of %s", strings.Join(ValidDemonstrable, ", "))
+		}
+		add("demonstrable", *in.Demonstrable)
+	}
+	if in.DemoPlan != nil {
+		add("demo_plan", *in.DemoPlan)
+	}
+	if in.DemonstratedOn != nil {
+		if *in.DemonstratedOn == "" {
+			add("demonstrated_on", nil)
+		} else {
+			d, err := time.Parse("2006-01-02", *in.DemonstratedOn)
+			if err != nil {
+				return Requirement{}, fmt.Errorf("demonstrated_on must be YYYY-MM-DD")
+			}
+			add("demonstrated_on", d)
+		}
+	}
+	if in.ReviewedInternal != nil {
+		add("reviewed_internal", *in.ReviewedInternal)
+	}
+	if in.Priority != nil {
+		if !OneOf(*in.Priority, ValidPriority) {
+			return Requirement{}, fmt.Errorf("priority must be one of %s", strings.Join(ValidPriority, ", "))
+		}
+		add("priority", *in.Priority)
+	}
+	if in.IsUniversal != nil {
+		add("is_universal", *in.IsUniversal)
+	}
+	if in.Position != nil {
+		add("position", *in.Position)
+	}
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Requirement{}, err
+	}
+	defer tx.Rollback()
+
+	if len(set) > 0 {
+		q := `UPDATE requirements SET ` + strings.Join(set, ", ") +
+			` WHERE poc_id = $1 AND id = $2`
+		res, err := tx.ExecContext(ctx, q, args...)
+		if err != nil {
+			return Requirement{}, fmt.Errorf("update requirement: %w", err)
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return Requirement{}, ErrNotFound
+		}
+	}
+
+	if in.TeamCodes != nil {
+		if err := replaceRequirementTeams(ctx, tx, pocID, reqID, *in.TeamCodes); err != nil {
+			return Requirement{}, err
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return Requirement{}, err
+	}
+	return s.GetRequirement(ctx, u, pocID, reqID)
+}
+
+// replaceRequirementTeams resolves team codes within this POC and rewrites the
+// links. An unknown code is an error rather than a silent omission.
+func replaceRequirementTeams(ctx context.Context, tx *sql.Tx, pocID, reqID string, codes []string) error {
+	if _, err := tx.ExecContext(ctx,
+		`DELETE FROM requirement_teams WHERE poc_id = $1 AND requirement_id = $2`, pocID, reqID); err != nil {
+		return fmt.Errorf("clear requirement teams: %w", err)
+	}
+	for _, code := range codes {
+		code = strings.TrimSpace(code)
+		if code == "" {
+			continue
+		}
+		var teamID string
+		err := tx.QueryRowContext(ctx,
+			`SELECT id FROM teams WHERE poc_id = $1 AND lower(code) = lower($2)`, pocID, code).Scan(&teamID)
+		if err == sql.ErrNoRows {
+			return fmt.Errorf("no team with code %q in this POC", code)
+		}
+		if err != nil {
+			return fmt.Errorf("resolve team %q: %w", code, err)
+		}
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO requirement_teams (poc_id, requirement_id, team_id) VALUES ($1, $2, $3)
+			 ON CONFLICT DO NOTHING`, pocID, reqID, teamID); err != nil {
+			return fmt.Errorf("link team %q: %w", code, err)
+		}
+	}
+	return nil
+}
+
+func (s *Store) DeleteRequirement(ctx context.Context, u User, pocID, reqID string) error {
+	return s.deleteScoped(ctx, u, pocID, "requirements", reqID)
+}
+
+// ConfirmRequirement is the one content write a customer may perform. Elastic
+// staff can also record a confirmation on the customer's behalf.
+func (s *Store) ConfirmRequirement(ctx context.Context, u User, pocID, reqID, state string) (Requirement, error) {
+	if err := s.canRead(ctx, u, pocID); err != nil {
+		return Requirement{}, err
+	}
+	if !OneOf(state, ValidConfirmation) {
+		return Requirement{}, fmt.Errorf("confirmation must be one of %s", strings.Join(ValidConfirmation, ", "))
+	}
+
+	var by, at any
+	if state != "pending" {
+		by, at = u.ID, time.Now()
+	}
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE requirements SET customer_confirmation = $3, confirmed_by = $4, confirmed_at = $5
+		  WHERE poc_id = $1 AND id = $2`, pocID, reqID, state, by, at)
+	if err != nil {
+		return Requirement{}, fmt.Errorf("confirm requirement: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return Requirement{}, ErrNotFound
+	}
+	return s.GetRequirement(ctx, u, pocID, reqID)
+}
+
+// ---------------------------------------------------------------- use cases
+
+func (s *Store) ListUseCases(ctx context.Context, u User, pocID string) ([]UseCase, error) {
+	if err := s.canRead(ctx, u, pocID); err != nil {
+		return nil, err
+	}
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT id, poc_id, ref, name, elastic_feature_alignment, poc_example, additional_notes, position
+		   FROM use_cases WHERE poc_id = $1 ORDER BY position, ref`, pocID)
+	if err != nil {
+		return nil, fmt.Errorf("list use cases: %w", err)
+	}
+	defer rows.Close()
+
+	var out []UseCase
+	for rows.Next() {
+		var uc UseCase
+		if err := rows.Scan(&uc.ID, &uc.POCID, &uc.Ref, &uc.Name, &uc.ElasticFeatureAlignment,
+			&uc.POCExample, &uc.AdditionalNotes, &uc.Position); err != nil {
+			return nil, err
+		}
+		out = append(out, uc)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) CreateUseCase(ctx context.Context, u User, pocID string, uc UseCase) (UseCase, error) {
+	if err := s.canWrite(ctx, u, pocID); err != nil {
+		return UseCase{}, err
+	}
+	if strings.TrimSpace(uc.Name) == "" {
+		return UseCase{}, fmt.Errorf("use case name is required")
+	}
+	err := s.db.QueryRowContext(ctx,
+		`INSERT INTO use_cases (poc_id, ref, name, elastic_feature_alignment, poc_example, additional_notes, position)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7)
+		 RETURNING id, poc_id, ref, name, elastic_feature_alignment, poc_example, additional_notes, position`,
+		pocID, uc.Ref, strings.TrimSpace(uc.Name), uc.ElasticFeatureAlignment, uc.POCExample, uc.AdditionalNotes, uc.Position).
+		Scan(&uc.ID, &uc.POCID, &uc.Ref, &uc.Name, &uc.ElasticFeatureAlignment, &uc.POCExample, &uc.AdditionalNotes, &uc.Position)
+	if err != nil {
+		return UseCase{}, fmt.Errorf("create use case: %w", err)
+	}
+	return uc, nil
+}
+
+func (s *Store) UpdateUseCase(ctx context.Context, u User, pocID, ucID string, uc UseCase) (UseCase, error) {
+	if err := s.canWrite(ctx, u, pocID); err != nil {
+		return UseCase{}, err
+	}
+	err := s.db.QueryRowContext(ctx,
+		`UPDATE use_cases SET ref = $3, name = $4, elastic_feature_alignment = $5,
+		        poc_example = $6, additional_notes = $7, position = $8
+		  WHERE poc_id = $1 AND id = $2
+		 RETURNING id, poc_id, ref, name, elastic_feature_alignment, poc_example, additional_notes, position`,
+		pocID, ucID, uc.Ref, strings.TrimSpace(uc.Name), uc.ElasticFeatureAlignment,
+		uc.POCExample, uc.AdditionalNotes, uc.Position).
+		Scan(&uc.ID, &uc.POCID, &uc.Ref, &uc.Name, &uc.ElasticFeatureAlignment, &uc.POCExample, &uc.AdditionalNotes, &uc.Position)
+	if err == sql.ErrNoRows {
+		return UseCase{}, ErrNotFound
+	}
+	if err != nil {
+		return UseCase{}, fmt.Errorf("update use case: %w", err)
+	}
+	return uc, nil
+}
+
+func (s *Store) DeleteUseCase(ctx context.Context, u User, pocID, ucID string) error {
+	return s.deleteScoped(ctx, u, pocID, "use_cases", ucID)
+}
+
+// ---------------------------------------------------------------- shared
+
+// deleteScoped removes a row from a POC-scoped table. The table name comes only
+// from the call sites in this file, never from request input.
+func (s *Store) deleteScoped(ctx context.Context, u User, pocID, table, id string) error {
+	if err := s.canWrite(ctx, u, pocID); err != nil {
+		return err
+	}
+	switch table {
+	case "teams", "sections", "requirements", "use_cases":
+	default:
+		return fmt.Errorf("deleteScoped: unsupported table %q", table)
+	}
+	res, err := s.db.ExecContext(ctx,
+		`DELETE FROM `+table+` WHERE poc_id = $1 AND id = $2`, pocID, id)
+	if err != nil {
+		return fmt.Errorf("delete from %s: %w", table, err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
