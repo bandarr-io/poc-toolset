@@ -60,7 +60,7 @@ export default function POCDetail({
         {staff && <CloneButton pocId={pocId} onCloned={onOpenPOC} />}
       </div>
 
-      {tab === "scorecard" && <Scorecard pocId={pocId} />}
+      {tab === "scorecard" && <Scorecard pocId={pocId} user={user} />}
       {tab === "sync" && <SyncPanel pocId={pocId} user={user} />}
       {tab === "timeline" && <TimelinePanel pocId={pocId} user={user} />}
       {tab === "run" && (

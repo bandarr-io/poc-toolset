@@ -136,6 +136,9 @@ func (a *API) Routes() http.Handler {
 
 	// The report. Readable by anyone on the engagement.
 	mux.HandleFunc("GET /api/pocs/{id}/report.pdf", a.requireAuth(a.reportPDF))
+	mux.HandleFunc("POST /api/pocs/{id}/reports", elastic(a.archiveReport))
+	mux.HandleFunc("GET /api/pocs/{id}/reports", a.requireAuth(a.listReports))
+	mux.HandleFunc("GET /api/pocs/{id}/reports/{reportID}/pdf", a.requireAuth(a.archivedReportPDF))
 
 	// Everything that is not an API route is the single-page app.
 	mux.Handle("/", webui.Handler())

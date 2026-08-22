@@ -1,18 +1,34 @@
 import { useEffect, useState } from "react";
-import { api, LABEL, PRIORITY_OPTIONS, type Scorecard as SC, type Verdict } from "./api";
+import { api, isElastic, LABEL, PRIORITY_OPTIONS, type ReportMeta, type Scorecard as SC, type User, type Verdict } from "./api";
 
 /**
  * The Overall Metrics sheet, computed. Every number here comes from the server
  * aggregate on each load -- nothing is stored, and nothing is derived from
  * whichever rows the requirements table happens to have in memory.
  */
-export default function Scorecard({ pocId }: { pocId: string }) {
+export default function Scorecard({ pocId, user }: { pocId: string; user: User }) {
   const [sc, setSC] = useState<SC | null>(null);
+  const [reports, setReports] = useState<ReportMeta[]>([]);
+  const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
   useEffect(() => {
     api.scorecard(pocId).then(setSC).catch((e) => setErr(e.message));
+    api.listReports(pocId).then(setReports).catch(() => {});
   }, [pocId]);
+
+  async function archive() {
+    setBusy(true);
+    setErr("");
+    try {
+      await api.archiveReport(pocId);
+      setReports(await api.listReports(pocId));
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Could not archive the report");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   if (err) return <div className="err">{err}</div>;
   if (!sc) return <p className="muted">Loading…</p>;
@@ -25,9 +41,37 @@ export default function Scorecard({ pocId }: { pocId: string }) {
         {/* A plain link, not fetch(): the browser handles the download and the
             Content-Disposition filename, and the session cookie rides along. */}
         <a className="button-link" href={`/api/pocs/${pocId}/report.pdf`}>
-          Download customer report (PDF)
+          Download report (PDF)
         </a>
+        {isElastic(user) && (
+          <button disabled={busy} onClick={archive}
+            title="Generate the report as of now and keep it as the formal record of what was handed over">
+            {busy ? "Archiving…" : "Archive a copy"}
+          </button>
+        )}
       </div>
+
+      {reports.length > 0 && (
+        <div className="card">
+          <div className="small muted" style={{ textTransform: "uppercase", letterSpacing: 1, fontSize: 10, marginBottom: 8 }}>
+            Archived reports — the record of what was handed over
+          </div>
+          {reports.map((m) => (
+            <div className="row small" key={m.id} style={{ padding: "3px 0" }}>
+              <a href={`/api/pocs/${pocId}/reports/${m.id}/pdf`}>
+                {new Date(m.created_at).toLocaleString()}
+              </a>
+              <span className="muted">by {m.generated_by}</span>
+              <span className={"pill " + (m.verdict === "pass" ? "ok" : m.verdict === "fail" ? "bad" : "warn")}>
+                {LABEL[m.verdict] ?? m.verdict}
+              </span>
+              <span className="muted" style={{ fontFamily: "var(--font-mono)", fontSize: 10 }}>
+                {m.sha256.slice(0, 12)}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
 
       <VerdictBanner v={sc.universal.verdict} confirmed={sc.universal.confirmed} total={sc.universal.total} />
 

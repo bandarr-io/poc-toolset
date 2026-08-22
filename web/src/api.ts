@@ -209,6 +209,16 @@ export interface PortfolioPOC extends POC {
   closed_on: string | null;
 }
 
+
+export interface ReportMeta {
+  id: string;
+  generated_by: string;
+  verdict: Verdict;
+  sha256: string;
+  bytes: number;
+  created_at: string;
+}
+
 export class ApiError extends Error {
   status: number;
   constructor(status: number, message: string) {
@@ -341,6 +351,10 @@ export const api = {
 
   portfolio: () => get<{ pocs: PortfolioPOC[] }>("/api/portfolio").then((r) => r.pocs ?? []),
   setPOCStatus: (id: string, status: string) => patch<POC>(`/api/pocs/${id}`, { status }),
+
+  archiveReport: (poc: string) => post<ReportMeta>(`/api/pocs/${poc}/reports`),
+  listReports: (poc: string) =>
+    get<{ reports: ReportMeta[] }>(`/api/pocs/${poc}/reports`).then((r) => r.reports ?? []),
 
   invite: (email: string, role: Role, poc_id?: string) =>
     post<{ id: string }>("/api/invites", { email, role, poc_id: poc_id ?? "" }),
