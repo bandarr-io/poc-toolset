@@ -23,12 +23,17 @@ or Render later. See the portability rules in `CONSTRAINTS.md`.
 
 ## Local development
 
-Postgres in Docker, the Go app on the host for fast rebuilds:
-
 ```bash
-docker compose up -d db
-DATABASE_URL=postgres://postgres:dev@localhost:5432/pocd go run ./cmd/pocd
+make web      # build the React app into internal/webui/dist
+make dev      # start Postgres, run the Go server on :8080
+make web-dev  # optional: Vite dev server with hot reload, proxying /api
+make test     # full suite
+make deploy-pi
 ```
+
+The frontend lives in `web/` and Vite builds it straight into
+`internal/webui/dist`, because `//go:embed` cannot reference a parent directory.
+`make build` runs the web build first, so the binary always carries a current UI.
 
 `compose.yaml` is a local development convenience only. It is not a distribution
 artifact and nothing is ever shipped by copying it.
@@ -46,9 +51,10 @@ Steps 1 and 2 of the build order are complete.
 Deployed to the development box `nexus` (Raspberry Pi 5, aarch64) at
 `http://nexus:8080` over Tailscale. See `deploy/pi/README.md`.
 
-- **Step 3 (in progress)** added the content model and authoring API: per-POC teams,
-  sections, requirements with the fit / demonstrated / confirmed split, and use cases.
-  The React UI is the remaining half of this step.
+- **Step 3** added the content model, the authoring API, and the React UI: per-POC
+  teams, sections, requirements with the fit / demonstrated / confirmed split, and
+  use cases. The frontend is a plain React SPA -- deliberately not EUI -- compiled
+  into the binary.
 
 Commercial PaaS was evaluated and set aside; if the tool is adopted it moves to an
 Elastic-provided environment. No real customer engagement data belongs on the
@@ -86,3 +92,6 @@ if it fails, tenancy is broken, whatever else passes.
 - Elastic-only notes leave the server through `PublicRequirement(viewer, r)` and
   nowhere else. It takes the viewer so the rule lives in one function.
 - Teams belong to a POC. There are no global team codes.
+- The frontend is plain React. No component library, no EUI -- a deliberate choice.
+- Rollups shown in the UI are computed from the loaded rows, never fetched as
+  stored totals.

@@ -1,0 +1,4 @@
+# Build output from `make web`, embedded into the binary at compile time.
+# The directory must exist for //go:embed to compile, hence .gitkeep.
+dist/*
+!dist/.gitkeep

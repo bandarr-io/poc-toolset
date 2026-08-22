@@ -1,0 +1,81 @@
+import { useState } from "react";
+import { api } from "./api";
+
+/**
+ * Registration is allowlist-gated on the server, so this form offers it openly:
+ * an address that has not been invited is refused regardless.
+ */
+export default function Login({ onSignedIn }: { onSignedIn: () => void }) {
+  const [mode, setMode] = useState<"login" | "register">("login");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [name, setName] = useState("");
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setErr("");
+    setBusy(true);
+    try {
+      if (mode === "register") {
+        await api.register(email, password, name);
+      }
+      await api.login(email, password);
+      onSignedIn();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Something went wrong");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="auth">
+      <h1>POC Toolset</h1>
+      <p className="muted small">
+        {mode === "login"
+          ? "Sign in to continue."
+          : "Your address must already have been invited by an administrator."}
+      </p>
+      <form className="card stack" onSubmit={submit}>
+        {err && <div className="err">{err}</div>}
+        {mode === "register" && (
+          <div>
+            <label htmlFor="name">Name</label>
+            <input id="name" value={name} onChange={(e) => setName(e.target.value)} />
+          </div>
+        )}
+        <div>
+          <label htmlFor="email">Email</label>
+          <input
+            id="email" type="email" autoComplete="username" required
+            value={email} onChange={(e) => setEmail(e.target.value)}
+          />
+        </div>
+        <div>
+          <label htmlFor="password">Password</label>
+          <input
+            id="password" type="password" required minLength={12}
+            autoComplete={mode === "login" ? "current-password" : "new-password"}
+            value={password} onChange={(e) => setPassword(e.target.value)}
+          />
+          {mode === "register" && (
+            <div className="small muted" style={{ marginTop: 4 }}>
+              At least 12 characters. A passphrase beats complexity rules.
+            </div>
+          )}
+        </div>
+        <button className="primary" disabled={busy}>
+          {busy ? "Working…" : mode === "login" ? "Sign in" : "Create account"}
+        </button>
+        <button
+          type="button" className="link"
+          onClick={() => { setMode(mode === "login" ? "register" : "login"); setErr(""); }}
+        >
+          {mode === "login" ? "I was invited — create my account" : "I already have an account"}
+        </button>
+      </form>
+    </div>
+  );
+}

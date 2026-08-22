@@ -1,0 +1,71 @@
+import { useCallback, useEffect, useState } from "react";
+import { api, isElastic, type POC, type Section, type Team, type User } from "./api";
+import RequirementsTable from "./RequirementsTable";
+import TeamsPanel from "./TeamsPanel";
+import SectionsPanel from "./SectionsPanel";
+import UseCasesPanel from "./UseCasesPanel";
+
+type Tab = "requirements" | "sections" | "teams" | "usecases";
+
+export default function POCDetail({
+  pocId, user, onBack,
+}: { pocId: string; user: User; onBack: () => void }) {
+  const [poc, setPOC] = useState<POC | null>(null);
+  const [teams, setTeams] = useState<Team[]>([]);
+  const [sections, setSections] = useState<Section[]>([]);
+  const [tab, setTab] = useState<Tab>("requirements");
+  const [err, setErr] = useState("");
+
+  const staff = isElastic(user);
+
+  // Teams and sections are needed by the requirements table (for the team picker
+  // and the section grouping), so they are loaded here and passed down.
+  const reload = useCallback(async () => {
+    try {
+      const [p, t, s] = await Promise.all([
+        api.getPOC(pocId), api.listTeams(pocId), api.listSections(pocId),
+      ]);
+      setPOC(p); setTeams(t); setSections(s);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Could not load engagement");
+    }
+  }, [pocId]);
+
+  useEffect(() => { void reload(); }, [reload]);
+
+  if (err) return <div className="err">{err}</div>;
+  if (!poc) return <p className="muted">Loading…</p>;
+
+  const tabs: [Tab, string][] = staff
+    ? [["requirements", "Requirements"], ["sections", "Sections"], ["teams", "Teams"], ["usecases", "Use cases"]]
+    : [["requirements", "Requirements"], ["usecases", "Use cases"]];
+
+  return (
+    <>
+      <div className="row" style={{ marginBottom: 12 }}>
+        <button onClick={onBack}>← Engagements</button>
+        <h1 className="grow" style={{ margin: 0 }}>{poc.customer_name}</h1>
+      </div>
+
+      <div className="tabs">
+        {tabs.map(([id, label]) => (
+          <button key={id} aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>
+        ))}
+      </div>
+
+      {tab === "requirements" && (
+        <RequirementsTable
+          pocId={pocId} user={user} teams={teams} sections={sections}
+          onNeedSections={() => setTab("sections")}
+        />
+      )}
+      {tab === "sections" && staff && (
+        <SectionsPanel pocId={pocId} sections={sections} onChange={reload} />
+      )}
+      {tab === "teams" && staff && (
+        <TeamsPanel pocId={pocId} teams={teams} onChange={reload} />
+      )}
+      {tab === "usecases" && <UseCasesPanel pocId={pocId} canEdit={staff} />}
+    </>
+  );
+}

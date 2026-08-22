@@ -1,4 +1,4 @@
-.PHONY: dev db-up db-down db-reset build image test deploy-pi fmt vet clean
+.PHONY: dev db-up db-down db-reset build image test deploy-pi web web-dev fmt vet clean
 
 DATABASE_URL ?= postgres://postgres:dev@localhost:5432/pocd?sslmode=disable
 export DATABASE_URL
@@ -19,8 +19,17 @@ db-down:
 db-reset:
 	docker compose down -v
 
-## build: compile the binary to ./bin
-build:
+## web: build the React app into the Go package that embeds it
+web:
+	cd web && npm install --silent && npm run build
+	@touch internal/webui/dist/.gitkeep   # emptyOutDir removes it; //go:embed needs the dir
+
+## web-dev: Vite dev server with hot reload, proxying /api to the Go server
+web-dev:
+	cd web && npm run dev
+
+## build: compile the binary to ./bin (frontend included)
+build: web
 	go build -o bin/pocd ./cmd/pocd
 
 ## image: build the deployable container image

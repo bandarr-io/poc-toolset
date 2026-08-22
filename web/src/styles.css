@@ -1,0 +1,158 @@
+:root {
+  --bg: #ffffff;
+  --bg-subtle: #f6f7f9;
+  --bg-raised: #ffffff;
+  --border: #dfe3e8;
+  --border-strong: #c3cad3;
+  --text: #1b1f24;
+  --text-dim: #616b78;
+  --accent: #0b64dd;
+  --accent-fg: #ffffff;
+  --ok: #0b7a4b;
+  --warn: #9a6400;
+  --bad: #b3261e;
+  --universal: #0b7a4b;
+  --radius: 6px;
+  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14171c;
+    --bg-subtle: #1a1e24;
+    --bg-raised: #1e232a;
+    --border: #2b323b;
+    --border-strong: #3d4652;
+    --text: #e6e9ed;
+    --text-dim: #98a2b0;
+    --accent: #4d9bff;
+    --accent-fg: #07101f;
+    --ok: #4ec98a;
+    --warn: #e0a800;
+    --bad: #ff8a80;
+    --universal: #4ec98a;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+a { color: var(--accent); }
+
+button {
+  font: inherit;
+  padding: 6px 12px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-raised);
+  color: var(--text);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+button:hover { border-color: var(--accent); }
+button.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+button.danger:hover { border-color: var(--bad); color: var(--bad); }
+button.link { border: none; background: none; color: var(--accent); padding: 2px 4px; }
+button:disabled { opacity: .5; cursor: not-allowed; }
+
+input, select, textarea {
+  font: inherit;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  border-radius: var(--radius);
+  width: 100%;
+}
+input:focus, select:focus, textarea:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+  border-color: var(--accent);
+}
+textarea { resize: vertical; min-height: 60px; }
+label { display: block; font-size: 12px; color: var(--text-dim); margin-bottom: 4px; }
+
+/* ---------------------------------------------------------------- layout */
+
+header.top {
+  display: flex; align-items: center; gap: 16px;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-subtle);
+  position: sticky; top: 0; z-index: 20;
+}
+header.top .brand { font-weight: 650; letter-spacing: -.01em; }
+header.top .spacer { flex: 1; }
+header.top .who { color: var(--text-dim); font-size: 13px; }
+
+main { padding: 20px; max-width: 1500px; margin: 0 auto; }
+
+.card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+  padding: 16px;
+  margin-bottom: 16px;
+}
+
+.row { display: flex; gap: 8px; align-items: center; }
+.grow { flex: 1; }
+.muted { color: var(--text-dim); }
+.small { font-size: 12px; }
+.stack > * + * { margin-top: 12px; }
+
+h1 { font-size: 20px; margin: 0 0 4px; }
+h2 { font-size: 15px; margin: 20px 0 8px; }
+
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 16px; }
+.tabs button {
+  border: none; background: none; border-bottom: 2px solid transparent;
+  border-radius: 0; padding: 8px 14px; color: var(--text-dim);
+}
+.tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+
+/* ---------------------------------------------------------------- table */
+
+.tablewrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius); }
+table { border-collapse: collapse; width: 100%; min-width: 1000px; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+/* Sticky inside .tablewrap is scoped to that scroll container, not the viewport,
+   so top must be 0 here. Offsetting by the page header's height pushes the row
+   down and hides the first record behind it. */
+th { background: var(--bg-subtle); font-size: 12px; color: var(--text-dim); font-weight: 600; position: sticky; top: 0; z-index: 5; }
+tbody tr:hover { background: var(--bg-subtle); }
+td input, td select { border-color: transparent; background: transparent; }
+td input:hover, td select:hover { border-color: var(--border); }
+
+tr.section-head td {
+  background: var(--bg-subtle);
+  font-weight: 650;
+  border-top: 2px solid var(--border-strong);
+}
+
+.pill {
+  display: inline-block; padding: 1px 7px; border-radius: 999px;
+  font-size: 11px; font-weight: 600; border: 1px solid var(--border-strong);
+}
+.pill.ok { color: var(--ok); border-color: var(--ok); }
+.pill.warn { color: var(--warn); border-color: var(--warn); }
+.pill.bad { color: var(--bad); border-color: var(--bad); }
+.pill.universal { color: var(--universal); border-color: var(--universal); }
+
+.err {
+  border: 1px solid var(--bad); color: var(--bad);
+  padding: 8px 12px; border-radius: var(--radius); margin-bottom: 12px;
+  background: color-mix(in srgb, var(--bad) 8%, transparent);
+}
+
+.saving { font-size: 11px; color: var(--text-dim); font-family: var(--mono); }
+
+/* ---------------------------------------------------------------- auth */
+
+.auth { max-width: 340px; margin: 12vh auto; }
+.auth .card { padding: 24px; }

@@ -14,6 +14,7 @@ import (
 	"poc-toolset/internal/auth"
 	"poc-toolset/internal/config"
 	"poc-toolset/internal/store"
+	"poc-toolset/internal/webui"
 )
 
 const sessionCookie = "pocd_session"
@@ -88,6 +89,9 @@ func (a *API) Routes() http.Handler {
 	mux.HandleFunc("POST /api/pocs/{id}/use-cases", elastic(a.createUseCase))
 	mux.HandleFunc("PATCH /api/pocs/{id}/use-cases/{ucID}", elastic(a.updateUseCase))
 	mux.HandleFunc("DELETE /api/pocs/{id}/use-cases/{ucID}", elastic(a.deleteUseCase))
+
+	// Everything that is not an API route is the single-page app.
+	mux.Handle("/", webui.Handler())
 
 	return a.withLogging(mux)
 }

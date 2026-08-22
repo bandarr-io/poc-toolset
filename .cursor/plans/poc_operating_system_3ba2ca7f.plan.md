@@ -10,7 +10,7 @@ todos:
     status: completed
   - id: authoring
     content: In-app authoring — create a POC, define its teams, sections, requirements, use cases, and demo scripts. This replaces the spreadsheet entirely; there is no import path.
-    status: pending
+    status: completed
   - id: scorecard-customer
     content: Living scorecard with computed rollups and the fit / demonstrated / confirmed split; customer role limited to read, comment, and confirm.
     status: pending
