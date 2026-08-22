@@ -22,7 +22,7 @@ todos:
     status: completed
   - id: report
     content: Customer-facing PDF at POC close — executive summary, universal pass/fail verdict, per-section scorecard, demo log, confirmations, open gaps.
-    status: pending
+    status: completed
 isProject: false
 ---
 

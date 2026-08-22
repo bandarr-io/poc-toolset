@@ -20,6 +20,15 @@ export default function Scorecard({ pocId }: { pocId: string }) {
   const t = sc.totals;
   return (
     <>
+      <div className="row" style={{ marginBottom: 12 }}>
+        <span className="grow" />
+        {/* A plain link, not fetch(): the browser handles the download and the
+            Content-Disposition filename, and the session cookie rides along. */}
+        <a className="button-link" href={`/api/pocs/${pocId}/report.pdf`}>
+          Download customer report (PDF)
+        </a>
+      </div>
+
       <VerdictBanner v={sc.universal.verdict} confirmed={sc.universal.confirmed} total={sc.universal.total} />
 
       <div className="card row" style={{ gap: 28, flexWrap: "wrap" }}>

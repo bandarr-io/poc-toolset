@@ -55,6 +55,8 @@ Deployed to the development box `nexus` (Raspberry Pi 5, aarch64) at
   teams, sections, requirements with the fit / demonstrated / confirmed split, and
   use cases. The frontend is a plain React SPA -- deliberately not EUI -- compiled
   into the binary.
+- **Step 7** added the customer-facing PDF report, rendered server-side with
+  `github.com/go-pdf/fpdf`. `GET /api/pocs/{id}/report.pdf`.
 - **Step 6** added reuse: clone-a-POC, and a shared library that requirements and
   use cases can be promoted into and inserted from. The library is the one thing in
   this schema that is NOT POC-scoped, and is Elastic-only for that reason.
@@ -120,6 +122,12 @@ if it fails, tenancy is broken, whatever else passes.
 - Cloning carries product facts (fit, priority, description, demo plan, teams) and
   clears engagement facts (dates, confirmations, reviewed_internal). It never copies
   `elastic_only_notes`, demos, action items, or comments.
+- `store.ReportData` and its types have NO field for `elastic_only_notes`. The
+  report is handed to the customer, and excluding the field structurally beats
+  filtering it later: there is nothing to forget to strip. Do not add one.
+- The report deliberately includes gaps -- unconfirmed requirements, rejections,
+  outstanding actions. A POC report listing only what went well is a brochure,
+  not a record.
 - `catalog_entries` is deliberately not POC-scoped. Only Elastic staff may read or
   write it, enforced in `catalogGuard` as well as at the route. `elastic_only_notes`
   are never promoted into it -- they concern one customer's situation.

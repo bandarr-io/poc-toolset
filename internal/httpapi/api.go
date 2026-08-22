@@ -122,6 +122,9 @@ func (a *API) Routes() http.Handler {
 	mux.HandleFunc("POST /api/pocs/{id}/catalog-add", elastic(a.addToCatalog))
 	mux.HandleFunc("POST /api/pocs/{id}/catalog-insert", elastic(a.insertFromCatalog))
 
+	// The report. Readable by anyone on the engagement.
+	mux.HandleFunc("GET /api/pocs/{id}/report.pdf", a.requireAuth(a.reportPDF))
+
 	// Everything that is not an API route is the single-page app.
 	mux.Handle("/", webui.Handler())
 
