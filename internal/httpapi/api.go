@@ -52,6 +52,9 @@ func (a *API) Routes() http.Handler {
 	mux.HandleFunc("GET /healthz", a.health)
 	mux.HandleFunc("GET /dbcheck", a.dbcheck)
 
+	mux.HandleFunc("GET /api/auth/methods", a.authMethods)
+	mux.HandleFunc("GET /api/auth/google/start", a.googleStart)
+	mux.HandleFunc("GET /api/auth/google/callback", a.googleCallback)
 	mux.HandleFunc("POST /api/auth/register", a.register)
 	mux.HandleFunc("POST /api/auth/login", a.login)
 	mux.HandleFunc("POST /api/auth/logout", a.requireAuth(a.logout))

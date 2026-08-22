@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "./api";
 
 /**
@@ -10,8 +10,18 @@ export default function Login({ onSignedIn }: { onSignedIn: () => void }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
-  const [err, setErr] = useState("");
+  const [err, setErr] = useState(() => {
+    // A failed SSO round-trip lands back here with the reason in the query.
+    const sso = new URLSearchParams(window.location.search).get("sso_error");
+    if (sso) window.history.replaceState(null, "", window.location.pathname + window.location.hash);
+    return sso ?? "";
+  });
   const [busy, setBusy] = useState(false);
+  const [googleEnabled, setGoogleEnabled] = useState(false);
+
+  useEffect(() => {
+    api.authMethods().then((m) => setGoogleEnabled(m.google)).catch(() => {});
+  }, []);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -40,6 +50,16 @@ export default function Login({ onSignedIn }: { onSignedIn: () => void }) {
       </p>
       <form className="card stack" onSubmit={submit}>
         {err && <div className="err">{err}</div>}
+        {googleEnabled && mode === "login" && (
+          <>
+            <a className="button-link" style={{ textAlign: "center" }} href="/api/auth/google/start">
+              Sign in with Google
+            </a>
+            <div className="small muted" style={{ textAlign: "center" }}>
+              or with a password
+            </div>
+          </>
+        )}
         {mode === "register" && (
           <div>
             <label htmlFor="name">Name</label>

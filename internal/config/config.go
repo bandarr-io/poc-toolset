@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -40,6 +41,15 @@ type Config struct {
 	// users at all. Ignored once anyone exists.
 	BootstrapAdminEmail string
 
+	// Google Workspace sign-in (OIDC). Optional: with no client ID the login
+	// page shows only the password form. SSO is authentication only -- the
+	// allowlist remains the authorization gate.
+	GoogleClientID     string
+	GoogleClientSecret string
+	// PublicURL is the externally visible origin, needed to build the OAuth
+	// redirect URI (e.g. https://nexus.tail9f3c0e.ts.net).
+	PublicURL string
+
 	// Object storage for evidence files (S3 API; MinIO today). All optional:
 	// with no endpoint the evidence feature reports itself unconfigured.
 	BlobEndpoint  string
@@ -63,6 +73,9 @@ func Load() (Config, error) {
 		TrustProxy:          getbool("TRUST_PROXY", false),
 		SessionTTL:          sessionTTL,
 		BootstrapAdminEmail: os.Getenv("BOOTSTRAP_ADMIN_EMAIL"),
+		GoogleClientID:      os.Getenv("GOOGLE_CLIENT_ID"),
+		GoogleClientSecret:  os.Getenv("GOOGLE_CLIENT_SECRET"),
+		PublicURL:           strings.TrimRight(os.Getenv("PUBLIC_URL"), "/"),
 		BlobEndpoint:        os.Getenv("BLOB_ENDPOINT"),
 		BlobAccessKey:       os.Getenv("BLOB_ACCESS_KEY"),
 		BlobSecretKey:       os.Getenv("BLOB_SECRET_KEY"),

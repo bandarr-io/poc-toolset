@@ -404,6 +404,9 @@ export const api = {
   },
   deleteEvidence: (poc: string, id: string) => del(`/api/pocs/${poc}/evidence/${id}`),
 
+  authMethods: () =>
+    get<{ password: boolean; google: boolean }>("/api/auth/methods"),
+
   invite: (email: string, role: Role, poc_id?: string) =>
     post<{ id: string }>("/api/invites", { email, role, poc_id: poc_id ?? "" }),
 };

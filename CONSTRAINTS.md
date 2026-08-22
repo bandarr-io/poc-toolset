@@ -48,8 +48,10 @@ Settled during planning. Changing any of these is a re-plan, not a refactor.
   No sidecars, no queue, no cache tier.
 - **Tenancy:** single shared instance. Every query is scoped by `poc_id` through
   `poc_membership`. Row-level scoping exists from the first migration.
-- **Auth:** allowlisted local accounts with Argon2. An admin adds an email; only
-  allowlisted emails can register. No SSO.
+- **Auth:** the allowlist is the authorization gate -- an admin adds an email, and
+  only allowlisted addresses get in, by either door. Doors: local accounts with
+  Argon2, and (user-directed reversal of the original no-SSO line) Google Workspace
+  sign-in for staff. SSO authenticates; it never bypasses the allowlist.
 - **Roles:** exactly three — `elastic_admin`, `elastic_operator`, `customer_user`.
 - **No importer.** The app is where POCs are authored. There is no xlsx or CSV import
   path, and adding one is a non-goal.

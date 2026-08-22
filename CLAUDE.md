@@ -57,6 +57,11 @@ Deployed to the development box `nexus` (Raspberry Pi 5, aarch64) at
   into the binary.
 - **Step 7** added the customer-facing PDF report, rendered server-side with
   `github.com/go-pdf/fpdf`. `GET /api/pocs/{id}/report.pdf`.
+- **Google Workspace sign-in** (optional; on when GOOGLE_CLIENT_ID,
+  GOOGLE_CLIENT_SECRET, and PUBLIC_URL are set): OIDC code flow, identity from
+  Google's userinfo endpoint, state-cookie CSRF binding. SSO authenticates only --
+  the allowlist still authorizes. An allowlisted-but-unregistered address gets an
+  account with no password (Google is its only door); customers keep local accounts.
 - **Evidence attachments**: files on requirements and demos, stored via the S3 API
   (`internal/blob`; MinIO container on the Pi, data on the NVMe, mirrored by the
   nightly backup). Staff upload and delete; customers view only -- enforced in the
