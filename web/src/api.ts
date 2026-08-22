@@ -81,6 +81,9 @@ export const LABEL: Record<string, string> = {
   unset: "—", low: "Low", medium: "Medium", medium_high: "Medium-High",
   high: "High", very_high: "Very High", critical: "Critical",
   pending: "Pending", confirmed: "Confirmed", rejected: "Rejected",
+  scheduled: "Scheduled", delivered: "Delivered", cancelled: "Cancelled",
+  open: "Open", blocked: "Blocked", done: "Done",
+  elastic: "Elastic", customer: "Customer",
   elastic_admin: "Admin", elastic_operator: "Operator", customer_user: "Customer",
 };
 
@@ -125,6 +128,43 @@ export interface Comment {
   author_email: string;
   body: string;
   created_at: string;
+}
+
+
+export type DemoStatus = "scheduled" | "delivered" | "cancelled";
+export type ActionStatus = "open" | "blocked" | "done";
+export type OwnerSide = "elastic" | "customer";
+
+export interface Demo {
+  id: string;
+  title: string;
+  scheduled_for: string | null;
+  duration_mins: number;
+  status: DemoStatus;
+  location: string;
+  notes: string;
+  delivered_on: string | null;
+  requirement_ids: string[];
+}
+
+export interface ActionItem {
+  id: string;
+  title: string;
+  detail: string;
+  owner_side: OwnerSide;
+  owner_name: string;
+  status: ActionStatus;
+  due_on: string | null;
+  requirement_id: string | null;
+}
+
+export interface Sync {
+  upcoming_demos: Demo[];
+  recently_delivered: Demo[];
+  overdue_items: ActionItem[];
+  open_items: ActionItem[];
+  blocked_items: ActionItem[];
+  awaiting_confirmation: Requirement[];
 }
 
 export class ApiError extends Error {
@@ -210,6 +250,24 @@ export const api = {
   addComment: (poc: string, requirement_id: string, body: string) =>
     post<Comment>(`/api/pocs/${poc}/comments`, { requirement_id, body }),
   deleteComment: (poc: string, id: string) => del(`/api/pocs/${poc}/comments/${id}`),
+
+  listDemos: (poc: string) =>
+    get<{ demos: Demo[] }>(`/api/pocs/${poc}/demos`).then((r) => r.demos ?? []),
+  createDemo: (poc: string, title: string) => post<Demo>(`/api/pocs/${poc}/demos`, { title }),
+  updateDemo: (poc: string, id: string, body: Partial<Demo>) =>
+    patch<Demo>(`/api/pocs/${poc}/demos/${id}`, body),
+  deleteDemo: (poc: string, id: string) => del(`/api/pocs/${poc}/demos/${id}`),
+
+  listActions: (poc: string) =>
+    get<{ action_items: ActionItem[] }>(`/api/pocs/${poc}/action-items`)
+      .then((r) => r.action_items ?? []),
+  createAction: (poc: string, title: string) =>
+    post<ActionItem>(`/api/pocs/${poc}/action-items`, { title }),
+  updateAction: (poc: string, id: string, body: Partial<ActionItem>) =>
+    patch<ActionItem>(`/api/pocs/${poc}/action-items/${id}`, body),
+  deleteAction: (poc: string, id: string) => del(`/api/pocs/${poc}/action-items/${id}`),
+
+  sync: (poc: string) => get<Sync>(`/api/pocs/${poc}/sync`),
 
   invite: (email: string, role: Role, poc_id?: string) =>
     post<{ id: string }>("/api/invites", { email, role, poc_id: poc_id ?? "" }),

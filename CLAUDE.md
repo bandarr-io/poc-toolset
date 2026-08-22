@@ -55,6 +55,10 @@ Deployed to the development box `nexus` (Raspberry Pi 5, aarch64) at
   teams, sections, requirements with the fit / demonstrated / confirmed split, and
   use cases. The frontend is a plain React SPA -- deliberately not EUI -- compiled
   into the binary.
+- **Step 5** added running the engagement: a demo schedule tied to the requirements
+  each demo covers, action items and blockers carrying which side owes the work, and
+  a weekly sync view. Marking a demo delivered stamps `demonstrated_on` on every
+  requirement it covered.
 - **Step 4** added the scorecard and comment threads: a server-side aggregate with
   per-section, per-team, and per-priority counts, a pass/fail verdict derived from
   the universal requirements, client-side filters, and a discussion thread on each
@@ -105,3 +109,8 @@ if it fails, tenancy is broken, whatever else passes.
   prose the customer must not see belongs in `elastic_only_notes`.
 - An operator cannot delete a customer's comment; authors delete their own, admins
   delete any. The thread is a record, not something one side edits.
+- Delivering a demo is the only thing that should set `demonstrated_on` in bulk. It
+  uses `coalesce`, so re-delivering never rewrites an original date, and it must
+  never touch `customer_confirmation` -- showing something is not agreement.
+- `owner_side` on an action item is a column, not a convention. The argument at the
+  end of a bad POC is always about who owed the work.

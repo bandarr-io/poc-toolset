@@ -16,7 +16,7 @@ todos:
     status: completed
   - id: run-poc
     content: Demo calendar tied to requirements, action items and blockers with owners, weekly sync view.
-    status: pending
+    status: completed
   - id: clone-catalog
     content: Clone-a-POC from any accessible engagement, plus an add-to-catalog action that promotes good requirements and demo scripts into a shared library.
     status: pending

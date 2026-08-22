@@ -100,6 +100,20 @@ func (a *API) Routes() http.Handler {
 	mux.HandleFunc("POST /api/pocs/{id}/comments", a.requireAuth(a.addComment))
 	mux.HandleFunc("DELETE /api/pocs/{id}/comments/{commentID}", a.requireAuth(a.deleteComment))
 
+	// Running the engagement. Reads are open to everyone on it; writes are
+	// Elastic staff only.
+	mux.HandleFunc("GET /api/pocs/{id}/demos", a.requireAuth(a.listDemos))
+	mux.HandleFunc("POST /api/pocs/{id}/demos", elastic(a.createDemo))
+	mux.HandleFunc("PATCH /api/pocs/{id}/demos/{demoID}", elastic(a.patchDemo))
+	mux.HandleFunc("DELETE /api/pocs/{id}/demos/{demoID}", elastic(a.deleteDemo))
+
+	mux.HandleFunc("GET /api/pocs/{id}/action-items", a.requireAuth(a.listActions))
+	mux.HandleFunc("POST /api/pocs/{id}/action-items", elastic(a.createAction))
+	mux.HandleFunc("PATCH /api/pocs/{id}/action-items/{itemID}", elastic(a.patchAction))
+	mux.HandleFunc("DELETE /api/pocs/{id}/action-items/{itemID}", elastic(a.deleteAction))
+
+	mux.HandleFunc("GET /api/pocs/{id}/sync", a.requireAuth(a.weeklySync))
+
 	// Everything that is not an API route is the single-page app.
 	mux.Handle("/", webui.Handler())
 

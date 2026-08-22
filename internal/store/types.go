@@ -231,3 +231,51 @@ type TeamScore struct {
 	Total     int
 	Confirmed int
 }
+
+// DemoEvent is a scheduled or delivered demonstration. It carries the
+// requirements it exercises so that delivering it can move the scorecard.
+type DemoEvent struct {
+	ID             string
+	POCID          string
+	Title          string
+	ScheduledFor   sql.NullTime
+	DurationMins   int
+	Status         string
+	Location       string
+	Notes          string
+	DeliveredOn    sql.NullTime
+	RequirementIDs []string
+}
+
+// ActionItem is a task or blocker. OwnerSide records which side owes the work.
+type ActionItem struct {
+	ID            string
+	POCID         string
+	Title         string
+	Detail        string
+	OwnerSide     string
+	OwnerName     string
+	Status        string
+	DueOn         sql.NullTime
+	RequirementID sql.NullString
+	CompletedAt   sql.NullTime
+}
+
+var (
+	ValidDemoStatus   = []string{"scheduled", "delivered", "cancelled"}
+	ValidActionStatus = []string{"open", "blocked", "done"}
+	ValidOwnerSide    = []string{"elastic", "customer"}
+)
+
+// WeeklySync is the "what do we talk about on Thursday" view: everything that is
+// due, overdue, or waiting on somebody. Derived on request, never stored.
+type WeeklySync struct {
+	Upcoming          []DemoEvent
+	RecentlyDelivered []DemoEvent
+	OverdueItems      []ActionItem
+	OpenItems         []ActionItem
+	BlockedItems      []ActionItem
+	// Shown to the customer but not yet confirmed -- the queue that decides the
+	// engagement, and the thing most likely to be forgotten.
+	AwaitingConfirmation []Requirement
+}

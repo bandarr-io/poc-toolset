@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, isElastic, type POC, type Section, type Team, type User } from "./api";
+import { api, isElastic, type POC, type Requirement, type Section, type Team, type User } from "./api";
 import RequirementsTable from "./RequirementsTable";
 import TeamsPanel from "./TeamsPanel";
 import SectionsPanel from "./SectionsPanel";
 import UseCasesPanel from "./UseCasesPanel";
 import Scorecard from "./Scorecard";
+import RunPanel from "./RunPanel";
+import SyncPanel from "./SyncPanel";
 
-type Tab = "scorecard" | "requirements" | "sections" | "teams" | "usecases";
+type Tab = "scorecard" | "sync" | "requirements" | "run" | "sections" | "teams" | "usecases";
 
 export default function POCDetail({
   pocId, user, onBack,
@@ -14,6 +16,7 @@ export default function POCDetail({
   const [poc, setPOC] = useState<POC | null>(null);
   const [teams, setTeams] = useState<Team[]>([]);
   const [sections, setSections] = useState<Section[]>([]);
+  const [requirements, setRequirements] = useState<Requirement[]>([]);
   const [tab, setTab] = useState<Tab>("scorecard");
   const [err, setErr] = useState("");
 
@@ -23,10 +26,11 @@ export default function POCDetail({
   // and the section grouping), so they are loaded here and passed down.
   const reload = useCallback(async () => {
     try {
-      const [p, t, s] = await Promise.all([
+      const [p, t, s, r] = await Promise.all([
         api.getPOC(pocId), api.listTeams(pocId), api.listSections(pocId),
+        api.listRequirements(pocId),
       ]);
-      setPOC(p); setTeams(t); setSections(s);
+      setPOC(p); setTeams(t); setSections(s); setRequirements(r);
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Could not load engagement");
     }
@@ -38,9 +42,10 @@ export default function POCDetail({
   if (!poc) return <p className="muted">Loading…</p>;
 
   const tabs: [Tab, string][] = staff
-    ? [["scorecard", "Scorecard"], ["requirements", "Requirements"], ["sections", "Sections"],
-       ["teams", "Teams"], ["usecases", "Use cases"]]
-    : [["scorecard", "Scorecard"], ["requirements", "Requirements"], ["usecases", "Use cases"]];
+    ? [["scorecard", "Scorecard"], ["sync", "Sync"], ["requirements", "Requirements"],
+       ["run", "Run"], ["sections", "Sections"], ["teams", "Teams"], ["usecases", "Use cases"]]
+    : [["scorecard", "Scorecard"], ["sync", "Sync"], ["requirements", "Requirements"],
+       ["run", "Schedule"], ["usecases", "Use cases"]];
 
   return (
     <>
@@ -56,6 +61,10 @@ export default function POCDetail({
       </div>
 
       {tab === "scorecard" && <Scorecard pocId={pocId} />}
+      {tab === "sync" && <SyncPanel pocId={pocId} user={user} />}
+      {tab === "run" && (
+        <RunPanel pocId={pocId} user={user} requirements={requirements} onChanged={reload} />
+      )}
       {tab === "requirements" && (
         <RequirementsTable
           pocId={pocId} user={user} teams={teams} sections={sections}
