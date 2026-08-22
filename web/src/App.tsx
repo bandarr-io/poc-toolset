@@ -5,6 +5,8 @@ import Login from "./Login";
 import POCList from "./POCList";
 import POCDetail, { type Tab } from "./POCDetail";
 import { icons, type IconName } from "./icons";
+import AdminPanel from "./AdminPanel";
+import ResetPage from "./ResetPage";
 
 /**
  * Layout: a collapsible side rail on the left, content using the full display.
@@ -70,13 +72,18 @@ export default function App() {
   useEffect(() => {
     if (!user) return;
     api.listPOCs().then(setPOCs).catch(() => {});
-  }, [user, pocId]);
+  }, [user, pocId, route]);
 
   function toggleSide() {
     setCollapsed((c) => {
       try { localStorage.setItem("side-collapsed", c ? "0" : "1"); } catch { /* private mode */ }
       return !c;
     });
+  }
+
+  const resetMatch = route.match(/^\/reset\/([A-Za-z0-9_-]+)$/);
+  if (resetMatch) {
+    return <ResetPage token={resetMatch[1]} onDone={() => { navigate("/"); void refresh(); }} />;
   }
 
   if (loading) return <main className="muted">Loading…</main>;
@@ -97,10 +104,16 @@ export default function App() {
         </div>
 
         <nav className="side-nav">
-          <button aria-current={!pocId} title="Engagements" onClick={() => navigate("/")}>
+          <button aria-current={!pocId && route !== "/admin"} title="Engagements" onClick={() => navigate("/")}>
             {icons.engagements}
             <span className="nav-label">Engagements</span>
           </button>
+          {user.role === "elastic_admin" && (
+            <button aria-current={route === "/admin"} title="Admin" onClick={() => navigate("/admin")}>
+              {icons.admin}
+              <span className="nav-label">Admin</span>
+            </button>
+          )}
 
           {pocId && (
             <>
@@ -145,7 +158,9 @@ export default function App() {
 
       <div className="content">
         <main>
-          {pocId ? (
+          {route === "/admin" && user.role === "elastic_admin" ? (
+            <AdminPanel pocs={pocs} selfId={user.id} />
+          ) : pocId ? (
             <POCDetail
               pocId={pocId} user={user} tab={tab}
               onOpenPOC={(id) => navigate(`/pocs/${id}/scorecard`)}

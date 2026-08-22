@@ -1,0 +1,185 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"time"
+)
+
+// ---------------------------------------------------------------- users
+
+// ListUsers returns every account. Admin only: this is the user-management view.
+func (s *Store) ListUsers(ctx context.Context, u User) ([]User, error) {
+	if !u.IsAdmin() {
+		return nil, ErrNotAllowed
+	}
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT `+userColumns+` FROM users u ORDER BY lower(u.email)`)
+	if err != nil {
+		return nil, fmt.Errorf("list users: %w", err)
+	}
+	defer rows.Close()
+
+	out := []User{}
+	for rows.Next() {
+		usr, err := scanUser(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, usr)
+	}
+	return out, rows.Err()
+}
+
+// SetUserStatus enables or disables an account. Disabling also ends its
+// sessions -- "disabled" must mean logged out now, not at next login.
+func (s *Store) SetUserStatus(ctx context.Context, actor User, userID, status string) (User, error) {
+	if !actor.IsAdmin() {
+		return User{}, ErrNotAllowed
+	}
+	if status != "active" && status != "disabled" {
+		return User{}, fmt.Errorf("status must be active or disabled")
+	}
+	// The last admin locking themselves out is unrecoverable without SQL.
+	if actor.ID == userID && status == "disabled" {
+		return User{}, fmt.Errorf("you cannot disable your own account")
+	}
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE users SET status = $2 WHERE id = $1`, userID, status)
+	if err != nil {
+		return User{}, fmt.Errorf("set user status: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return User{}, ErrNotFound
+	}
+	if status == "disabled" {
+		_, _ = s.db.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = $1`, userID)
+	}
+	return s.GetUserByID(ctx, userID)
+}
+
+// ---------------------------------------------------------------- invites
+
+// ListOpenInvites returns unconsumed allowlist entries. Admin only.
+func (s *Store) ListOpenInvites(ctx context.Context, u User) ([]Invite, error) {
+	if !u.IsAdmin() {
+		return nil, ErrNotAllowed
+	}
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT id, email, role, poc_id, expires_at FROM allowed_emails
+		  WHERE consumed_at IS NULL ORDER BY created_at DESC`)
+	if err != nil {
+		return nil, fmt.Errorf("list invites: %w", err)
+	}
+	defer rows.Close()
+
+	out := []Invite{}
+	for rows.Next() {
+		var inv Invite
+		if err := rows.Scan(&inv.ID, &inv.Email, &inv.Role, &inv.POCID, &inv.ExpiresAt); err != nil {
+			return nil, err
+		}
+		out = append(out, inv)
+	}
+	return out, rows.Err()
+}
+
+// RevokeInvite deletes an unconsumed allowlist entry.
+func (s *Store) RevokeInvite(ctx context.Context, u User, inviteID string) error {
+	if !u.IsAdmin() {
+		return ErrNotAllowed
+	}
+	res, err := s.db.ExecContext(ctx,
+		`DELETE FROM allowed_emails WHERE id = $1 AND consumed_at IS NULL`, inviteID)
+	if err != nil {
+		return fmt.Errorf("revoke invite: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// ---------------------------------------------------------------- password reset
+
+// CreatePasswordReset mints a one-time reset token for a user. The caller hands
+// the resulting link to the person out of band; only the hash is stored.
+func (s *Store) CreatePasswordReset(ctx context.Context, actor User, userID string, tokenHash []byte, ttl time.Duration) error {
+	if !actor.IsAdmin() {
+		return ErrNotAllowed
+	}
+	if _, err := s.GetUserByID(ctx, userID); err != nil {
+		return err
+	}
+	// One outstanding reset per user: a new one invalidates the old.
+	if _, err := s.db.ExecContext(ctx,
+		`DELETE FROM password_resets WHERE user_id = $1`, userID); err != nil {
+		return fmt.Errorf("clear old resets: %w", err)
+	}
+	if _, err := s.db.ExecContext(ctx,
+		`INSERT INTO password_resets (token_hash, user_id, created_by, expires_at)
+		 VALUES ($1, $2, $3, $4)`,
+		tokenHash, userID, actor.ID, time.Now().Add(ttl)); err != nil {
+		return fmt.Errorf("create reset: %w", err)
+	}
+	return nil
+}
+
+var ErrResetInvalid = fmt.Errorf("that reset link is invalid or has expired")
+
+// ConsumePasswordReset sets a new password from a reset token. Single use, and
+// it ends every session the account had -- whoever held the old password is out.
+func (s *Store) ConsumePasswordReset(ctx context.Context, tokenHash []byte, newHash string) (User, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return User{}, err
+	}
+	defer tx.Rollback()
+
+	var userID string
+	var expires time.Time
+	var used sql.NullTime
+	err = tx.QueryRowContext(ctx,
+		`SELECT user_id, expires_at, used_at FROM password_resets
+		  WHERE token_hash = $1 FOR UPDATE`, tokenHash).Scan(&userID, &expires, &used)
+	if err == sql.ErrNoRows {
+		return User{}, ErrResetInvalid
+	}
+	if err != nil {
+		return User{}, fmt.Errorf("look up reset: %w", err)
+	}
+	if used.Valid || time.Now().After(expires) {
+		return User{}, ErrResetInvalid
+	}
+
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE users SET password_hash = $2, status = 'active' WHERE id = $1`,
+		userID, newHash); err != nil {
+		return User{}, fmt.Errorf("set password: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE password_resets SET used_at = now() WHERE token_hash = $1`, tokenHash); err != nil {
+		return User{}, fmt.Errorf("mark reset used: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx,
+		`DELETE FROM sessions WHERE user_id = $1`, userID); err != nil {
+		return User{}, fmt.Errorf("end sessions: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return User{}, err
+	}
+	return s.GetUserByID(ctx, userID)
+}
+
+// ChangePassword is the logged-in self-service path; it requires the current
+// password and keeps the current session alive while ending the others.
+func (s *Store) ChangePassword(ctx context.Context, u User, newHash string, keepSession []byte) error {
+	if _, err := s.db.ExecContext(ctx,
+		`UPDATE users SET password_hash = $2 WHERE id = $1`, u.ID, newHash); err != nil {
+		return fmt.Errorf("change password: %w", err)
+	}
+	_, _ = s.db.ExecContext(ctx,
+		`DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2`, u.ID, keepSession)
+	return nil
+}

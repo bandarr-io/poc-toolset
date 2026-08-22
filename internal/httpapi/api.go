@@ -59,6 +59,14 @@ func (a *API) Routes() http.Handler {
 	mux.HandleFunc("GET /api/pocs/{id}", a.requireAuth(a.getPOC))
 
 	mux.HandleFunc("POST /api/invites", a.requireRole(a.invite, store.RoleAdmin))
+	mux.HandleFunc("GET /api/invites", a.requireRole(a.listInvites, store.RoleAdmin))
+	mux.HandleFunc("DELETE /api/invites/{inviteID}", a.requireRole(a.revokeInvite, store.RoleAdmin))
+	mux.HandleFunc("GET /api/users", a.requireRole(a.listUsers, store.RoleAdmin))
+	mux.HandleFunc("PATCH /api/users/{userID}", a.requireRole(a.patchUser, store.RoleAdmin))
+	mux.HandleFunc("POST /api/users/{userID}/reset", a.requireRole(a.createReset, store.RoleAdmin))
+	// Unauthenticated by nature: the token is the credential.
+	mux.HandleFunc("POST /api/auth/reset", a.consumeReset)
+	mux.HandleFunc("POST /api/auth/password", a.requireAuth(a.changePassword))
 
 	// Content. Reads are open to anyone who can see the POC -- the store scopes
 	// them and PublicRequirement drops Elastic-only notes for customers. Writes

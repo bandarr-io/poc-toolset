@@ -183,6 +183,20 @@ export interface CatalogEntry {
   created_at: string;
 }
 
+
+export interface AdminUser extends User {
+  status: "active" | "disabled";
+  last_login_at: string | null;
+}
+
+export interface OpenInvite {
+  id: string;
+  email: string;
+  role: Role;
+  poc_id: string | null;
+  expires_at: string | null;
+}
+
 export class ApiError extends Error {
   status: number;
   constructor(status: number, message: string) {
@@ -300,6 +314,18 @@ export const api = {
   insertFromCatalog: (poc: string, entry_id: string, section_id?: string) =>
     post<void>(`/api/pocs/${poc}/catalog-insert`, { entry_id, section_id: section_id ?? "" }),
   deleteCatalogEntry: (id: string) => del(`/api/catalog/${id}`),
+
+  listUsers: () => get<{ users: AdminUser[] }>("/api/users").then((r) => r.users ?? []),
+  setUserStatus: (id: string, status: "active" | "disabled") =>
+    patch<AdminUser>(`/api/users/${id}`, { status }),
+  createReset: (id: string) =>
+    post<{ token: string; path: string; expires_in: string }>(`/api/users/${id}/reset`),
+  consumeReset: (token: string, password: string) =>
+    post<{ status: string; email: string }>("/api/auth/reset", { token, password }),
+  changePassword: (current: string, newPassword: string) =>
+    post<{ status: string }>("/api/auth/password", { current, new: newPassword }),
+  listInvites: () => get<{ invites: OpenInvite[] }>("/api/invites").then((r) => r.invites ?? []),
+  revokeInvite: (id: string) => del(`/api/invites/${id}`),
 
   invite: (email: string, role: Role, poc_id?: string) =>
     post<{ id: string }>("/api/invites", { email, role, poc_id: poc_id ?? "" }),

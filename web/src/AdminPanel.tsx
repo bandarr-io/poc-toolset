@@ -1,0 +1,175 @@
+import { useEffect, useState } from "react";
+import { api, LABEL, type AdminUser, type OpenInvite, type POC, type Role } from "./api";
+
+/**
+ * User management: the allowlist, the accounts, and password resets. This is
+ * what lets an SA onboard a customer without anyone reaching for curl.
+ */
+export default function AdminPanel({ pocs, selfId }: { pocs: POC[]; selfId: string }) {
+  const [users, setUsers] = useState<AdminUser[]>([]);
+  const [invites, setInvites] = useState<OpenInvite[]>([]);
+  const [err, setErr] = useState("");
+  const [loading, setLoading] = useState(true);
+
+  // invite form
+  const [email, setEmail] = useState("");
+  const [role, setRole] = useState<Role>("elastic_operator");
+  const [pocId, setPocId] = useState("");
+
+  // one reset link shown at a time; it is visible exactly once
+  const [reset, setReset] = useState<{ email: string; url: string } | null>(null);
+
+  const reload = () =>
+    Promise.all([api.listUsers(), api.listInvites()])
+      .then(([u, i]) => { setUsers(u); setInvites(i); });
+
+  useEffect(() => {
+    reload().catch((e) => setErr(e.message)).finally(() => setLoading(false));
+  }, []);
+
+  useEffect(() => {
+    if (role === "customer_user" && !pocId && pocs.length) setPocId(pocs[0].id);
+  }, [role, pocId, pocs]);
+
+  async function run<T>(fn: () => Promise<T>) {
+    setErr("");
+    try {
+      await fn();
+      await reload();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Something went wrong");
+    }
+  }
+
+  async function submitInvite(e: React.FormEvent) {
+    e.preventDefault();
+    await run(() => api.invite(email.trim(), role, role === "customer_user" ? pocId : undefined));
+    setEmail("");
+  }
+
+  async function mintReset(u: AdminUser) {
+    setErr("");
+    try {
+      const r = await api.createReset(u.id);
+      setReset({ email: u.email, url: window.location.origin + r.path });
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Could not create the reset");
+    }
+  }
+
+  if (loading) return <p className="muted">Loading…</p>;
+
+  const pocName = (id: string | null) =>
+    id ? (pocs.find((p) => p.id === id)?.customer_name ?? "unknown engagement") : "—";
+
+  return (
+    <>
+      <h1>Admin</h1>
+      {err && <div className="err">{err}</div>}
+
+      {reset && (
+        <div className="card" style={{ borderColor: "var(--color-violet)" }}>
+          <div className="row">
+            <div className="grow">
+              <strong>Reset link for {reset.email}</strong>
+              <p className="small muted" style={{ margin: "4px 0 8px" }}>
+                Hand this to them directly — it is shown once, works once, and expires in 24 hours.
+                It signs them out everywhere when used.
+              </p>
+              <code style={{ fontSize: 12, wordBreak: "break-all", userSelect: "all" }}>{reset.url}</code>
+            </div>
+            <button onClick={() => { void navigator.clipboard?.writeText(reset.url); }}>Copy</button>
+            <button className="link" onClick={() => setReset(null)}>Dismiss</button>
+          </div>
+        </div>
+      )}
+
+      <h2>Invite someone</h2>
+      <form className="card row" style={{ flexWrap: "wrap" }} onSubmit={submitInvite}>
+        <input className="grow" style={{ minWidth: 220 }} type="email" placeholder="email@example.com"
+          value={email} onChange={(e) => setEmail(e.target.value)} />
+        <select style={{ width: 160 }} value={role} onChange={(e) => setRole(e.target.value as Role)}>
+          <option value="elastic_operator">Operator</option>
+          <option value="elastic_admin">Admin</option>
+          <option value="customer_user">Customer</option>
+        </select>
+        {role === "customer_user" && (
+          <select style={{ width: 220 }} value={pocId} onChange={(e) => setPocId(e.target.value)}>
+            {pocs.map((p) => <option key={p.id} value={p.id}>{p.customer_name}</option>)}
+          </select>
+        )}
+        <button className="primary" disabled={!email.trim() || (role === "customer_user" && !pocId)}>
+          Add to allowlist
+        </button>
+      </form>
+      <p className="small muted">
+        Only allowlisted addresses can create an account. Customers are pinned to one engagement.
+      </p>
+
+      {invites.length > 0 && (
+        <>
+          <h2>Open invites</h2>
+          <div className="tablewrap">
+            <table style={{ minWidth: 0 }}>
+              <thead>
+                <tr><th>Email</th><th style={{ width: 110 }}>Role</th><th style={{ width: 220 }}>Engagement</th><th style={{ width: 60 }} /></tr>
+              </thead>
+              <tbody>
+                {invites.map((inv) => (
+                  <tr key={inv.id}>
+                    <td>{inv.email}</td>
+                    <td><span className="pill">{LABEL[inv.role]}</span></td>
+                    <td className="muted">{pocName(inv.poc_id)}</td>
+                    <td>
+                      <button className="link danger" title="Revoke"
+                        onClick={() => run(() => api.revokeInvite(inv.id))}>revoke</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+
+      <h2>Users</h2>
+      <div className="tablewrap">
+        <table style={{ minWidth: 0 }}>
+          <thead>
+            <tr>
+              <th>Email</th><th>Name</th><th style={{ width: 100 }}>Role</th>
+              <th style={{ width: 150 }}>Last sign-in</th><th style={{ width: 100 }}>Status</th>
+              <th style={{ width: 200 }} />
+            </tr>
+          </thead>
+          <tbody>
+            {users.map((u) => (
+              <tr key={u.id} style={{ opacity: u.status === "disabled" ? 0.5 : 1 }}>
+                <td>{u.email}</td>
+                <td className="muted">{u.display_name || "—"}</td>
+                <td><span className="pill">{LABEL[u.role]}</span></td>
+                <td className="muted small">
+                  {u.last_login_at ? new Date(u.last_login_at).toLocaleString() : "never"}
+                </td>
+                <td>
+                  <span className={"pill " + (u.status === "active" ? "ok" : "bad")}>{u.status}</span>
+                </td>
+                <td>
+                  <div className="row" style={{ gap: 6, justifyContent: "flex-end" }}>
+                    <button className="link" onClick={() => mintReset(u)}>reset password</button>
+                    {u.id !== selfId && (
+                      <button className="link danger"
+                        onClick={() => run(() => api.setUserStatus(u.id, u.status === "active" ? "disabled" : "active"))}>
+                        {u.status === "active" ? "disable" : "enable"}
+                      </button>
+                    )}
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
