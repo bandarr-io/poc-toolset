@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, isElastic, LABEL, type POC, type User } from "./api";
+import { api, isElastic, LABEL, UNAUTHORIZED_EVENT, type POC, type User } from "./api";
 import { useHashRoute } from "./useHashRoute";
 import Login from "./Login";
 import POCList from "./POCList";
@@ -56,6 +56,14 @@ export default function App() {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  // A 401 anywhere means the session expired: drop to the sign-in page rather
+  // than letting every panel error in place.
+  useEffect(() => {
+    const onUnauthorized = () => setUser(null);
+    window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
+    return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
+  }, []);
 
   const pocMatch = route.match(/^\/pocs\/([0-9a-f-]{36})(?:\/([a-z]+))?$/);
   const pocId = pocMatch?.[1] ?? null;

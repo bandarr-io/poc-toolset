@@ -1,4 +1,5 @@
 import { useState } from "react";
+import ConfirmButton from "./ConfirmButton";
 import { api, type Section } from "./api";
 
 // The eight capability groups. Offered as a starting point because every POC so
@@ -81,8 +82,9 @@ export default function SectionsPanel({
                       api.updateSection(pocId, s.id, { name: e.target.value, position: s.position }).then(onChange)} />
                 </td>
                 <td>
-                  <button className="link danger" title="Delete section and its requirements"
-                    onClick={() => api.deleteSection(pocId, s.id).then(onChange)}>×</button>
+                  <ConfirmButton title="Deletes the section AND every requirement inside it"
+                    armedLabel="Delete all?"
+                    onConfirm={() => api.deleteSection(pocId, s.id).then(onChange)}>×</ConfirmButton>
                 </td>
               </tr>
             ))}

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import ConfirmButton from "./ConfirmButton";
 import { api, type Team } from "./api";
 
 export default function TeamsPanel({
@@ -52,7 +53,7 @@ export default function TeamsPanel({
                     onBlur={(e) => api.updateTeam(pocId, t.id, { ...t, primary_focus: e.target.value }).then(onChange)} />
                 </td>
                 <td>
-                  <button className="link danger" onClick={() => api.deleteTeam(pocId, t.id).then(onChange)}>×</button>
+                  <ConfirmButton onConfirm={() => api.deleteTeam(pocId, t.id).then(onChange)}>×</ConfirmButton>
                 </td>
               </tr>
             ))}

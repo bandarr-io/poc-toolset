@@ -43,6 +43,12 @@ func (a *API) register(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "email is required")
 		return
 	}
+	// Hashing is deliberately expensive; do not let an anonymous caller spend
+	// our CPU freely. Same limiter discipline as login and reset.
+	if !a.limiter.Allow("register|" + a.clientIP(r)) {
+		writeErr(w, http.StatusTooManyRequests, "too many attempts, try again later")
+		return
+	}
 	// 12 is a floor, not a policy. Long passphrases beat short complexity rules.
 	if len(req.Password) < 12 {
 		writeErr(w, http.StatusBadRequest, "password must be at least 12 characters")

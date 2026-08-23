@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import ConfirmButton from "./ConfirmButton";
 import { api, type Evidence } from "./api";
 
 /**
@@ -51,10 +52,10 @@ export default function EvidencePanel({
           <span className="muted">by {f.uploaded_by}</span>
           <span className="muted">{new Date(f.created_at).toLocaleDateString()}</span>
           {canEdit && (
-            <button className="link danger" style={{ fontSize: 11 }}
-              onClick={() => api.deleteEvidence(pocId, f.id).then(reload)}>
+            <ConfirmButton className="link danger" title="Delete this file"
+              onConfirm={() => api.deleteEvidence(pocId, f.id).then(reload)}>
               delete
-            </button>
+            </ConfirmButton>
           )}
         </div>
       ))}

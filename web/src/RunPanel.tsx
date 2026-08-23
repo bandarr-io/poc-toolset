@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import ConfirmButton from "./ConfirmButton";
 import {
   api, LABEL, type ActionItem, type Demo, type Requirement, type User,
 } from "./api";
@@ -128,7 +129,7 @@ export default function RunPanel({
                     </td>
                     {staff && (
                       <td>
-                        <button className="link danger" onClick={() => run(() => api.deleteAction(pocId, it.id))}>×</button>
+                        <ConfirmButton title="Delete this action item" onConfirm={() => run(() => api.deleteAction(pocId, it.id))}>×</ConfirmButton>
                       </td>
                     )}
                   </tr>
@@ -169,7 +170,7 @@ function DemoCard({
           <option value="cancelled">Cancelled</option>
         </select>
         <span className="pill">{d.requirement_ids.length} reqs</span>
-        {staff && <button className="link danger" onClick={() => onRun(() => api.deleteDemo(pocId, d.id))}>×</button>}
+        {staff && <ConfirmButton title="Delete this demo" onConfirm={() => onRun(() => api.deleteDemo(pocId, d.id))}>×</ConfirmButton>}
       </div>
 
       {d.status === "delivered" && d.delivered_on && (

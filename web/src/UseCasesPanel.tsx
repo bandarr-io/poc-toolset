@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import ConfirmButton from "./ConfirmButton";
 import { api, LABEL, type Requirement, type Section, type UseCase } from "./api";
 
 /**
@@ -302,10 +303,10 @@ function UseCaseCard({
                 </button>
               )}
               <span className="grow" />
-              <button className="danger"
-                onClick={() => api.deleteUseCase(pocId, uc.id).then(onChanged)}>
+              <ConfirmButton className="danger" armedLabel="Really delete?"
+                onConfirm={() => api.deleteUseCase(pocId, uc.id).then(onChanged)}>
                 Delete use case
-              </button>
+              </ConfirmButton>
             </div>
           )}
         </div>

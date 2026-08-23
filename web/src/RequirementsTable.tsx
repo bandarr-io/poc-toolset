@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import ConfirmButton from "./ConfirmButton";
 import {
   api, DEMO_OPTIONS, FIT_OPTIONS, isElastic, LABEL, PRIORITY_OPTIONS,
   type Confirmation, type Requirement, type Section, type Team, type User,
@@ -333,7 +334,7 @@ function Row({
             {saving[r.id] ? (
               <span className="saving">…</span>
             ) : (
-              <button className="link danger" title="Delete" onClick={() => onRemove(r.id)}>×</button>
+              <ConfirmButton title="Delete this requirement" onConfirm={() => onRemove(r.id)}>×</ConfirmButton>
             )}
           </td>
         )}

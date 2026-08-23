@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import ConfirmButton from "./ConfirmButton";
 import { api, type Comment, type User } from "./api";
 
 /**
@@ -46,10 +47,10 @@ export default function Comments({
             {" · "}
             {new Date(c.created_at).toLocaleString()}
             {(c.author_id === user.id || user.role === "elastic_admin") && (
-              <button className="link danger" style={{ fontSize: 11 }}
-                onClick={() => api.deleteComment(pocId, c.id).then(reload)}>
+              <ConfirmButton className="link danger"
+                onConfirm={() => api.deleteComment(pocId, c.id).then(reload)}>
                 delete
-              </button>
+              </ConfirmButton>
             )}
           </div>
           <div style={{ whiteSpace: "pre-wrap" }}>{c.body}</div>

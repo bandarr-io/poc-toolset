@@ -250,6 +250,11 @@ export class ApiError extends Error {
   }
 }
 
+/** Fired when a session dies mid-use, so the app can return to sign-in
+ * cleanly instead of every panel erroring in place. Auth endpoints are exempt:
+ * a 401 from login is a wrong password, not an expired session. */
+export const UNAUTHORIZED_EVENT = "pocd:unauthorized";
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(path, {
     method,
@@ -257,6 +262,9 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     headers: body ? { "Content-Type": "application/json" } : undefined,
     body: body ? JSON.stringify(body) : undefined,
   });
+  if (res.status === 401 && !path.startsWith("/api/auth/")) {
+    window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+  }
   if (res.status === 204) return undefined as T;
   const text = await res.text();
   const data = text ? JSON.parse(text) : {};

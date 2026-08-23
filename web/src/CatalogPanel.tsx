@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import ConfirmButton from "./ConfirmButton";
 import { api, LABEL, type CatalogEntry, type Section } from "./api";
 
 /**
@@ -89,8 +90,8 @@ export default function CatalogPanel({
                 onClick={() => insert(e)}>
                 Add to this engagement
               </button>
-              <button className="link danger" title="Remove from the library"
-                onClick={() => api.deleteCatalogEntry(e.id).then(reload)}>×</button>
+              <ConfirmButton title="Remove from the library"
+                onConfirm={() => api.deleteCatalogEntry(e.id).then(reload)}>×</ConfirmButton>
             </div>
             {e.description && <p className="small" style={{ marginBottom: 4 }}>{e.description}</p>}
             {e.demo_plan && <p className="small muted" style={{ margin: 0 }}>Demo: {e.demo_plan}</p>}
