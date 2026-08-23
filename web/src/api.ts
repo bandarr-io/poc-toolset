@@ -51,6 +51,7 @@ export interface Requirement {
   is_universal: boolean;
   position: number;
   team_codes: string[];
+  updated_at: string;
 }
 
 export interface UseCase {
@@ -63,6 +64,7 @@ export interface UseCase {
   position: number;
   requirement_ids: string[];
   depth: number;
+  updated_at: string;
 }
 
 export type Fit = "unknown" | "meets" | "partial" | "no";
@@ -242,6 +244,15 @@ export interface Evidence {
   created_at: string;
 }
 
+
+export interface SearchHit {
+  kind: "poc" | "requirement" | "use_case" | "demo" | "action";
+  poc_id: string;
+  poc_name: string;
+  title: string;
+  sub: string;
+}
+
 export class ApiError extends Error {
   status: number;
   constructor(status: number, message: string) {
@@ -415,6 +426,9 @@ export const api = {
 
   authMethods: () =>
     get<{ password: boolean; google: boolean }>("/api/auth/methods"),
+
+  search: (q: string) =>
+    get<{ hits: SearchHit[] }>(`/api/search?q=${encodeURIComponent(q)}`).then((r) => r.hits ?? []),
 
   invite: (email: string, role: Role, poc_id?: string) =>
     post<{ id: string }>("/api/invites", { email, role, poc_id: poc_id ?? "" }),

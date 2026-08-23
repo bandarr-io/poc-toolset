@@ -64,6 +64,7 @@ func (a *API) Routes() http.Handler {
 	mux.HandleFunc("POST /api/pocs", a.requireRole(a.createPOC, store.RoleAdmin, store.RoleOperator))
 	mux.HandleFunc("GET /api/pocs/{id}", a.requireAuth(a.getPOC))
 	mux.HandleFunc("GET /api/portfolio", a.requireAuth(a.portfolio))
+	mux.HandleFunc("GET /api/search", a.requireAuth(a.search))
 
 	mux.HandleFunc("POST /api/invites", a.requireRole(a.invite, store.RoleAdmin))
 	mux.HandleFunc("GET /api/invites", a.requireRole(a.listInvites, store.RoleAdmin))

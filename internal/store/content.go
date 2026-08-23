@@ -170,7 +170,7 @@ const requirementSelect = `
     SELECT r.id, r.poc_id, r.section_id, r.capability, r.description, r.elastic_only_notes,
            r.fit, r.demonstrable, r.demo_plan, r.demonstrated_on, r.reviewed_internal,
            r.customer_confirmation, r.confirmed_by, r.confirmed_at,
-           r.priority, r.is_universal, r.position,
+           r.priority, r.is_universal, r.position, r.updated_at,
            coalesce(string_agg(t.code, ',' ORDER BY t.position, lower(t.code)), '')
       FROM requirements r
       LEFT JOIN requirement_teams rt ON rt.requirement_id = r.id
@@ -182,7 +182,7 @@ func scanRequirement(sc interface{ Scan(...any) error }) (Requirement, error) {
 	err := sc.Scan(&r.ID, &r.POCID, &r.SectionID, &r.Capability, &r.Description, &r.ElasticOnlyNotes,
 		&r.Fit, &r.Demonstrable, &r.DemoPlan, &r.DemonstratedOn, &r.ReviewedInternal,
 		&r.CustomerConfirmation, &r.ConfirmedBy, &r.ConfirmedAt,
-		&r.Priority, &r.IsUniversal, &r.Position, &codes)
+		&r.Priority, &r.IsUniversal, &r.Position, &r.UpdatedAt, &codes)
 	if err != nil {
 		return Requirement{}, err
 	}
@@ -330,11 +330,26 @@ func (s *Store) UpdateRequirement(ctx context.Context, u User, pocID, reqID stri
 	if len(set) > 0 {
 		q := `UPDATE requirements SET ` + strings.Join(set, ", ") +
 			` WHERE poc_id = $1 AND id = $2`
+		if in.ExpectedUpdatedAt != nil {
+			args = append(args, *in.ExpectedUpdatedAt)
+			q += fmt.Sprintf(" AND updated_at = $%d", len(args))
+		}
 		res, err := tx.ExecContext(ctx, q, args...)
 		if err != nil {
 			return Requirement{}, fmt.Errorf("update requirement: %w", err)
 		}
 		if n, _ := res.RowsAffected(); n == 0 {
+			// Zero rows is either a missing row or a stale expectation --
+			// distinguish them so the client can refresh rather than 404.
+			var exists bool
+			if err := tx.QueryRowContext(ctx,
+				`SELECT EXISTS (SELECT 1 FROM requirements WHERE poc_id = $1 AND id = $2)`,
+				pocID, reqID).Scan(&exists); err != nil {
+				return Requirement{}, err
+			}
+			if exists {
+				return Requirement{}, ErrConflict
+			}
 			return Requirement{}, ErrNotFound
 		}
 	}
@@ -419,7 +434,7 @@ func (s *Store) ListUseCases(ctx context.Context, u User, pocID string) ([]UseCa
 	}
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT u.id, u.poc_id, u.ref, u.name, u.elastic_feature_alignment, u.poc_example,
-		        u.additional_notes, u.position,
+		        u.additional_notes, u.position, u.updated_at,
 		        coalesce(string_agg(ur.requirement_id::text, ',' ORDER BY ur.requirement_id), '')
 		   FROM use_cases u
 		   LEFT JOIN use_case_requirements ur ON ur.use_case_id = u.id
@@ -436,7 +451,7 @@ func (s *Store) ListUseCases(ctx context.Context, u User, pocID string) ([]UseCa
 		var uc UseCase
 		var reqs string
 		if err := rows.Scan(&uc.ID, &uc.POCID, &uc.Ref, &uc.Name, &uc.ElasticFeatureAlignment,
-			&uc.POCExample, &uc.AdditionalNotes, &uc.Position, &reqs); err != nil {
+			&uc.POCExample, &uc.AdditionalNotes, &uc.Position, &uc.UpdatedAt, &reqs); err != nil {
 			return nil, err
 		}
 		if reqs != "" {
@@ -470,19 +485,32 @@ func (s *Store) CreateUseCase(ctx context.Context, u User, pocID string, uc UseC
 	return uc, nil
 }
 
-func (s *Store) UpdateUseCase(ctx context.Context, u User, pocID, ucID string, uc UseCase) (UseCase, error) {
+// UpdateUseCase writes the whole record. A non-zero expected timestamp makes
+// it conditional: a stale expectation returns ErrConflict instead of clobbering.
+func (s *Store) UpdateUseCase(ctx context.Context, u User, pocID, ucID string, uc UseCase, expected *time.Time) (UseCase, error) {
 	if err := s.canWrite(ctx, u, pocID); err != nil {
 		return UseCase{}, err
 	}
-	err := s.db.QueryRowContext(ctx,
-		`UPDATE use_cases SET ref = $3, name = $4, elastic_feature_alignment = $5,
-		        poc_example = $6, additional_notes = $7, position = $8
-		  WHERE poc_id = $1 AND id = $2
-		 RETURNING id, poc_id, ref, name, elastic_feature_alignment, poc_example, additional_notes, position`,
-		pocID, ucID, uc.Ref, strings.TrimSpace(uc.Name), uc.ElasticFeatureAlignment,
-		uc.POCExample, uc.AdditionalNotes, uc.Position).
-		Scan(&uc.ID, &uc.POCID, &uc.Ref, &uc.Name, &uc.ElasticFeatureAlignment, &uc.POCExample, &uc.AdditionalNotes, &uc.Position)
+	q := `UPDATE use_cases SET ref = $3, name = $4, elastic_feature_alignment = $5,
+	             poc_example = $6, additional_notes = $7, position = $8
+	       WHERE poc_id = $1 AND id = $2`
+	args := []any{pocID, ucID, uc.Ref, strings.TrimSpace(uc.Name), uc.ElasticFeatureAlignment,
+		uc.POCExample, uc.AdditionalNotes, uc.Position}
+	if expected != nil {
+		args = append(args, *expected)
+		q += fmt.Sprintf(" AND updated_at = $%d", len(args))
+	}
+	q += ` RETURNING id, poc_id, ref, name, elastic_feature_alignment, poc_example, additional_notes, position, updated_at`
+	err := s.db.QueryRowContext(ctx, q, args...).
+		Scan(&uc.ID, &uc.POCID, &uc.Ref, &uc.Name, &uc.ElasticFeatureAlignment, &uc.POCExample,
+			&uc.AdditionalNotes, &uc.Position, &uc.UpdatedAt)
 	if err == sql.ErrNoRows {
+		var exists bool
+		if e := s.db.QueryRowContext(ctx,
+			`SELECT EXISTS (SELECT 1 FROM use_cases WHERE poc_id = $1 AND id = $2)`,
+			pocID, ucID).Scan(&exists); e == nil && exists {
+			return UseCase{}, ErrConflict
+		}
 		return UseCase{}, ErrNotFound
 	}
 	if err != nil {

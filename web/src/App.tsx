@@ -7,6 +7,7 @@ import POCDetail, { type Tab } from "./POCDetail";
 import { icons, type IconName } from "./icons";
 import AdminPanel from "./AdminPanel";
 import ResetPage from "./ResetPage";
+import SearchBox from "./SearchBox";
 
 /**
  * Layout: a collapsible side rail on the left, content using the full display.
@@ -115,6 +116,10 @@ export default function App() {
             aria-label={collapsed ? "Expand navigation" : "Collapse navigation"} />
           {!collapsed && <span className="brand">POC Toolset</span>}
         </div>
+
+        {!collapsed && (
+          <SearchBox onOpen={(id, tab) => navigate(`/pocs/${id}/${tab}`)} />
+        )}
 
         <nav className="side-nav">
           <button aria-current={!pocId && route !== "/admin"} title="Engagements" onClick={() => navigate("/")}>

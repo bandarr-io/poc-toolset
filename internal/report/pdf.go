@@ -278,6 +278,30 @@ func (c *doc) requirementRow(r store.ReportRequirement) {
 	}
 	p.MultiCell(bodyW, 4.1, c.tr(strings.Join(parts, "  ·  ")), "", "L", false)
 
+	if len(r.EvidenceFiles) > 0 {
+		p.SetFont("Helvetica", "I", 8)
+		c.setText(inkSoft)
+		p.MultiCell(bodyW, 4.0, c.tr(fmt.Sprintf("Evidence on file (%d): %s",
+			len(r.EvidenceFiles), clip(strings.Join(r.EvidenceFiles, ", "), 140))), "", "L", false)
+	}
+	if len(r.Comments) > 0 {
+		p.SetFont("Helvetica", "", 8)
+		c.setText(inkSoft)
+		// The whole thread when short; the most recent five when not.
+		start := 0
+		if len(r.Comments) > 5 {
+			start = len(r.Comments) - 5
+			p.MultiCell(bodyW, 4.0, c.tr(fmt.Sprintf(
+				"Discussion (%d comments, most recent shown):", len(r.Comments))), "", "L", false)
+		}
+		for _, cm := range r.Comments[start:] {
+			c.rowGuard(5)
+			line := fmt.Sprintf("   — %s, %s: %s",
+				cm.Author, cm.At.Format("2 Jan"), clip(cm.Body, 180))
+			p.MultiCell(bodyW, 4.0, c.tr(line), "", "L", false)
+		}
+	}
+
 	p.SetDrawColor(rule[0], rule[1], rule[2])
 	y := p.GetY() + 1.5
 	p.Line(marginL, y, pageW-marginR, y)
@@ -315,6 +339,11 @@ func (c *doc) demoLog() {
 			for _, cap := range d.Requirements {
 				p.MultiCell(bodyW, 4.1, c.tr("   •  "+clip(cap, 110)), "", "L", false)
 			}
+		}
+		if len(d.EvidenceFiles) > 0 {
+			p.SetFont("Helvetica", "I", 8)
+			p.MultiCell(bodyW, 4.0, c.tr(fmt.Sprintf("Evidence on file (%d): %s",
+				len(d.EvidenceFiles), clip(strings.Join(d.EvidenceFiles, ", "), 140))), "", "L", false)
 		}
 		p.Ln(3)
 	}

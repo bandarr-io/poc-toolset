@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import ConfirmButton from "./ConfirmButton";
 import {
-  api, DEMO_OPTIONS, FIT_OPTIONS, isElastic, LABEL, PRIORITY_OPTIONS,
+  api, ApiError, DEMO_OPTIONS, FIT_OPTIONS, isElastic, LABEL, PRIORITY_OPTIONS,
   type Confirmation, type Requirement, type Section, type Team, type User,
 } from "./api";
 import Comments from "./Comments";
@@ -45,12 +45,23 @@ export default function RequirementsTable({
 
   async function save(id: string, patch: Partial<Requirement>) {
     setSaving((s) => ({ ...s, [id]: true }));
+    // The expectation makes the save conditional: if someone else changed the
+    // row since we loaded it, the server answers 409 instead of clobbering.
+    const current = reqs.find((r) => r.id === id);
     try {
-      const updated = await api.updateRequirement(pocId, id, patch);
+      const updated = await api.updateRequirement(pocId, id, {
+        ...patch,
+        ...(current ? { expected_updated_at: current.updated_at } : {}),
+      } as Partial<Requirement>);
       setReqs((rs) => rs.map((r) => (r.id === id ? updated : r)));
       setErr(id, "");
     } catch (e) {
-      setErr(id, e instanceof Error ? e.message : "Could not save");
+      if (e instanceof ApiError && e.status === 409) {
+        setErr(id, "Someone else edited this row — refreshed with their version. Re-apply your change if it still stands.");
+        void api.listRequirements(pocId).then(setReqs);
+      } else {
+        setErr(id, e instanceof Error ? e.message : "Could not save");
+      }
     } finally {
       setSaving((s) => ({ ...s, [id]: false }));
     }

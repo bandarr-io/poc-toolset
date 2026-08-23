@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import ConfirmButton from "./ConfirmButton";
-import { api, LABEL, type Requirement, type Section, type UseCase } from "./api";
+import { api, ApiError, LABEL, type Requirement, type Section, type UseCase } from "./api";
 
 /**
  * Use cases are the stories -- one per customer team, usually -- that the
@@ -173,8 +173,18 @@ function UseCaseCard({
   const confirmed = linked.filter((r) => r.customer_confirmation === "confirmed").length;
   const rejected = linked.filter((r) => r.customer_confirmation === "rejected").length;
 
+  const [conflict, setConflict] = useState("");
   const save = (patch: Partial<UseCase>) =>
-    api.updateUseCase(pocId, uc.id, { ...uc, ...patch }).then(onChanged);
+    api.updateUseCase(pocId, uc.id, {
+      ...uc, ...patch, expected_updated_at: uc.updated_at,
+    } as Partial<UseCase>).then(onChanged).catch((e) => {
+      if (e instanceof ApiError && e.status === 409) {
+        setConflict("Someone else edited this use case — refreshed with their version.");
+        void onChanged();
+      } else {
+        setConflict(e instanceof Error ? e.message : "Could not save");
+      }
+    });
 
   return (
     <div className="card" style={{ padding: open ? 24 : "12px 24px" }}>
@@ -199,6 +209,7 @@ function UseCaseCard({
 
       {open && (
         <div className="stack" style={{ marginTop: 16 }}>
+          {conflict && <div className="err">{conflict}</div>}
           <div className="row">
             <div style={{ width: 110 }}>
               <label>Ref</label>

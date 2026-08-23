@@ -564,3 +564,36 @@ code {
   .cal-cell { min-height: 64px; padding: 3px 4px; }
   .cal-chip { font-size: 9px; padding: 0 5px; }
 }
+
+/* ---------------------------------------------------------------- search */
+
+.searchbox { position: relative; padding: 0 12px 10px; }
+.searchbox input { font-size: 13px; background: var(--color-graphite); border-color: var(--color-onyx); }
+.search-results {
+  position: absolute;
+  left: 12px;
+  top: calc(100% - 4px);
+  width: 420px;
+  max-height: 60vh;
+  overflow-y: auto;
+  z-index: 60;
+  background: var(--color-onyx);
+  border: 1px solid var(--color-carbon);
+  border-radius: 10px;
+  padding: 6px;
+}
+.search-hit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  border: none;
+  border-radius: 7px;
+  background: none;
+  text-align: left;
+  padding: 7px 10px;
+  color: var(--color-bone);
+  font-size: 13px;
+}
+.search-hit:hover { background: var(--color-carbon); color: var(--color-bone); }
+.search-hit .pill { flex-shrink: 0; }

@@ -330,3 +330,120 @@ func TestUseCaseRefHierarchy(t *testing.T) {
 		}
 	}
 }
+
+func TestConcurrentEditConflict(t *testing.T) {
+	s, ctx, _, op, _, poc := setupPOC(t)
+	sec, _ := s.CreateSection(ctx, op, poc.ID, store.Section{Name: "Search"})
+	r, _ := s.CreateRequirement(ctx, op, poc.ID, sec.ID, "Fast search")
+
+	// Two editors load the same row.
+	stale := r.UpdatedAt
+
+	// Editor A saves.
+	descA := "A's description"
+	updated, err := s.UpdateRequirement(ctx, op, poc.ID, r.ID, store.RequirementInput{
+		ExpectedUpdatedAt: &stale, Description: &descA,
+	})
+	if err != nil {
+		t.Fatalf("first conditional update should pass: %v", err)
+	}
+
+	t.Run("a stale expectation conflicts instead of clobbering", func(t *testing.T) {
+		descB := "B's description, written blind"
+		_, err := s.UpdateRequirement(ctx, op, poc.ID, r.ID, store.RequirementInput{
+			ExpectedUpdatedAt: &stale, Description: &descB,
+		})
+		if !errors.Is(err, store.ErrConflict) {
+			t.Fatalf("want ErrConflict, got %v", err)
+		}
+		got, _ := s.GetRequirement(ctx, op, poc.ID, r.ID)
+		if got.Description != descA {
+			t.Fatalf("B clobbered A: %q", got.Description)
+		}
+	})
+
+	t.Run("a fresh expectation passes", func(t *testing.T) {
+		descB := "B's description, after refreshing"
+		fresh := updated.UpdatedAt
+		if _, err := s.UpdateRequirement(ctx, op, poc.ID, r.ID, store.RequirementInput{
+			ExpectedUpdatedAt: &fresh, Description: &descB,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	})
+
+	t.Run("use cases conflict the same way", func(t *testing.T) {
+		uc, _ := s.CreateUseCase(ctx, op, poc.ID, store.UseCase{Ref: "1.0", Name: "Story"})
+		ucs, _ := s.ListUseCases(ctx, op, poc.ID)
+		loaded := ucs[0]
+		first := loaded
+		first.Name = "Renamed once"
+		if _, err := s.UpdateUseCase(ctx, op, poc.ID, uc.ID, first, &loaded.UpdatedAt); err != nil {
+			t.Fatal(err)
+		}
+		second := loaded
+		second.Name = "Renamed blind"
+		if _, err := s.UpdateUseCase(ctx, op, poc.ID, uc.ID, second, &loaded.UpdatedAt); !errors.Is(err, store.ErrConflict) {
+			t.Fatalf("want ErrConflict, got %v", err)
+		}
+	})
+}
+
+func TestSearchScoping(t *testing.T) {
+	s, ctx, admin, op, cust, poc := setupPOC(t)
+	sec, _ := s.CreateSection(ctx, op, poc.ID, store.Section{Name: "Search"})
+	r, _ := s.CreateRequirement(ctx, op, poc.ID, sec.ID, "CyberArk correlation")
+	notes := "INTERNAL: cyberark pricing is soft"
+	if _, err := s.UpdateRequirement(ctx, op, poc.ID, r.ID, store.RequirementInput{
+		ElasticOnlyNotes: &notes,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// A second engagement the operator cannot see.
+	invite(t, s, ctx, admin, "elsewhere@elastic.co", store.RoleOperator, "")
+	other := register(t, s, ctx, "elsewhere@elastic.co")
+	otherPOC, _ := s.CreatePOC(ctx, other, "Other Corp", "other-search")
+	otherSec, _ := s.CreateSection(ctx, other, otherPOC.ID, store.Section{Name: "S"})
+	if _, err := s.CreateRequirement(ctx, other, otherPOC.ID, otherSec.ID, "CyberArk elsewhere"); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Run("staff find matches in their engagements only", func(t *testing.T) {
+		hits, err := s.Search(ctx, op, "cyberark")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(hits) != 1 || hits[0].Title != "CyberArk correlation" {
+			t.Fatalf("op hits: %+v", hits)
+		}
+	})
+
+	t.Run("admins see across engagements", func(t *testing.T) {
+		hits, err := s.Search(ctx, admin, "cyberark")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(hits) != 2 {
+			t.Fatalf("admin should see both: %+v", hits)
+		}
+	})
+
+	t.Run("internal notes match for staff, never for customers", func(t *testing.T) {
+		hits, _ := s.Search(ctx, op, "pricing is soft")
+		if len(hits) != 1 {
+			t.Fatalf("staff should match notes: %+v", hits)
+		}
+		hits, _ = s.Search(ctx, cust, "pricing is soft")
+		if len(hits) != 0 {
+			t.Fatalf("a customer probed internal notes: %+v", hits)
+		}
+	})
+
+	t.Run("short queries return nothing rather than everything", func(t *testing.T) {
+		hits, err := s.Search(ctx, op, "c")
+		if err != nil || len(hits) != 0 {
+			t.Fatalf("short query: %v %d", err, len(hits))
+		}
+	})
+}

@@ -59,3 +59,21 @@ func (a *API) patchPOC(w http.ResponseWriter, r *http.Request) {
 	})
 	writeJSON(w, http.StatusOK, publicPOC(p))
 }
+
+// search spans every engagement the caller can see.
+func (a *API) search(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFrom(r.Context())
+	hits, err := a.store.Search(r.Context(), u, r.URL.Query().Get("q"))
+	if err != nil {
+		writeStoreErr(w, err, "search failed")
+		return
+	}
+	out := make([]map[string]any, 0, len(hits))
+	for _, h := range hits {
+		out = append(out, map[string]any{
+			"kind": h.Kind, "poc_id": h.POCID, "poc_name": h.POCName,
+			"title": h.Title, "sub": h.Sub,
+		})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"hits": out})
+}

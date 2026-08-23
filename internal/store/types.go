@@ -29,6 +29,10 @@ func (r Role) Valid() bool {
 func (r Role) IsElastic() bool { return r == RoleAdmin || r == RoleOperator }
 
 var (
+	// ErrConflict: the row changed since the caller last saw it. Surfaced as
+	// HTTP 409 so the client can refresh instead of silently clobbering.
+	ErrConflict = errors.New("changed by someone else since you loaded it")
+
 	ErrNotFound      = errors.New("not found")
 	ErrNotAllowed    = errors.New("not allowed")
 	ErrEmailTaken    = errors.New("an account with that email already exists")
@@ -126,6 +130,7 @@ type Requirement struct {
 	Priority    string
 	IsUniversal bool
 	Position    int
+	UpdatedAt   time.Time
 
 	// TeamCodes is populated by list and get, not stored on the row.
 	TeamCodes []string
@@ -140,6 +145,7 @@ type UseCase struct {
 	POCExample              string
 	AdditionalNotes         string
 	Position                int
+	UpdatedAt               time.Time
 	// RequirementIDs are the requirements this use case exercises. Populated on
 	// list/get; written through SetUseCaseRequirements.
 	RequirementIDs []string
@@ -172,6 +178,11 @@ func OneOf(v string, allowed []string) bool {
 // RequirementInput carries the writable fields. A nil pointer means "leave
 // unchanged", which lets a PATCH update one field without clobbering the rest.
 type RequirementInput struct {
+	// ExpectedUpdatedAt, when set, makes the update conditional: if the row has
+	// changed since this timestamp the update fails with ErrConflict. Guards
+	// two people editing the same prose on blur-save.
+	ExpectedUpdatedAt *time.Time
+
 	SectionID        *string
 	Capability       *string
 	Description      *string

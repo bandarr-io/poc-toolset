@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/bandarr-io/poc-toolset/internal/store"
 )
@@ -26,6 +27,7 @@ func PublicRequirement(viewer store.User, r store.Requirement) map[string]any {
 		"is_universal":          r.IsUniversal,
 		"position":              r.Position,
 		"team_codes":            orEmpty(r.TeamCodes),
+		"updated_at":            r.UpdatedAt,
 	}
 	if r.DemonstratedOn.Valid {
 		out["demonstrated_on"] = r.DemonstratedOn.Time.Format("2006-01-02")
@@ -71,6 +73,7 @@ func publicUseCase(u store.UseCase) map[string]any {
 		"position":                  u.Position,
 		"requirement_ids":           orEmpty(u.RequirementIDs),
 		"depth":                     u.Depth,
+		"updated_at":                u.UpdatedAt,
 	}
 }
 
@@ -82,6 +85,8 @@ func writeStoreErr(w http.ResponseWriter, err error, fallback string) {
 		writeErr(w, http.StatusNotFound, "not found")
 	case errors.Is(err, store.ErrNotAllowed):
 		writeErr(w, http.StatusForbidden, "not permitted")
+	case errors.Is(err, store.ErrConflict):
+		writeErr(w, http.StatusConflict, err.Error())
 	default:
 		writeErr(w, http.StatusBadRequest, firstNonEmpty(err.Error(), fallback))
 	}
@@ -288,19 +293,20 @@ func (a *API) createRequirement(w http.ResponseWriter, r *http.Request) {
 // patchRequirementReq uses pointers so an absent field means "leave unchanged"
 // rather than "set to zero".
 type patchRequirementReq struct {
-	SectionID        *string   `json:"section_id"`
-	Capability       *string   `json:"capability"`
-	Description      *string   `json:"description"`
-	ElasticOnlyNotes *string   `json:"elastic_only_notes"`
-	Fit              *string   `json:"fit"`
-	Demonstrable     *string   `json:"demonstrable"`
-	DemoPlan         *string   `json:"demo_plan"`
-	DemonstratedOn   *string   `json:"demonstrated_on"`
-	ReviewedInternal *bool     `json:"reviewed_internal"`
-	Priority         *string   `json:"priority"`
-	IsUniversal      *bool     `json:"is_universal"`
-	Position         *int      `json:"position"`
-	TeamCodes        *[]string `json:"team_codes"`
+	ExpectedUpdatedAt *time.Time `json:"expected_updated_at"`
+	SectionID         *string    `json:"section_id"`
+	Capability        *string    `json:"capability"`
+	Description       *string    `json:"description"`
+	ElasticOnlyNotes  *string    `json:"elastic_only_notes"`
+	Fit               *string    `json:"fit"`
+	Demonstrable      *string    `json:"demonstrable"`
+	DemoPlan          *string    `json:"demo_plan"`
+	DemonstratedOn    *string    `json:"demonstrated_on"`
+	ReviewedInternal  *bool      `json:"reviewed_internal"`
+	Priority          *string    `json:"priority"`
+	IsUniversal       *bool      `json:"is_universal"`
+	Position          *int       `json:"position"`
+	TeamCodes         *[]string  `json:"team_codes"`
 }
 
 func (a *API) patchRequirement(w http.ResponseWriter, r *http.Request) {
@@ -312,7 +318,8 @@ func (a *API) patchRequirement(w http.ResponseWriter, r *http.Request) {
 	}
 	pocID := r.PathValue("id")
 	out, err := a.store.UpdateRequirement(r.Context(), u, pocID, r.PathValue("reqID"), store.RequirementInput{
-		SectionID: req.SectionID, Capability: req.Capability, Description: req.Description,
+		ExpectedUpdatedAt: req.ExpectedUpdatedAt,
+		SectionID:         req.SectionID, Capability: req.Capability, Description: req.Description,
 		ElasticOnlyNotes: req.ElasticOnlyNotes, Fit: req.Fit, Demonstrable: req.Demonstrable,
 		DemoPlan: req.DemoPlan, DemonstratedOn: req.DemonstratedOn,
 		ReviewedInternal: req.ReviewedInternal, Priority: req.Priority,
@@ -376,12 +383,13 @@ func (a *API) listUseCases(w http.ResponseWriter, r *http.Request) {
 }
 
 type useCaseReq struct {
-	Ref                     string `json:"ref"`
-	Name                    string `json:"name"`
-	ElasticFeatureAlignment string `json:"elastic_feature_alignment"`
-	POCExample              string `json:"poc_example"`
-	AdditionalNotes         string `json:"additional_notes"`
-	Position                int    `json:"position"`
+	ExpectedUpdatedAt       *time.Time `json:"expected_updated_at"`
+	Ref                     string     `json:"ref"`
+	Name                    string     `json:"name"`
+	ElasticFeatureAlignment string     `json:"elastic_feature_alignment"`
+	POCExample              string     `json:"poc_example"`
+	AdditionalNotes         string     `json:"additional_notes"`
+	Position                int        `json:"position"`
 }
 
 func (r useCaseReq) toStore() store.UseCase {
@@ -419,7 +427,7 @@ func (a *API) updateUseCase(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pocID := r.PathValue("id")
-	uc, err := a.store.UpdateUseCase(r.Context(), u, pocID, r.PathValue("ucID"), req.toStore())
+	uc, err := a.store.UpdateUseCase(r.Context(), u, pocID, r.PathValue("ucID"), req.toStore(), req.ExpectedUpdatedAt)
 	if err != nil {
 		writeStoreErr(w, err, "could not update use case")
 		return

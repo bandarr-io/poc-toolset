@@ -12,7 +12,14 @@ import (
 // for elastic_only_notes. Excluding it structurally beats filtering it later:
 // there is nothing here to forget to strip.
 
+type ReportComment struct {
+	Author string
+	At     time.Time
+	Body   string
+}
+
 type ReportRequirement struct {
+	ID              string
 	Capability      string
 	Description     string
 	DemoPlan        string
@@ -24,6 +31,13 @@ type ReportRequirement struct {
 	ConfirmedAt     sql.NullTime
 	ConfirmedByName string
 	TeamCodes       []string
+	// EvidenceFiles are referenced by name: the files live in the app, but the
+	// report should say they exist -- evidence the reader cannot see listed is
+	// evidence that may as well not exist.
+	EvidenceFiles []string
+	// Comments are the discussion thread. Customers already see every comment
+	// in the app, so the record prints them too.
+	Comments []ReportComment
 }
 
 type ReportSection struct {
@@ -33,10 +47,12 @@ type ReportSection struct {
 }
 
 type ReportDemo struct {
-	Title        string
-	DeliveredOn  sql.NullTime
-	Notes        string
-	Requirements []string
+	ID            string
+	Title         string
+	DeliveredOn   sql.NullTime
+	Notes         string
+	Requirements  []string
+	EvidenceFiles []string
 }
 
 // ReportUseCase pairs the narrative with the scored requirements it exercised.
@@ -91,7 +107,7 @@ func (s *Store) ReportDataFor(ctx context.Context, u User, pocID string) (Report
 	// Requirements, joined to the confirming user so the report can say who
 	// signed off rather than only that somebody did.
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT sec.name, r.capability, r.description, r.demo_plan, r.fit, r.priority,
+		SELECT sec.name, r.id, r.capability, r.description, r.demo_plan, r.fit, r.priority,
 		       r.customer_confirmation, r.is_universal, r.demonstrated_on, r.confirmed_at,
 		       coalesce(nullif(cu.display_name, ''), cu.email, ''),
 		       coalesce(string_agg(t.code, ',' ORDER BY t.position, lower(t.code)), '')
@@ -112,7 +128,7 @@ func (s *Store) ReportDataFor(ctx context.Context, u User, pocID string) (Report
 	for rows.Next() {
 		var secName, codes string
 		var r ReportRequirement
-		if err := rows.Scan(&secName, &r.Capability, &r.Description, &r.DemoPlan, &r.Fit,
+		if err := rows.Scan(&secName, &r.ID, &r.Capability, &r.Description, &r.DemoPlan, &r.Fit,
 			&r.Priority, &r.Confirmation, &r.IsUniversal, &r.DemonstratedOn, &r.ConfirmedAt,
 			&r.ConfirmedByName, &codes); err != nil {
 			return ReportData{}, err
@@ -144,7 +160,7 @@ func (s *Store) ReportDataFor(ctx context.Context, u User, pocID string) (Report
 
 	// The demo log: what was actually shown, and when.
 	demoRows, err := s.db.QueryContext(ctx, `
-		SELECT d.title, d.delivered_on, d.notes,
+		SELECT d.id, d.title, d.delivered_on, d.notes,
 		       coalesce(string_agg(r.capability, '||' ORDER BY r.position), '')
 		  FROM demo_events d
 		  LEFT JOIN demo_event_requirements dr ON dr.demo_event_id = d.id
@@ -159,7 +175,7 @@ func (s *Store) ReportDataFor(ctx context.Context, u User, pocID string) (Report
 	for demoRows.Next() {
 		var d ReportDemo
 		var caps string
-		if err := demoRows.Scan(&d.Title, &d.DeliveredOn, &d.Notes, &caps); err != nil {
+		if err := demoRows.Scan(&d.ID, &d.Title, &d.DeliveredOn, &d.Notes, &caps); err != nil {
 			return ReportData{}, err
 		}
 		if caps != "" {
@@ -208,6 +224,68 @@ func (s *Store) ReportDataFor(ctx context.Context, u User, pocID string) (Report
 			}
 		}
 		data.UseCases = append(data.UseCases, ruc)
+	}
+
+	// Evidence filenames, keyed to their requirement or demo.
+	evRows, err := s.db.QueryContext(ctx,
+		`SELECT coalesce(requirement_id::text, ''), coalesce(demo_event_id::text, ''), filename
+		   FROM evidence WHERE poc_id = $1 ORDER BY created_at`, pocID)
+	if err != nil {
+		return ReportData{}, fmt.Errorf("report evidence: %w", err)
+	}
+	evByReq := map[string][]string{}
+	evByDemo := map[string][]string{}
+	for evRows.Next() {
+		var reqID, demoID, name string
+		if err := evRows.Scan(&reqID, &demoID, &name); err != nil {
+			evRows.Close()
+			return ReportData{}, err
+		}
+		if reqID != "" {
+			evByReq[reqID] = append(evByReq[reqID], name)
+		}
+		if demoID != "" {
+			evByDemo[demoID] = append(evByDemo[demoID], name)
+		}
+	}
+	evRows.Close()
+	if err := evRows.Err(); err != nil {
+		return ReportData{}, err
+	}
+
+	// Discussion threads per requirement.
+	cRows, err := s.db.QueryContext(ctx,
+		`SELECT coalesce(requirement_id::text, ''), author_name, created_at, body
+		   FROM comments WHERE poc_id = $1 ORDER BY created_at`, pocID)
+	if err != nil {
+		return ReportData{}, fmt.Errorf("report comments: %w", err)
+	}
+	commentsByReq := map[string][]ReportComment{}
+	for cRows.Next() {
+		var reqID string
+		var c ReportComment
+		if err := cRows.Scan(&reqID, &c.Author, &c.At, &c.Body); err != nil {
+			cRows.Close()
+			return ReportData{}, err
+		}
+		if reqID != "" {
+			commentsByReq[reqID] = append(commentsByReq[reqID], c)
+		}
+	}
+	cRows.Close()
+	if err := cRows.Err(); err != nil {
+		return ReportData{}, err
+	}
+
+	for si := range data.Sections {
+		for ri := range data.Sections[si].Requirements {
+			r := &data.Sections[si].Requirements[ri]
+			r.EvidenceFiles = evByReq[r.ID]
+			r.Comments = commentsByReq[r.ID]
+		}
+	}
+	for di := range data.Demos {
+		data.Demos[di].EvidenceFiles = evByDemo[data.Demos[di].ID]
 	}
 
 	items, err := s.ListActionItems(ctx, u, pocID)
