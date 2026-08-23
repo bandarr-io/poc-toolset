@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, LABEL, type PocMember, type User } from "./api";
 import ConfirmButton from "./ConfirmButton";
 
@@ -96,10 +96,71 @@ export default function AccessPanel({
         </table>
       </div>
 
+      <LogoCard pocId={pocId} customerName={customerName} />
+
       {user.role === "elastic_admin" && (
         <DangerZone pocId={pocId} customerName={customerName} onDeleted={onDeleted} />
       )}
     </>
+  );
+}
+
+/** The customer's logo, rendered top-right of the PDF report. */
+function LogoCard({ pocId, customerName }: { pocId: string; customerName: string }) {
+  const [stamp, setStamp] = useState(Date.now()); // cache-bust after changes
+  const [missing, setMissing] = useState(false);
+  const [err, setErr] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+
+  async function pick(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setErr("");
+    const form = new FormData();
+    form.append("file", file);
+    const res = await fetch(`/api/pocs/${pocId}/logo`, {
+      method: "POST", credentials: "same-origin", body: form,
+    });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      setErr(data.error ?? "Upload failed");
+      return;
+    }
+    setMissing(false);
+    setStamp(Date.now());
+  }
+
+  return (
+    <div className="card" style={{ marginTop: 32 }}>
+      <strong>Customer logo</strong>
+      <p className="small muted" style={{ margin: "6px 0 10px" }}>
+        Appears top-right on the PDF report, next to the {customerName} name in
+        the masthead. PNG or JPEG, under 2 MB — a logo made for light
+        backgrounds works best.
+      </p>
+      {err && <div className="err">{err}</div>}
+      <div className="row">
+        {!missing && (
+          <img src={`/api/pocs/${pocId}/logo?v=${stamp}`} alt=""
+            style={{ maxHeight: 44, maxWidth: 180, objectFit: "contain" }}
+            onError={() => setMissing(true)} />
+        )}
+        {missing && <span className="muted small">No logo uploaded.</span>}
+        <input ref={input} type="file" style={{ display: "none" }}
+          accept="image/png,image/jpeg" onChange={pick} />
+        <button onClick={() => input.current?.click()}>
+          {missing ? "Upload logo" : "Replace"}
+        </button>
+        {!missing && (
+          <ConfirmButton onConfirm={() =>
+            fetch(`/api/pocs/${pocId}/logo`, { method: "DELETE", credentials: "same-origin" })
+              .then(() => setMissing(true))}>
+            remove
+          </ConfirmButton>
+        )}
+      </div>
+    </div>
   );
 }
 

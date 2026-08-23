@@ -148,3 +148,51 @@ func (s *Store) DeletePOC(ctx context.Context, u User, bs blob.Store, pocID stri
 	}
 	return nil
 }
+
+// ---------------------------------------------------------------- logo
+
+// SetPOCLogo stores the customer's logo for report rendering. Staff only.
+func (s *Store) SetPOCLogo(ctx context.Context, u User, pocID, contentType string, data []byte) error {
+	if err := s.canWrite(ctx, u, pocID); err != nil {
+		return err
+	}
+	if contentType != "image/png" && contentType != "image/jpeg" {
+		return fmt.Errorf("the logo must be a PNG or JPEG")
+	}
+	if len(data) == 0 || len(data) > 2<<20 {
+		return fmt.Errorf("the logo must be under 2 MB")
+	}
+	_, err := s.db.ExecContext(ctx,
+		`UPDATE pocs SET logo = $2, logo_type = $3 WHERE id = $1`, pocID, data, contentType)
+	if err != nil {
+		return fmt.Errorf("set logo: %w", err)
+	}
+	return nil
+}
+
+// POCLogo returns the logo bytes, or ErrNotFound when none is set. Anyone on
+// the engagement may fetch it -- it renders in reports they already receive.
+func (s *Store) POCLogo(ctx context.Context, u User, pocID string) (string, []byte, error) {
+	if err := s.canRead(ctx, u, pocID); err != nil {
+		return "", nil, err
+	}
+	var ct string
+	var data []byte
+	err := s.db.QueryRowContext(ctx,
+		`SELECT logo_type, logo FROM pocs WHERE id = $1 AND logo IS NOT NULL`, pocID).
+		Scan(&ct, &data)
+	if err != nil {
+		return "", nil, ErrNotFound
+	}
+	return ct, data, nil
+}
+
+// ClearPOCLogo removes it.
+func (s *Store) ClearPOCLogo(ctx context.Context, u User, pocID string) error {
+	if err := s.canWrite(ctx, u, pocID); err != nil {
+		return err
+	}
+	_, err := s.db.ExecContext(ctx,
+		`UPDATE pocs SET logo = NULL, logo_type = '' WHERE id = $1`, pocID)
+	return err
+}

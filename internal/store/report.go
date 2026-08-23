@@ -81,6 +81,10 @@ type ReportData struct {
 	OpenItems   []ActionItem
 	UseCases    []ReportUseCase
 
+	// CustomerLogo renders top-right of the report when set.
+	CustomerLogo     []byte
+	CustomerLogoType string
+
 	// Final marks the closeout variant: the full engagement record rather than
 	// the weekly share. Adds the chronology, completed actions, and uncapped
 	// discussion threads.
@@ -302,6 +306,10 @@ func (s *Store) ReportDataFor(ctx context.Context, u User, pocID string, final b
 	}
 	for di := range data.Demos {
 		data.Demos[di].EvidenceFiles = evByDemo[data.Demos[di].ID]
+	}
+
+	if ct, logo, err := s.POCLogo(ctx, u, pocID); err == nil {
+		data.CustomerLogo, data.CustomerLogoType = logo, ct
 	}
 
 	items, err := s.ListActionItems(ctx, u, pocID)

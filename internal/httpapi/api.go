@@ -89,6 +89,9 @@ func (a *API) Routes() http.Handler {
 	mux.HandleFunc("POST /api/pocs/{id}/members", elastic(a.addMember))
 	mux.HandleFunc("DELETE /api/pocs/{id}/members/{userID}", elastic(a.removeMember))
 	mux.HandleFunc("GET /api/staff", elastic(a.staffDirectory))
+	mux.HandleFunc("POST /api/pocs/{id}/logo", elastic(a.uploadPOCLogo))
+	mux.HandleFunc("GET /api/pocs/{id}/logo", a.requireAuth(a.getPOCLogo))
+	mux.HandleFunc("DELETE /api/pocs/{id}/logo", elastic(a.deletePOCLogo))
 
 	mux.HandleFunc("GET /api/pocs/{id}/teams", a.requireAuth(a.listTeams))
 	mux.HandleFunc("POST /api/pocs/{id}/teams", elastic(a.createTeam))

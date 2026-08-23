@@ -5,6 +5,8 @@
 package report
 
 import (
+	"bytes"
+	_ "embed"
 	"fmt"
 	"io"
 	"strings"
@@ -12,6 +14,12 @@ import (
 	"github.com/bandarr-io/poc-toolset/internal/store"
 	"github.com/go-pdf/fpdf"
 )
+
+// The Elastic wordmark (white, transparent) for the masthead, compiled in so
+// the binary stays self-contained.
+//
+//go:embed assets/elastic-white.png
+var elasticLogoWhite []byte
 
 const (
 	pageW   = 210.0 // A4 width in mm
@@ -115,17 +123,17 @@ func (c *doc) cover() {
 	p.SetFillColor(devBlue[0], devBlue[1], devBlue[2])
 	p.Rect(0, 0, pageW, 34, "F")
 
-	// The 2x2 product glyph in Elastic Blue + Light Teal.
-	glyph := func(x, y float64, col [3]int) {
-		p.SetFillColor(col[0], col[1], col[2])
-		p.Rect(x, y, 3.4, 3.4, "F")
-	}
-	glyph(marginL, 11, elasticBlue)
-	glyph(marginL+4.6, 11, tealRaw)
-	glyph(marginL, 15.6, tealRaw)
-	glyph(marginL+4.6, 15.6, elasticBlue)
+	// The Elastic wordmark, right-aligned in the band. Registered once; fpdf
+	// caches by name on subsequent calls.
+	p.RegisterImageOptionsReader("elastic-logo",
+		fpdf.ImageOptions{ImageType: "PNG"}, bytes.NewReader(elasticLogoWhite))
+	// 1439x279 source: at 7mm tall the wordmark is ~36mm wide.
+	logoH := 7.0
+	logoW := logoH * 1439.0 / 279.0
+	p.ImageOptions("elastic-logo", pageW-marginR-logoW, 13.5, logoW, logoH, false,
+		fpdf.ImageOptions{ImageType: "PNG"}, 0, "")
 
-	p.SetXY(marginL+12, 8)
+	p.SetXY(marginL, 8)
 	p.SetFont("Helvetica", "", 9)
 	p.SetTextColor(160, 168, 188)
 	subtitle := "PROOF OF CONCEPT — OUTCOME REPORT"
@@ -134,7 +142,7 @@ func (c *doc) cover() {
 	}
 	p.CellFormat(0, 5, c.tr(subtitle), "", 1, "L", false, 0, "")
 
-	p.SetXY(marginL+12, 14)
+	p.SetXY(marginL, 14)
 	p.SetFont("Helvetica", "B", 22)
 	p.SetTextColor(255, 255, 255)
 	p.CellFormat(0, 11, c.tr(c.d.POC.CustomerName), "", 1, "L", false, 0, "")
@@ -145,6 +153,27 @@ func (c *doc) cover() {
 	line := fmt.Sprintf("Generated %s by %s",
 		c.d.GeneratedAt.Format("2 January 2006"), c.d.GeneratedBy)
 	p.CellFormat(0, 5, c.tr(line), "", 1, "L", false, 0, "")
+
+	// The customer's logo, when uploaded: top-right of the white area, where a
+	// light-background logo belongs.
+	if len(c.d.CustomerLogo) > 0 {
+		imgType := "PNG"
+		if c.d.CustomerLogoType == "image/jpeg" {
+			imgType = "JPG"
+		}
+		opts := fpdf.ImageOptions{ImageType: imgType}
+		p.RegisterImageOptionsReader("customer-logo", opts, bytes.NewReader(c.d.CustomerLogo))
+		info := p.GetImageInfo("customer-logo")
+		if info != nil && info.Height() > 0 {
+			h := 11.0
+			w := h * info.Width() / info.Height()
+			if w > 45 {
+				w = 45
+				h = w * info.Height() / info.Width()
+			}
+			p.ImageOptions("customer-logo", pageW-marginR-w, 37, w, h, false, opts, 0, "")
+		}
+	}
 	p.Ln(4)
 }
 

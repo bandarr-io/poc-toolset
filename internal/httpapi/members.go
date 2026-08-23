@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"io"
 	"net/http"
 
 	"github.com/bandarr-io/poc-toolset/internal/store"
@@ -93,5 +94,62 @@ func (a *API) deletePOC(w http.ResponseWriter, r *http.Request) {
 		Detail: map[string]any{"customer_name": p.CustomerName, "slug": p.Slug},
 		IP:     a.clientIP(r),
 	})
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// ---------------------------------------------------------------- logo
+
+// uploadPOCLogo sets the customer logo used on reports. Staff only.
+func (a *API) uploadPOCLogo(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFrom(r.Context())
+	pocID := r.PathValue("id")
+
+	r.Body = http.MaxBytesReader(w, r.Body, 2<<20)
+	if err := r.ParseMultipartForm(2 << 20); err != nil {
+		writeErr(w, http.StatusRequestEntityTooLarge, "logo too large (limit 2 MB)")
+		return
+	}
+	file, header, err := r.FormFile("file")
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, "a file field named 'file' is required")
+		return
+	}
+	defer file.Close()
+	data, err := io.ReadAll(file)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, "could not read the file")
+		return
+	}
+	if err := a.store.SetPOCLogo(r.Context(), u, pocID, header.Header.Get("Content-Type"), data); err != nil {
+		writeStoreErr(w, err, "could not store the logo")
+		return
+	}
+	a.audit(r.Context(), store.AuditEntry{
+		ActorID: u.ID, ActorEmail: u.Email, POCID: pocID, Action: "poc.logo",
+		EntityType: "poc", EntityID: pocID,
+		Detail: map[string]any{"filename": header.Filename, "bytes": len(data)}, IP: a.clientIP(r),
+	})
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *API) getPOCLogo(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFrom(r.Context())
+	ct, data, err := a.store.POCLogo(r.Context(), u, r.PathValue("id"))
+	if err != nil {
+		writeStoreErr(w, err, "no logo")
+		return
+	}
+	w.Header().Set("Content-Type", ct)
+	w.Header().Set("Cache-Control", "no-cache")
+	_, _ = w.Write(data)
+}
+
+func (a *API) deletePOCLogo(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFrom(r.Context())
+	pocID := r.PathValue("id")
+	if err := a.store.ClearPOCLogo(r.Context(), u, pocID); err != nil {
+		writeStoreErr(w, err, "could not remove the logo")
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
