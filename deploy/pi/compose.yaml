@@ -62,6 +62,11 @@ services:
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       PUBLIC_URL: ${PUBLIC_URL:-}
       # Evidence object storage (S3 API via the minio service above).
+      # AI copilot (Bedrock). Absent/empty means the feature does not exist.
+      BEDROCK_MODEL_ID: ${BEDROCK_MODEL_ID:-}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_REGION: ${AWS_REGION:-us-east-1}
       BLOB_ENDPOINT: minio:9000
       BLOB_ACCESS_KEY: pocd
       BLOB_SECRET_KEY: ${MINIO_PASSWORD}

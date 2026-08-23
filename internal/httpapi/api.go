@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/bandarr-io/poc-toolset/internal/ai"
 	"github.com/bandarr-io/poc-toolset/internal/auth"
 	"github.com/bandarr-io/poc-toolset/internal/blob"
 	"github.com/bandarr-io/poc-toolset/internal/config"
@@ -25,14 +26,20 @@ type API struct {
 	cfg     config.Config
 	limiter *auth.Limiter
 	blob    blob.Store // nil when object storage is not configured
+	ai      ai.Client  // nil when the copilot is not configured
 }
 
 func New(s *store.Store, cfg config.Config, bs blob.Store) *API {
+	return NewWithAI(s, cfg, bs, nil)
+}
+
+func NewWithAI(s *store.Store, cfg config.Config, bs blob.Store, aic ai.Client) *API {
 	return &API{
 		store:   s,
 		cfg:     cfg,
 		limiter: auth.NewLimiter(10, 15*time.Minute),
 		blob:    bs,
+		ai:      aic,
 	}
 }
 
@@ -147,6 +154,9 @@ func (a *API) Routes() http.Handler {
 
 	// Reuse. The catalog is not POC-scoped -- it is the shared library -- so it
 	// is restricted to Elastic staff at the store layer as well as here.
+	mux.HandleFunc("GET /api/ai/status", elastic(a.aiStatus))
+	mux.HandleFunc("POST /api/pocs/{id}/ai/draft", elastic(a.aiDraft))
+	mux.HandleFunc("POST /api/pocs/{id}/ai/brief", elastic(a.aiBrief))
 	mux.HandleFunc("GET /api/pocs/{id}/requirements/{reqID}/history", elastic(a.requirementHistory))
 	mux.HandleFunc("POST /api/pocs/{id}/clone", elastic(a.clonePOC))
 	mux.HandleFunc("GET /api/insights", elastic(a.insights))

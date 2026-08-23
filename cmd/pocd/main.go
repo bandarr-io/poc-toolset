@@ -13,6 +13,7 @@ import (
 
 	"fmt"
 
+	"github.com/bandarr-io/poc-toolset/internal/ai"
 	"github.com/bandarr-io/poc-toolset/internal/blob"
 	"github.com/bandarr-io/poc-toolset/internal/config"
 	"github.com/bandarr-io/poc-toolset/internal/db"
@@ -82,7 +83,15 @@ func run() error {
 		slog.Warn("object storage not configured -- evidence uploads disabled")
 	}
 
-	api := httpapi.New(st, cfg, bs)
+	var aic ai.Client
+	if cfg.BedrockModelID != "" {
+		aic, err = ai.NewBedrock(ctx, cfg.BedrockModelID)
+		if err != nil {
+			return fmt.Errorf("bedrock: %w", err)
+		}
+		slog.Info("copilot enabled", "model", cfg.BedrockModelID)
+	}
+	api := httpapi.NewWithAI(st, cfg, bs, aic)
 	go purgeSessions(ctx, st)
 	go api.SweepLimiter(ctx)
 

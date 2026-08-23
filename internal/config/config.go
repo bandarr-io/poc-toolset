@@ -52,6 +52,11 @@ type Config struct {
 
 	// Object storage for evidence files (S3 API; MinIO today). All optional:
 	// with no endpoint the evidence feature reports itself unconfigured.
+	// BedrockModelID turns the AI copilot on. Empty (the default) means the
+	// feature does not exist: no endpoints answer, no UI shows. AWS credentials
+	// and region come from the standard AWS env/chain; rule 1, env-only.
+	BedrockModelID string
+
 	BlobEndpoint  string
 	BlobAccessKey string
 	BlobSecretKey string
@@ -76,6 +81,7 @@ func Load() (Config, error) {
 		GoogleClientID:      os.Getenv("GOOGLE_CLIENT_ID"),
 		GoogleClientSecret:  os.Getenv("GOOGLE_CLIENT_SECRET"),
 		PublicURL:           strings.TrimRight(os.Getenv("PUBLIC_URL"), "/"),
+		BedrockModelID:      os.Getenv("BEDROCK_MODEL_ID"),
 		BlobEndpoint:        os.Getenv("BLOB_ENDPOINT"),
 		BlobAccessKey:       os.Getenv("BLOB_ACCESS_KEY"),
 		BlobSecretKey:       os.Getenv("BLOB_SECRET_KEY"),

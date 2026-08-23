@@ -110,6 +110,8 @@ export default function SyncPanel({
           </button>
         </div>
       )}
+
+      {staff && <RiskBrief pocId={pocId} />}
       {nothing && (
         <div className="card muted">
           Nothing outstanding. Schedule a demo or add an action item on the Run tab.
@@ -280,6 +282,63 @@ function Demos({ demos }: { demos: Demo[] }) {
           ))}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+
+/**
+ * The copilot's BLUF risk brief: generated on demand from the engagement's
+ * live data, stored nowhere, staff-only. Internal notes are excluded at the
+ * server, so the text is safe to paste into a customer-visible channel.
+ */
+function RiskBrief({ pocId }: { pocId: string }) {
+  const [enabled, setEnabled] = useState(false);
+  const [brief, setBrief] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    api.aiStatus().then((s) => setEnabled(s.enabled)).catch(() => {});
+  }, []);
+  if (!enabled) return null;
+
+  async function generate() {
+    setBusy(true); setErr(""); setCopied(false);
+    try {
+      setBrief((await api.aiBrief(pocId)).brief);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "The copilot did not answer");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="card" style={{ marginTop: 16 }}>
+      <div className="row">
+        <h2 className="grow" style={{ margin: 0 }}>Risk brief</h2>
+        {brief && (
+          <button onClick={() => { void navigator.clipboard.writeText(brief); setCopied(true); }}>
+            {copied ? "Copied" : "Copy"}
+          </button>
+        )}
+        <button className="primary" disabled={busy} onClick={generate}
+          title="A BLUF-style readout of where this engagement stands, computed from the live data">
+          {busy ? "Thinking…" : brief ? "Regenerate" : "✨ Generate risk brief"}
+        </button>
+      </div>
+      {err && <div className="err">{err}</div>}
+      {brief && (
+        <div style={{ whiteSpace: "pre-wrap", marginTop: 8, lineHeight: 1.55 }}>{brief}</div>
+      )}
+      {!brief && !err && (
+        <p className="muted small" style={{ marginBottom: 0 }}>
+          A plain-prose readout of risks: aging unconfirmed work, stalled demos,
+          who owes what. Generated fresh from the data each time; nothing is stored.
+        </p>
+      )}
     </div>
   );
 }

@@ -1,0 +1,159 @@
+import { useEffect, useState } from "react";
+import { api, type DraftProposal, type Requirement, type Section } from "./api";
+
+/**
+ * Draft-from-document: paste customer prose, get a PROPOSED plan back, and
+ * accept the rows you want. Nothing lands until you accept -- every accepted
+ * row goes through the normal create APIs, so the copilot can suggest but
+ * only a person can author.
+ */
+export function DraftPanel({ pocId, sections, onAccepted }: {
+  pocId: string; sections: Section[]; onAccepted: () => void;
+}) {
+  const [enabled, setEnabled] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [prop, setProp] = useState<DraftProposal | null>(null);
+  const [picked, setPicked] = useState<Record<string, boolean>>({});
+  const [accepting, setAccepting] = useState(false);
+
+  useEffect(() => {
+    api.aiStatus().then((s) => setEnabled(s.enabled)).catch(() => {});
+  }, []);
+  if (!enabled) return null;
+
+  async function draft() {
+    setBusy(true); setErr(""); setProp(null);
+    try {
+      const p = await api.aiDraft(pocId, text);
+      setProp(p);
+      // Everything starts selected; unticking is the review act.
+      const all: Record<string, boolean> = {};
+      p.sections.forEach((s, si) => s.requirements.forEach((_, ri) => { all[`r${si}.${ri}`] = true; }));
+      (p.use_cases ?? []).forEach((_, ui) => { all[`u${ui}`] = true; });
+      setPicked(all);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Drafting failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function accept() {
+    if (!prop) return;
+    setAccepting(true); setErr("");
+    try {
+      // Existing sections are matched by name so drafting into a started
+      // engagement extends it instead of duplicating structure.
+      const byName = new Map(sections.map((s) => [s.name.trim().toLowerCase(), s.id]));
+      for (const [si, sec] of prop.sections.entries()) {
+        const wanted = sec.requirements.filter((_, ri) => picked[`r${si}.${ri}`]);
+        if (wanted.length === 0) continue;
+        let secID = byName.get(sec.name.trim().toLowerCase());
+        if (!secID) {
+          const created = await api.createSection(pocId, sec.name, sections.length + 50 + si);
+          secID = created.id;
+          byName.set(sec.name.trim().toLowerCase(), secID);
+        }
+        for (const r of wanted) {
+          const row = await api.createRequirement(pocId, secID, r.capability);
+          await api.updateRequirement(pocId, row.id, {
+            description: r.description,
+            priority: (r.priority || "unset") as Requirement["priority"],
+            is_universal: r.key_requirement,
+          });
+        }
+      }
+      for (const [ui, uc] of (prop.use_cases ?? []).entries()) {
+        if (picked[`u${ui}`]) await api.createUseCase(pocId, { name: uc.name, poc_example: uc.description });
+      }
+      setProp(null); setText(""); setOpen(false);
+      onAccepted();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Could not add the selected rows");
+    } finally {
+      setAccepting(false);
+    }
+  }
+
+  if (!open) {
+    return (
+      <button onClick={() => setOpen(true)}
+        title="Paste an RFP section or call notes; the copilot proposes requirements for your review">
+        ✨ Draft from document
+      </button>
+    );
+  }
+
+  return (
+    <div className="card" style={{ marginBottom: 16 }}>
+      <div className="row">
+        <h2 className="grow" style={{ margin: 0 }}>Draft from document</h2>
+        <button onClick={() => { setOpen(false); setProp(null); }}>Close</button>
+      </div>
+      <p className="muted small">
+        Paste customer prose — an RFP section, discovery-call notes, a success-criteria
+        email. The copilot proposes a plan; nothing is added until you accept it.
+      </p>
+      {err && <div className="err">{err}</div>}
+      {!prop ? (
+        <>
+          <textarea rows={8} style={{ width: "100%" }} value={text}
+            placeholder="Paste the source text here…"
+            onChange={(e) => setText(e.target.value)} />
+          <div className="row" style={{ marginTop: 8 }}>
+            <button className="primary" disabled={busy || text.trim().length < 40} onClick={draft}>
+              {busy ? "Drafting… (this can take up to a minute)" : "Draft"}
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          {prop.sections.map((sec, si) => (
+            <div key={si} style={{ marginBottom: 10 }}>
+              <div className="small" style={{ fontWeight: 650, marginBottom: 4 }}>
+                {sec.name}
+                {!sections.some((s) => s.name.trim().toLowerCase() === sec.name.trim().toLowerCase()) &&
+                  <span className="muted"> (new section)</span>}
+              </div>
+              {sec.requirements.map((r, ri) => (
+                <label className="row small" key={ri} style={{ alignItems: "baseline", padding: "2px 0" }}>
+                  <input type="checkbox" style={{ width: "auto" }}
+                    checked={!!picked[`r${si}.${ri}`]}
+                    onChange={(e) => setPicked((p) => ({ ...p, [`r${si}.${ri}`]: e.target.checked }))} />
+                  <span className="grow">
+                    <strong>{r.capability}</strong>
+                    {r.key_requirement && <span className="pill warn" style={{ marginLeft: 6 }}>KEY?</span>}
+                    <span className="muted"> · {r.priority}</span>
+                    {r.description && <div className="muted">{r.description}</div>}
+                  </span>
+                </label>
+              ))}
+            </div>
+          ))}
+          {(prop.use_cases ?? []).length > 0 && (
+            <div style={{ marginBottom: 10 }}>
+              <div className="small" style={{ fontWeight: 650, marginBottom: 4 }}>Use cases</div>
+              {(prop.use_cases ?? []).map((uc, ui) => (
+                <label className="row small" key={ui} style={{ alignItems: "baseline", padding: "2px 0" }}>
+                  <input type="checkbox" style={{ width: "auto" }} checked={!!picked[`u${ui}`]}
+                    onChange={(e) => setPicked((p) => ({ ...p, [`u${ui}`]: e.target.checked }))} />
+                  <span className="grow"><strong>{uc.name}</strong>
+                    {uc.description && <div className="muted">{uc.description}</div>}</span>
+                </label>
+              ))}
+            </div>
+          )}
+          <div className="row">
+            <button className="primary" disabled={accepting} onClick={accept}>
+              {accepting ? "Adding…" : `Add ${Object.values(picked).filter(Boolean).length} selected`}
+            </button>
+            <button onClick={() => setProp(null)}>Start over</button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

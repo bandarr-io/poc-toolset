@@ -90,6 +90,7 @@ export default function POCDetail({
         <RequirementsTable
           pocId={pocId} user={user} teams={teams} sections={sections}
           onNeedSections={() => { window.location.hash = `/pocs/${pocId}/sections`; }}
+          onStructureChanged={reload}
         />
       )}
       {tab === "sections" && staff && (

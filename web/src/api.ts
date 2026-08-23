@@ -229,6 +229,16 @@ export interface PortfolioPOC extends POC {
 }
 
 
+export interface DraftProposal {
+  sections: {
+    name: string;
+    requirements: {
+      capability: string; description: string; priority: string; key_requirement: boolean;
+    }[];
+  }[];
+  use_cases?: { name: string; description: string }[];
+}
+
 export interface AuditRow {
   id: number;
   occurred_at: string;
@@ -453,6 +463,10 @@ export const api = {
 
   portfolio: () => get<{ pocs: PortfolioPOC[] }>("/api/portfolio").then((r) => r.pocs ?? []),
   setPOCStatus: (id: string, status: string) => patch<POC>(`/api/pocs/${id}`, { status }),
+
+  aiStatus: () => get<{ enabled: boolean }>("/api/ai/status"),
+  aiDraft: (poc: string, text: string) => post<DraftProposal>(`/api/pocs/${poc}/ai/draft`, { text }),
+  aiBrief: (poc: string) => post<{ brief: string }>(`/api/pocs/${poc}/ai/brief`),
 
   requirementHistory: (poc: string, req: string) =>
     get<{ events: AuditRow[] }>(`/api/pocs/${poc}/requirements/${req}/history`)

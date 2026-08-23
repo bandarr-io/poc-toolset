@@ -6,6 +6,7 @@ import {
 } from "./api";
 import Comments from "./Comments";
 import { type AuditRow } from "./api";
+import { DraftPanel } from "./DraftPanel";
 import EvidencePanel from "./EvidencePanel";
 
 /**
@@ -14,10 +15,10 @@ import EvidencePanel from "./EvidencePanel";
  * every row tall. Edits save on change for controls and on blur for text.
  */
 export default function RequirementsTable({
-  pocId, user, teams, sections, onNeedSections,
+  pocId, user, teams, sections, onNeedSections, onStructureChanged,
 }: {
   pocId: string; user: User; teams: Team[]; sections: Section[];
-  onNeedSections: () => void;
+  onNeedSections: () => void; onStructureChanged?: () => void;
 }) {
   const [reqs, setReqs] = useState<Requirement[]>([]);
   const [loading, setLoading] = useState(true);
@@ -90,11 +91,19 @@ export default function RequirementsTable({
 
   if (loading) return <p className="muted">Loading…</p>;
 
+  const refreshAfterDraft = () => {
+    void api.listRequirements(pocId).then(setReqs);
+    onStructureChanged?.();
+  };
+
   if (sections.length === 0) {
     return (
       <div className="card">
         <p>Requirements live inside sections, and this engagement has none yet.</p>
-        {staff && <button className="primary" onClick={onNeedSections}>Add a section</button>}
+        <div className="row">
+          {staff && <button className="primary" onClick={onNeedSections}>Add a section</button>}
+          {staff && <DraftPanel pocId={pocId} sections={sections} onAccepted={refreshAfterDraft} />}
+        </div>
       </div>
     );
   }
@@ -117,6 +126,12 @@ export default function RequirementsTable({
     <>
       {errors.new && <div className="err">{errors.new}</div>}
       <Summary reqs={reqs} />
+
+      {staff && (
+        <div style={{ marginBottom: 12 }}>
+          <DraftPanel pocId={pocId} sections={sections} onAccepted={refreshAfterDraft} />
+        </div>
+      )}
 
       <div className="card row" style={{ gap: 8, flexWrap: "wrap" }}>
         <input className="grow" style={{ minWidth: 200 }} placeholder="Filter by capability…"
