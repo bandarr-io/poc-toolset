@@ -22,7 +22,8 @@ func (a *API) archiveReport(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFrom(r.Context())
 	pocID := r.PathValue("id")
 
-	data, err := a.store.ReportDataFor(r.Context(), u, pocID)
+	// The archive is the record of handover: always the complete final variant.
+	data, err := a.store.ReportDataFor(r.Context(), u, pocID, true)
 	if err != nil {
 		writeStoreErr(w, err, "could not assemble the report")
 		return

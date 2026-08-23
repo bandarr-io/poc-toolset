@@ -41,11 +41,15 @@ export default function Scorecard({ pocId, user }: { pocId: string; user: User }
         {/* A plain link, not fetch(): the browser handles the download and the
             Content-Disposition filename, and the session cookie rides along. */}
         <a className="button-link" href={`/api/pocs/${pocId}/report.pdf`}>
-          Download report (PDF)
+          Report (PDF)
+        </a>
+        <a className="button-link" href={`/api/pocs/${pocId}/report.pdf?final=1`}
+          title="The complete engagement record: full chronology, all discussion, completed work included">
+          Final report (PDF)
         </a>
         {isElastic(user) && (
           <button disabled={busy} onClick={archive}
-            title="Generate the report as of now and keep it as the formal record of what was handed over">
+            title="Generates the complete final report as of now and stores it as the immutable record of what was handed over">
             {busy ? "Archiving…" : "Archive a copy"}
           </button>
         )}

@@ -68,6 +68,7 @@ func Render(w io.Writer, data store.ReportData, compress bool) error {
 	dc.summary()
 
 	dc.sectionScores()
+	dc.chronology()
 	dc.requirements()
 	dc.demoLog()
 	dc.openItems()
@@ -127,7 +128,11 @@ func (c *doc) cover() {
 	p.SetXY(marginL+12, 8)
 	p.SetFont("Helvetica", "", 9)
 	p.SetTextColor(160, 168, 188)
-	p.CellFormat(0, 5, c.tr("PROOF OF CONCEPT — OUTCOME REPORT"), "", 1, "L", false, 0, "")
+	subtitle := "PROOF OF CONCEPT — OUTCOME REPORT"
+	if c.d.Final {
+		subtitle = "PROOF OF CONCEPT — FINAL ENGAGEMENT REPORT"
+	}
+	p.CellFormat(0, 5, c.tr(subtitle), "", 1, "L", false, 0, "")
 
 	p.SetXY(marginL+12, 14)
 	p.SetFont("Helvetica", "B", 22)
@@ -376,9 +381,10 @@ func (c *doc) requirementRow(r store.ReportRequirement) {
 	if len(r.Comments) > 0 {
 		p.SetFont("Helvetica", "", 8)
 		c.setText(inkSoft)
-		// The whole thread when short; the most recent five when not.
+		// The whole thread when short or in a final report; otherwise the most
+		// recent five.
 		start := 0
-		if len(r.Comments) > 5 {
+		if !c.d.Final && len(r.Comments) > 5 {
 			start = len(r.Comments) - 5
 			p.MultiCell(bodyW, 4.0, c.tr(fmt.Sprintf(
 				"Discussion (%d comments, most recent shown):", len(r.Comments))), "", "L", false)
@@ -449,7 +455,7 @@ func (c *doc) openItems() {
 			}
 		}
 	}
-	if len(unconfirmed) == 0 && len(c.d.OpenItems) == 0 {
+	if len(unconfirmed) == 0 && len(c.d.OpenItems) == 0 && len(c.d.DoneItems) == 0 {
 		return
 	}
 
@@ -473,6 +479,27 @@ func (c *doc) openItems() {
 				state = "not accepted"
 			}
 			p.MultiCell(bodyW, 4.3, c.tr("   •  "+clip(r.Capability, 90)+"  ("+state+")"), "", "L", false)
+		}
+		p.Ln(3)
+	}
+
+	if len(c.d.DoneItems) > 0 {
+		p.SetFont("Helvetica", "B", 9.5)
+		c.setText(ink)
+		p.CellFormat(0, 6, c.tr("Completed actions"), "", 1, "L", false, 0, "")
+		p.SetFont("Helvetica", "", 8.5)
+		c.setText(inkSoft)
+		for _, it := range c.d.DoneItems {
+			c.rowGuard(6)
+			who := "Elastic"
+			if it.OwnerSide == "customer" {
+				who = c.d.POC.CustomerName
+			}
+			line := "   •  " + clip(it.Title, 80) + "  —  " + who
+			if it.CompletedAt.Valid {
+				line += ", done " + it.CompletedAt.Time.Format("2 Jan 2006")
+			}
+			p.MultiCell(bodyW, 4.3, c.tr(line), "", "L", false)
 		}
 		p.Ln(3)
 	}
@@ -575,6 +602,33 @@ func (c *doc) useCases() {
 		}
 		p.Ln(4)
 	}
+}
+
+// chronology renders the engagement's dated history -- final reports only.
+func (c *doc) chronology() {
+	if !c.d.Final || len(c.d.Timeline) == 0 {
+		return
+	}
+	c.blockStart(50)
+	c.h2("Engagement chronology")
+	p := c.pdf
+	var lastDay string
+	for _, e := range c.d.Timeline {
+		c.rowGuard(6)
+		day := e.At.Format("2 Jan 2006")
+		p.SetFont("Helvetica", "B", 8.5)
+		c.setText(inkSoft)
+		if day == lastDay {
+			p.CellFormat(26, 5, "", "", 0, "L", false, 0, "")
+		} else {
+			p.CellFormat(26, 5, c.tr(day), "", 0, "L", false, 0, "")
+			lastDay = day
+		}
+		p.SetFont("Helvetica", "", 9)
+		c.setText(ink)
+		p.MultiCell(bodyW-26, 5, c.tr(e.What), "", "L", false)
+	}
+	p.Ln(3)
 }
 
 // ---------------------------------------------------------------- helpers

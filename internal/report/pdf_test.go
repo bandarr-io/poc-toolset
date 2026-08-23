@@ -140,6 +140,39 @@ func TestRendersWithNoContent(t *testing.T) {
 	}
 }
 
+func TestFinalReport(t *testing.T) {
+	d := sample()
+	d.Final = true
+	d.Timeline = []store.ReportEvent{
+		{At: time.Date(2026, 8, 1, 0, 0, 0, 0, time.UTC), What: "Engagement created"},
+		{At: time.Date(2026, 8, 12, 0, 0, 0, 0, time.UTC), What: "Demo delivered: Attack Discovery walkthrough"},
+		{At: time.Date(2026, 8, 21, 0, 0, 0, 0, time.UTC), What: `"Fast enterprise search" confirmed by Priya`},
+	}
+	d.DoneItems = []store.ActionItem{{
+		Title: "Send sizing worksheet", OwnerSide: "elastic",
+		CompletedAt: sql.NullTime{Time: time.Date(2026, 8, 20, 0, 0, 0, 0, time.UTC), Valid: true},
+	}}
+	out := renderUncompressed(t, d)
+	for _, want := range []string{
+		"FINAL ENGAGEMENT REPORT",
+		"Engagement chronology",
+		"Engagement created",
+		"Demo delivered: Attack Discovery walkthrough",
+		"Completed actions",
+		"done 20 Aug 2026",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("final report missing %q", want)
+		}
+	}
+
+	// The standard report must NOT carry the chronology.
+	std := renderUncompressed(t, sample())
+	if strings.Contains(std, "Engagement chronology") {
+		t.Error("standard report grew a chronology")
+	}
+}
+
 func TestFilename(t *testing.T) {
 	got := report.Filename(sample())
 	if got != "leidos-poc-report-2026-08-22.pdf" {

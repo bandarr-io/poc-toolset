@@ -18,7 +18,8 @@ func (a *API) reportPDF(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFrom(r.Context())
 	pocID := r.PathValue("id")
 
-	data, err := a.store.ReportDataFor(r.Context(), u, pocID)
+	final := r.URL.Query().Get("final") == "1"
+	data, err := a.store.ReportDataFor(r.Context(), u, pocID, final)
 	if err != nil {
 		writeStoreErr(w, err, "could not assemble the report")
 		return

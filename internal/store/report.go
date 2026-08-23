@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 )
@@ -61,6 +62,14 @@ type ReportUseCase struct {
 	Requirements []ReportRequirement
 }
 
+// ReportEvent is one dated line of the engagement chronology. Built from
+// domain rows -- confirmations, deliveries, archives -- never the audit log,
+// so it is customer-safe by construction.
+type ReportEvent struct {
+	At   time.Time
+	What string
+}
+
 type ReportData struct {
 	POC         POC
 	GeneratedAt time.Time
@@ -71,12 +80,19 @@ type ReportData struct {
 	Demos       []ReportDemo
 	OpenItems   []ActionItem
 	UseCases    []ReportUseCase
+
+	// Final marks the closeout variant: the full engagement record rather than
+	// the weekly share. Adds the chronology, completed actions, and uncapped
+	// discussion threads.
+	Final     bool
+	Timeline  []ReportEvent
+	DoneItems []ActionItem
 }
 
 // ReportDataFor assembles everything the customer-facing report needs. Anyone who
 // can see the engagement may generate it: the report contains strictly less than
 // the interface already shows them.
-func (s *Store) ReportDataFor(ctx context.Context, u User, pocID string) (ReportData, error) {
+func (s *Store) ReportDataFor(ctx context.Context, u User, pocID string, final bool) (ReportData, error) {
 	poc, err := s.GetPOC(ctx, u, pocID)
 	if err != nil {
 		return ReportData{}, err
@@ -101,7 +117,7 @@ func (s *Store) ReportDataFor(ctx context.Context, u User, pocID string) (Report
 	}
 	data := ReportData{
 		POC: poc, GeneratedAt: time.Now(), GeneratedBy: name,
-		Score: score, Teams: teams,
+		Score: score, Teams: teams, Final: final,
 	}
 
 	// Requirements, joined to the confirming user so the report can say who
@@ -295,7 +311,87 @@ func (s *Store) ReportDataFor(ctx context.Context, u User, pocID string) (Report
 	for _, it := range items {
 		if it.Status != "done" {
 			data.OpenItems = append(data.OpenItems, it)
+		} else if final {
+			data.DoneItems = append(data.DoneItems, it)
+		}
+	}
+
+	if final {
+		if err := s.buildTimeline(ctx, &data); err != nil {
+			return ReportData{}, err
 		}
 	}
 	return data, nil
+}
+
+// buildTimeline assembles the engagement chronology from the rows already
+// loaded plus the report archive. Every entry is something the customer
+// witnessed: no internal actions, no audit noise.
+func (s *Store) buildTimeline(ctx context.Context, data *ReportData) error {
+	ev := []ReportEvent{{At: data.POC.CreatedAt, What: "Engagement created"}}
+	if data.POC.StartedOn.Valid {
+		ev = append(ev, ReportEvent{At: data.POC.StartedOn.Time, What: "Engagement started"})
+	}
+	for _, d := range data.Demos {
+		if d.DeliveredOn.Valid {
+			what := fmt.Sprintf("Demo delivered: %s", d.Title)
+			if n := len(d.Requirements); n > 0 {
+				what += fmt.Sprintf(" (covering %d requirement%s)", n, plural(n))
+			}
+			ev = append(ev, ReportEvent{At: d.DeliveredOn.Time, What: what})
+		}
+	}
+	for _, sec := range data.Sections {
+		for _, r := range sec.Requirements {
+			if r.ConfirmedAt.Valid {
+				verb := "confirmed"
+				if r.Confirmation == "rejected" {
+					verb = "not accepted"
+				}
+				what := fmt.Sprintf("%q %s", clipStr(r.Capability, 60), verb)
+				if r.ConfirmedByName != "" {
+					what += " by " + r.ConfirmedByName
+				}
+				ev = append(ev, ReportEvent{At: r.ConfirmedAt.Time, What: what})
+			}
+		}
+	}
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT created_at, generated_by_name FROM reports WHERE poc_id = $1 ORDER BY created_at`,
+		data.POC.ID)
+	if err != nil {
+		return fmt.Errorf("timeline reports: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var at time.Time
+		var by string
+		if err := rows.Scan(&at, &by); err != nil {
+			return err
+		}
+		ev = append(ev, ReportEvent{At: at, What: "Report archived by " + by})
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if data.POC.ClosedOn.Valid {
+		ev = append(ev, ReportEvent{At: data.POC.ClosedOn.Time, What: "Engagement " + data.POC.Status})
+	}
+	sort.Slice(ev, func(i, j int) bool { return ev[i].At.Before(ev[j].At) })
+	data.Timeline = ev
+	return nil
+}
+
+func plural(n int) string {
+	if n == 1 {
+		return ""
+	}
+	return "s"
+}
+
+func clipStr(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return s[:n-1] + "…"
 }
