@@ -72,6 +72,7 @@ func (a *API) Routes() http.Handler {
 	mux.HandleFunc("GET /api/users", a.requireRole(a.listUsers, store.RoleAdmin))
 	mux.HandleFunc("PATCH /api/users/{userID}", a.requireRole(a.patchUser, store.RoleAdmin))
 	mux.HandleFunc("POST /api/users/{userID}/reset", a.requireRole(a.createReset, store.RoleAdmin))
+	mux.HandleFunc("GET /api/audit", a.requireRole(a.listAudit, store.RoleAdmin))
 	// Unauthenticated by nature: the token is the credential.
 	mux.HandleFunc("POST /api/auth/reset", a.consumeReset)
 	mux.HandleFunc("POST /api/auth/password", a.requireAuth(a.changePassword))

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, LABEL, type AdminUser, type OpenInvite, type POC, type Role } from "./api";
+import { AuditSection } from "./AuditPanel";
 
 /**
  * User management: the allowlist, the accounts, and password resets. This is
@@ -170,6 +171,9 @@ export default function AdminPanel({ pocs, selfId }: { pocs: POC[]; selfId: stri
           </tbody>
         </table>
       </div>
+
+      <AuditSection pocs={pocs} />
+
     </>
   );
 }

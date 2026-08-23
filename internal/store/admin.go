@@ -3,7 +3,9 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -182,4 +184,64 @@ func (s *Store) ChangePassword(ctx context.Context, u User, newHash string, keep
 	_, _ = s.db.ExecContext(ctx,
 		`DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2`, u.ID, keepSession)
 	return nil
+}
+
+// ---------------------------------------------------------------- audit view
+
+// AuditRow is one global audit event, for the admin screen. Unlike the
+// per-engagement activity feed this includes everything: auth events, admin
+// actions, and events tied to no engagement.
+type AuditRow struct {
+	ID         int64           `json:"id"`
+	OccurredAt time.Time       `json:"occurred_at"`
+	ActorEmail string          `json:"actor_email"`
+	POCID      string          `json:"poc_id"`
+	Action     string          `json:"action"`
+	EntityType string          `json:"entity_type"`
+	Detail     json.RawMessage `json:"detail"`
+	IP         string          `json:"ip"`
+}
+
+// ListAudit returns the newest audit events, admin-only. q filters on action
+// or actor email; beforeID pages backwards (0 means from the top). The log is
+// read-only here by construction -- there is no update or delete path.
+func (s *Store) ListAudit(ctx context.Context, u User, q string, beforeID int64, limit int) ([]AuditRow, error) {
+	if !u.IsAdmin() {
+		return nil, ErrNotAllowed
+	}
+	if limit < 1 || limit > 200 {
+		limit = 50
+	}
+	where := "TRUE"
+	args := []any{limit}
+	if q = strings.TrimSpace(q); q != "" {
+		where = "(action ILIKE $2 OR actor_email ILIKE $2)"
+		args = append(args, "%"+q+"%")
+	}
+	if beforeID > 0 {
+		where += fmt.Sprintf(" AND id < $%d", len(args)+1)
+		args = append(args, beforeID)
+	}
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT id, occurred_at, actor_email, coalesce(poc_id::text, ''), action,
+		       entity_type, detail, coalesce(host(ip), '')
+		  FROM audit_events
+		 WHERE `+where+`
+		 ORDER BY id DESC
+		 LIMIT $1`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("list audit: %w", err)
+	}
+	defer rows.Close()
+
+	out := []AuditRow{}
+	for rows.Next() {
+		var r AuditRow
+		if err := rows.Scan(&r.ID, &r.OccurredAt, &r.ActorEmail, &r.POCID, &r.Action,
+			&r.EntityType, &r.Detail, &r.IP); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
 }

@@ -229,6 +229,17 @@ export interface PortfolioPOC extends POC {
 }
 
 
+export interface AuditRow {
+  id: number;
+  occurred_at: string;
+  actor_email: string;
+  poc_id: string;
+  action: string;
+  entity_type: string;
+  detail: Record<string, unknown>;
+  ip: string;
+}
+
 export interface Signoff {
   id: string;
   report_id: string;
@@ -442,6 +453,11 @@ export const api = {
 
   portfolio: () => get<{ pocs: PortfolioPOC[] }>("/api/portfolio").then((r) => r.pocs ?? []),
   setPOCStatus: (id: string, status: string) => patch<POC>(`/api/pocs/${id}`, { status }),
+
+  listAudit: (q: string, before?: number) =>
+    get<{ events: AuditRow[] }>(
+      `/api/audit?q=${encodeURIComponent(q)}` + (before ? `&before=${before}` : ""),
+    ).then((r) => r.events ?? []),
 
   listSignoffs: (poc: string) =>
     get<{ signoffs: Signoff[] }>(`/api/pocs/${poc}/signoffs`).then((r) => r.signoffs ?? []),

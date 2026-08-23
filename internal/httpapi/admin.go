@@ -3,6 +3,7 @@ package httpapi
 import (
 	"errors"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/bandarr-io/poc-toolset/internal/auth"
@@ -202,4 +203,19 @@ func (a *API) changePassword(w http.ResponseWriter, r *http.Request) {
 		ActorID: u.ID, ActorEmail: u.Email, Action: "user.password_changed", IP: a.clientIP(r),
 	})
 	writeJSON(w, http.StatusOK, map[string]string{"status": "password changed"})
+}
+
+// listAudit serves the global audit view: everything the app records,
+// including auth events, newest first. Admin only, read only.
+func (a *API) listAudit(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFrom(r.Context())
+	q := r.URL.Query().Get("q")
+	beforeID, _ := strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	events, err := a.store.ListAudit(r.Context(), u, q, beforeID, limit)
+	if err != nil {
+		writeStoreErr(w, err, "could not list audit events")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"events": events})
 }
