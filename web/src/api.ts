@@ -253,6 +253,15 @@ export interface SearchHit {
   sub: string;
 }
 
+
+export interface PocMember {
+  user_id: string;
+  email: string;
+  display_name: string;
+  role: Role;
+  added_at: string;
+}
+
 export class ApiError extends Error {
   status: number;
   constructor(status: number, message: string) {
@@ -429,6 +438,13 @@ export const api = {
 
   search: (q: string) =>
     get<{ hits: SearchHit[] }>(`/api/search?q=${encodeURIComponent(q)}`).then((r) => r.hits ?? []),
+
+  listMembers: (poc: string) =>
+    get<{ members: PocMember[] }>(`/api/pocs/${poc}/members`).then((r) => r.members ?? []),
+  addMember: (poc: string, user_id: string) => post<void>(`/api/pocs/${poc}/members`, { user_id }),
+  removeMember: (poc: string, userId: string) => del(`/api/pocs/${poc}/members/${userId}`),
+  staffDirectory: () => get<{ staff: User[] }>("/api/staff").then((r) => r.staff ?? []),
+  deletePOC: (poc: string) => del(`/api/pocs/${poc}`),
 
   invite: (email: string, role: Role, poc_id?: string) =>
     post<{ id: string }>("/api/invites", { email, role, poc_id: poc_id ?? "" }),

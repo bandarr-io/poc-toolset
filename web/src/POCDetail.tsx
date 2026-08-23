@@ -9,8 +9,9 @@ import RunPanel from "./RunPanel";
 import SyncPanel from "./SyncPanel";
 import CatalogPanel from "./CatalogPanel";
 import TimelinePanel from "./TimelinePanel";
+import AccessPanel from "./AccessPanel";
 
-export type Tab = "scorecard" | "sync" | "requirements" | "run" | "timeline" | "sections" | "teams" | "usecases" | "library";
+export type Tab = "scorecard" | "sync" | "requirements" | "run" | "timeline" | "sections" | "teams" | "usecases" | "library" | "access";
 
 export default function POCDetail({
   pocId, user, tab, onOpenPOC,
@@ -83,6 +84,10 @@ export default function POCDetail({
       )}
       {tab === "library" && staff && (
         <CatalogPanel pocId={pocId} sections={sections} onInserted={reload} />
+      )}
+      {tab === "access" && staff && (
+        <AccessPanel pocId={pocId} user={user} customerName={poc.customer_name}
+          onDeleted={() => { window.location.hash = "/"; }} />
       )}
     </>
   );

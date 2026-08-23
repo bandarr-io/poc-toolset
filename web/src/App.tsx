@@ -21,6 +21,7 @@ const STAFF_TABS: [Tab, string, IconName][] = [
   ["timeline", "Timeline", "timeline"],
   ["sections", "Sections", "sections"], ["teams", "Teams", "teams"],
   ["usecases", "Use cases", "usecases"], ["library", "Library", "library"],
+  ["access", "Access", "access"],
 ];
 const CUSTOMER_TABS: [Tab, string, IconName][] = [
   ["scorecard", "Scorecard", "scorecard"], ["sync", "Sync", "sync"],

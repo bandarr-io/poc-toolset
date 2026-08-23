@@ -90,6 +90,14 @@ export const icons = {
       <path d="M11.4 3.4l.5 1.1 1.2.2-.9.9.2 1.2-1-.6" />
     </svg>
   ),
+  access: (
+    <svg {...base}>
+      <circle cx="5.5" cy="8" r="3" />
+      <path d="M8.5 8h5" />
+      <path d="M11 8v2.5" />
+      <path d="M13.5 8v2" />
+    </svg>
+  ),
 } as const;
 
 export type IconName = keyof typeof icons;
