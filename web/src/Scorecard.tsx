@@ -55,13 +55,13 @@ export default function Scorecard({ pocId, user }: { pocId: string; user: User }
           title="The complete engagement record: full chronology, all discussion, completed work included">
           Final report (PDF)
         </a>
-        {isElastic(user) && (
-          <button disabled={busy} onClick={archive}
-            title="Generates the complete final report as of now and stores it as the immutable record of what was handed over">
-            {busy ? "Archiving…" : "Archive a copy"}
-          </button>
-        )}
       </div>
+
+      <SignoffCard
+        pocId={pocId} user={user} reports={reports} signoffs={signoffs}
+        busy={busy} onIssue={archive}
+        onSigned={(so) => setSignoffs((xs) => [...xs, so])}
+      />
 
       {reports.length > 0 && (
         <div className="card">
@@ -96,18 +96,6 @@ export default function Scorecard({ pocId, user }: { pocId: string; user: User }
           </span>
         </div>
       ))}
-      {user.role === "customer_user" && reports.length > 0 && (
-        <SignoffForm pocId={pocId} latest={reports[0]}
-          alreadySigned={signoffs.some((so) => so.report_id === reports[0].id)}
-          onSigned={(so) => setSignoffs((xs) => [...xs, so])} />
-      )}
-      {isElastic(user) && signoffs.length === 0 && (
-        <div className="card row small muted">
-          {reports.length > 0
-            ? "No formal acceptance yet. A customer account sees a “Formally accept…” control right here — that is where they sign off on receipt of the record."
-            : "Formal acceptance needs something to accept: use “Archive a copy” to freeze the record, and the customer then gets a “Formally accept…” control right here to sign off on it."}
-        </div>
-      )}
 
       <VerdictBanner v={sc.universal.verdict} confirmed={sc.universal.confirmed} total={sc.universal.total} />
 
@@ -260,64 +248,116 @@ function Bar({ done, shown, total }: { done: number; shown: number; total: numbe
 }
 
 
+
+
 /**
- * The formal acceptance control: a customer signs the most recent archived
- * report by typing their name. Insert-only on the server; there is no unsign.
- * Only customers see this -- Elastic cannot accept on the customer's behalf.
+ * The closing flow, in one card, state-driven so each side always sees where
+ * things stand and what happens next:
+ *
+ *   no archive yet     staff: step 1 "issue the record" with the button;
+ *                      customer: "not issued yet, you'll accept it here"
+ *   issued, unsigned   staff: issued + waiting on the customer;
+ *                      customer: review link + inline type-name-to-accept
+ *   latest signed      the card yields to the FORMALLY ACCEPTED banners
  */
-function SignoffForm({ pocId, latest, alreadySigned, onSigned }: {
-  pocId: string; latest: ReportMeta; alreadySigned: boolean;
-  onSigned: (so: Signoff) => void;
+function SignoffCard({ pocId, user, reports, signoffs, busy, onIssue, onSigned }: {
+  pocId: string; user: User; reports: ReportMeta[]; signoffs: Signoff[];
+  busy: boolean; onIssue: () => void; onSigned: (so: Signoff) => void;
 }) {
-  const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [note, setNote] = useState("");
   const [err, setErr] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [signing, setSigning] = useState(false);
 
-  if (alreadySigned) return null;
-  if (!open) {
-    return (
-      <div className="card row">
-        <span className="grow muted small">
-          The report archived {new Date(latest.created_at).toLocaleDateString()} is
-          the formal record of this engagement. Signing confirms your organization
-          accepts it as accurate.
-        </span>
-        <button className="primary" onClick={() => setOpen(true)}>Formally accept…</button>
-      </div>
-    );
-  }
+  const staff = isElastic(user);
+  const latest = reports[0];
+  const latestSigned = !!latest && signoffs.some((so) => so.report_id === latest.id);
+  if (latestSigned) return null;
+
+  const stepStyle = { display: "flex", gap: 10, alignItems: "baseline", padding: "4px 0" } as const;
+  const num = (n: number, done: boolean) => (
+    <span className={"pill " + (done ? "ok" : "")} style={{ flexShrink: 0 }}>{done ? "✓" : n}</span>
+  );
 
   async function sign(e: React.FormEvent) {
     e.preventDefault();
-    setBusy(true); setErr("");
+    setSigning(true); setErr("");
     try {
       onSigned(await api.signReport(pocId, latest.id, name, note));
     } catch (x) {
       setErr(x instanceof Error ? x.message : "Could not record the sign-off");
-      setBusy(false);
+      setSigning(false);
     }
   }
 
+  if (staff) {
+    return (
+      <div className="card">
+        <h2 style={{ marginTop: 0 }}>Closing this engagement</h2>
+        <div style={stepStyle}>
+          {num(1, reports.length > 0)}
+          <span className="grow">
+            <strong>Issue the final report.</strong>{" "}
+            {reports.length > 0 ? (
+              <span className="muted small">
+                Issued {new Date(latest.created_at).toLocaleString()} · checksum{" "}
+                <span style={{ fontFamily: "var(--font-mono)" }}>{latest.sha256.slice(0, 12)}</span>.
+                Re-issuing replaces what the customer is asked to sign.
+              </span>
+            ) : (
+              <span className="muted small">
+                Freezes the complete record as of now — this is the document the customer accepts.
+              </span>
+            )}
+          </span>
+          <button className={reports.length === 0 ? "primary" : ""} disabled={busy} onClick={onIssue}>
+            {busy ? "Issuing…" : reports.length > 0 ? "Re-issue" : "Issue final report"}
+          </button>
+        </div>
+        <div style={stepStyle}>
+          {num(2, false)}
+          <span className="grow">
+            <strong>Customer formally accepts.</strong>{" "}
+            <span className="muted small">
+              {reports.length > 0
+                ? "Waiting: any customer account on this engagement now sees the acceptance control on their Scorecard tab."
+                : "Once issued, customer accounts get a review-and-accept control right here."}
+            </span>
+          </span>
+        </div>
+      </div>
+    );
+  }
+
+  // Customer view.
+  if (!latest) {
+    return (
+      <div className="card small muted">
+        The final engagement report has not been issued yet. When it is, you will
+        review and formally accept it here.
+      </div>
+    );
+  }
   return (
-    <form className="card" onSubmit={sign}>
-      {err && <div className="err">{err}</div>}
-      <p className="small muted" style={{ marginTop: 0 }}>
-        Typing your name below records your formal acceptance of the archived
-        report of {new Date(latest.created_at).toLocaleDateString()} (checksum{" "}
-        <span style={{ fontFamily: "var(--font-mono)" }}>{latest.sha256.slice(0, 12)}</span>).
-        This cannot be undone.
+    <form className="card" onSubmit={sign}
+      style={{ borderLeft: "3px solid var(--accent)" }}>
+      <h2 style={{ marginTop: 0 }}>Formal acceptance</h2>
+      <p className="small" style={{ marginTop: 0 }}>
+        The final engagement report was issued {new Date(latest.created_at).toLocaleDateString()}.{" "}
+        <a href={`/api/pocs/${pocId}/reports/${latest.id}/pdf`}><strong>Review the report (PDF)</strong></a>,
+        then type your full name below to accept it on your organization's behalf.
+        <span className="muted"> Signing is recorded against this exact document
+        (checksum <span style={{ fontFamily: "var(--font-mono)" }}>{latest.sha256.slice(0, 12)}</span>) and cannot be undone.</span>
       </p>
+      {err && <div className="err">{err}</div>}
       <div className="row">
-        <input autoFocus placeholder="Type your full name to sign" style={{ width: 260 }}
+        <input placeholder="Type your full name to sign" style={{ width: 260 }}
           value={name} onChange={(e) => setName(e.target.value)} />
         <input placeholder="Note (optional)" className="grow"
           value={note} onChange={(e) => setNote(e.target.value)} />
-        <button className="primary" disabled={busy || !name.trim()}>
-          {busy ? "Signing…" : "Sign"}
+        <button className="primary" disabled={signing || !name.trim()}>
+          {signing ? "Signing…" : "Formally accept"}
         </button>
-        <button type="button" onClick={() => setOpen(false)}>Cancel</button>
       </div>
     </form>
   );
