@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, isElastic, LABEL, UNAUTHORIZED_EVENT, type POC, type User } from "./api";
 import { useHashRoute } from "./useHashRoute";
 import Login from "./Login";
@@ -74,6 +74,25 @@ export default function App() {
   const pocMatch = route.match(/^\/pocs\/([0-9a-f-]{36})(?:\/([a-z]+))?$/);
   const pocId = pocMatch?.[1] ?? null;
   const tab = (pocMatch?.[2] as Tab | undefined) ?? "scorecard";
+
+  // Where you left off. Written on every engagement view, consumed once at
+  // startup so a fresh session resumes instead of starting at the list.
+  useEffect(() => {
+    if (pocId && tab !== ("readout" as Tab)) {
+      try { localStorage.setItem("pocd-last-route", `/pocs/${pocId}/${tab}`); } catch { /* ignore */ }
+    }
+  }, [pocId, tab]);
+  const resumed = useRef(false);
+  useEffect(() => {
+    if (resumed.current || !user || pocs.length === 0) return;
+    resumed.current = true;
+    if (route !== "" && route !== "/") return;
+    try {
+      const last = localStorage.getItem("pocd-last-route");
+      const id = last?.match(/^\/pocs\/([0-9a-f-]{36})/)?.[1];
+      if (last && id && pocs.some((p) => p.id === id)) navigate(last);
+    } catch { /* ignore */ }
+  }, [user, pocs, route, navigate]);
 
   // The sidebar shows which engagement you are inside.
   useEffect(() => {
@@ -216,7 +235,7 @@ export default function App() {
           ) : route === "/templates" && isElastic(user) ? (
             <TemplatesPanel
               onOpen={(id) => navigate(`/pocs/${id}/requirements`)}
-              onUse={(id) => navigate(`/pocs/${id}/scorecard`)}
+              onUse={(id) => navigate(`/pocs/${id}/requirements`)}
             />
           ) : route === "/admin" && user.role === "elastic_admin" ? (
             <AdminPanel pocs={pocs} selfId={user.id} />
@@ -227,7 +246,8 @@ export default function App() {
             />
           ) : (
             <POCList user={user} canCreate={isElastic(user)}
-              onOpen={(id) => navigate(`/pocs/${id}/scorecard`)} />
+              onOpen={(id) => navigate(`/pocs/${id}/scorecard`)}
+              onCreated={(id) => navigate(`/pocs/${id}/requirements`)} />
           )}
         </main>
       </div>

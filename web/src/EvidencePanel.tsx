@@ -20,9 +20,7 @@ export default function EvidencePanel({
 
   useEffect(() => { void reload(); }, [pocId, requirementId, demoId]);
 
-  async function pick(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    e.target.value = "";
+  async function send(file: File | undefined | null) {
     if (!file) return;
     setBusy(true);
     setErr("");
@@ -36,10 +34,26 @@ export default function EvidencePanel({
     }
   }
 
+  function pick(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    void send(file);
+  }
+
   if (!canEdit && files.length === 0) return null;
 
   return (
-    <div>
+    <div
+      // A screenshot on the clipboard or a file in hand should land with one
+      // gesture: drop anywhere on the panel, or click into it and paste.
+      tabIndex={-1}
+      onDragOver={canEdit ? (e) => e.preventDefault() : undefined}
+      onDrop={canEdit ? (e) => { e.preventDefault(); void send(e.dataTransfer.files?.[0]); } : undefined}
+      onPaste={canEdit ? (e) => {
+        const f = Array.from(e.clipboardData?.items ?? []).find((i) => i.kind === "file")?.getAsFile();
+        if (f) { e.preventDefault(); void send(f); }
+      } : undefined}
+    >
       <label>Evidence{files.length > 0 && ` (${files.length})`}</label>
       {err && <div className="err">{err}</div>}
 
@@ -67,7 +81,7 @@ export default function EvidencePanel({
           <button disabled={busy} onClick={() => input.current?.click()}>
             {busy ? "Uploading…" : "Attach a file"}
           </button>
-          <span className="small muted">Images, video, PDF. Customers can view these.</span>
+          <span className="small muted">Images, video, PDF — or drag &amp; drop, or click here and paste a screenshot. Customers can view these.</span>
         </div>
       )}
     </div>

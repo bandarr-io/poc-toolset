@@ -7,8 +7,8 @@ import { api, type PortfolioPOC, type User, type Verdict } from "./api";
  * engagements are hidden by default so the working list stays short.
  */
 export default function POCList({
-  user, canCreate, onOpen,
-}: { user: User; canCreate: boolean; onOpen: (id: string) => void }) {
+  user, canCreate, onOpen, onCreated,
+}: { user: User; canCreate: boolean; onOpen: (id: string) => void; onCreated?: (id: string) => void }) {
   const [pocs, setPOCs] = useState<PortfolioPOC[]>([]);
   const [name, setName] = useState("");
   const [err, setErr] = useState("");
@@ -31,7 +31,7 @@ export default function POCList({
     try {
       const poc = await api.createPOC(name.trim(), slug);
       setName("");
-      onOpen(poc.id);
+      (onCreated ?? onOpen)(poc.id);
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Could not create engagement");
     }

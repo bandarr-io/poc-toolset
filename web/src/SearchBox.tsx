@@ -46,9 +46,22 @@ export default function SearchBox({ onOpen }: { onOpen: (pocId: string, tab: str
     onOpen(h.poc_id, KIND_TAB[h.kind]);
   }
 
+  const inputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const typing = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement)?.tagName ?? "");
+      if ((e.key === "k" && (e.metaKey || e.ctrlKey)) || (e.key === "/" && !typing)) {
+        e.preventDefault();
+        inputRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, []);
+
   return (
     <div className="searchbox">
-      <input placeholder="Search everywhere…" value={q}
+      <input ref={inputRef} placeholder="Search…  ( / or ⌘K )" value={q}
         onChange={(e) => setQ(e.target.value)}
         onKeyDown={(e) => { if (e.key === "Escape") { setQ(""); setOpen(false); } }} />
       {open && (

@@ -40,6 +40,11 @@ export default function POCDetail({
 
   useEffect(() => { void reload(); }, [reload]);
 
+  useEffect(() => {
+    if (poc) document.title = `${poc.customer_name} · Touchstone`;
+    return () => { document.title = "Touchstone"; };
+  }, [poc]);
+
   if (err) return <div className="err">{err}</div>;
   if (!poc) return <p className="muted">Loading…</p>;
 

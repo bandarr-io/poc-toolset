@@ -122,8 +122,11 @@ export default function AdminPanel({ pocs, selfId }: { pocs: POC[]; selfId: stri
                     <td><span className="pill">{LABEL[inv.role]}</span></td>
                     <td className="muted">{pocName(inv.poc_id)}</td>
                     <td>
-                      <button className="link danger" title="Revoke"
-                        onClick={() => run(() => api.revokeInvite(inv.id))}>revoke</button>
+                      <div className="row" style={{ gap: 6, justifyContent: "flex-end" }}>
+                        <CopyInviteButton email={inv.email} />
+                        <button className="link danger" title="Revoke"
+                          onClick={() => run(() => api.revokeInvite(inv.id))}>revoke</button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -191,5 +194,27 @@ export default function AdminPanel({ pocs, selfId }: { pocs: POC[]; selfId: stri
       <AuditSection pocs={pocs} />
 
     </>
+  );
+}
+
+
+/** Copies a ready-to-send blurb so inviting someone is paste-into-email, not
+ *  compose-from-scratch. The URL is wherever this page is being served from. */
+function CopyInviteButton({ email }: { email: string }) {
+  const [copied, setCopied] = useState(false);
+  const text = [
+    "You've been invited to Touchstone, the workspace we'll use to run this evaluation.",
+    "",
+    `1. Go to ${window.location.origin}`,
+    `2. Choose Register and sign up with this email address: ${email}`,
+    "3. Pick a password and you're in.",
+    "",
+    "You'll see the engagement scorecard, the requirements we're proving out, and the demo schedule. Questions — just reply here.",
+  ].join("\n");
+  return (
+    <button className="link" title="Copy a ready-to-send invitation message"
+      onClick={() => { void navigator.clipboard.writeText(text); setCopied(true); window.setTimeout(() => setCopied(false), 1500); }}>
+      {copied ? "copied" : "copy invite"}
+    </button>
   );
 }
