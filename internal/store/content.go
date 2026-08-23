@@ -27,6 +27,31 @@ func (s *Store) canWrite(ctx context.Context, u User, pocID string) error {
 	return nil
 }
 
+// canEdit is canWrite plus the engagement must still be active. A closed or
+// archived engagement is a record: the data must keep matching the report
+// archived from it. Lifecycle changes, membership, deletion, report
+// archiving, cloning, and promotion to the catalog deliberately remain
+// available on closed engagements; everything that edits content does not.
+func (s *Store) canEdit(ctx context.Context, u User, pocID string) error {
+	if err := s.canWrite(ctx, u, pocID); err != nil {
+		return err
+	}
+	return s.requireActive(ctx, pocID)
+}
+
+// requireActive assumes visibility was already checked by the caller.
+func (s *Store) requireActive(ctx context.Context, pocID string) error {
+	var status string
+	if err := s.db.QueryRowContext(ctx,
+		`SELECT status FROM pocs WHERE id = $1`, pocID).Scan(&status); err != nil {
+		return fmt.Errorf("check engagement status: %w", err)
+	}
+	if status != "active" {
+		return ErrLocked
+	}
+	return nil
+}
+
 // ---------------------------------------------------------------- teams
 
 func (s *Store) ListTeams(ctx context.Context, u User, pocID string) ([]Team, error) {
@@ -53,7 +78,7 @@ func (s *Store) ListTeams(ctx context.Context, u User, pocID string) ([]Team, er
 }
 
 func (s *Store) CreateTeam(ctx context.Context, u User, pocID string, t Team) (Team, error) {
-	if err := s.canWrite(ctx, u, pocID); err != nil {
+	if err := s.canEdit(ctx, u, pocID); err != nil {
 		return Team{}, err
 	}
 	// Team codes are joined with commas when aggregated for a requirement, so a
@@ -74,7 +99,7 @@ func (s *Store) CreateTeam(ctx context.Context, u User, pocID string, t Team) (T
 }
 
 func (s *Store) UpdateTeam(ctx context.Context, u User, pocID, teamID string, t Team) (Team, error) {
-	if err := s.canWrite(ctx, u, pocID); err != nil {
+	if err := s.canEdit(ctx, u, pocID); err != nil {
 		return Team{}, err
 	}
 	err := s.db.QueryRowContext(ctx,
@@ -122,7 +147,7 @@ func (s *Store) ListSections(ctx context.Context, u User, pocID string) ([]Secti
 }
 
 func (s *Store) CreateSection(ctx context.Context, u User, pocID string, sec Section) (Section, error) {
-	if err := s.canWrite(ctx, u, pocID); err != nil {
+	if err := s.canEdit(ctx, u, pocID); err != nil {
 		return Section{}, err
 	}
 	if strings.TrimSpace(sec.Name) == "" {
@@ -140,7 +165,7 @@ func (s *Store) CreateSection(ctx context.Context, u User, pocID string, sec Sec
 }
 
 func (s *Store) UpdateSection(ctx context.Context, u User, pocID, sectionID string, sec Section) (Section, error) {
-	if err := s.canWrite(ctx, u, pocID); err != nil {
+	if err := s.canEdit(ctx, u, pocID); err != nil {
 		return Section{}, err
 	}
 	err := s.db.QueryRowContext(ctx,
@@ -232,7 +257,7 @@ func (s *Store) GetRequirement(ctx context.Context, u User, pocID, reqID string)
 }
 
 func (s *Store) CreateRequirement(ctx context.Context, u User, pocID, sectionID, capability string) (Requirement, error) {
-	if err := s.canWrite(ctx, u, pocID); err != nil {
+	if err := s.canEdit(ctx, u, pocID); err != nil {
 		return Requirement{}, err
 	}
 	if strings.TrimSpace(capability) == "" {
@@ -253,7 +278,7 @@ func (s *Store) CreateRequirement(ctx context.Context, u User, pocID, sectionID,
 // UpdateRequirement applies only the fields that were supplied, so a caller can
 // change one thing without resending the whole record.
 func (s *Store) UpdateRequirement(ctx context.Context, u User, pocID, reqID string, in RequirementInput) (Requirement, error) {
-	if err := s.canWrite(ctx, u, pocID); err != nil {
+	if err := s.canEdit(ctx, u, pocID); err != nil {
 		return Requirement{}, err
 	}
 
@@ -406,6 +431,9 @@ func (s *Store) ConfirmRequirement(ctx context.Context, u User, pocID, reqID, st
 	if err := s.canRead(ctx, u, pocID); err != nil {
 		return Requirement{}, err
 	}
+	if err := s.requireActive(ctx, pocID); err != nil {
+		return Requirement{}, err
+	}
 	if !OneOf(state, ValidConfirmation) {
 		return Requirement{}, fmt.Errorf("confirmation must be one of %s", strings.Join(ValidConfirmation, ", "))
 	}
@@ -467,7 +495,7 @@ func (s *Store) ListUseCases(ctx context.Context, u User, pocID string) ([]UseCa
 }
 
 func (s *Store) CreateUseCase(ctx context.Context, u User, pocID string, uc UseCase) (UseCase, error) {
-	if err := s.canWrite(ctx, u, pocID); err != nil {
+	if err := s.canEdit(ctx, u, pocID); err != nil {
 		return UseCase{}, err
 	}
 	if strings.TrimSpace(uc.Name) == "" {
@@ -488,7 +516,7 @@ func (s *Store) CreateUseCase(ctx context.Context, u User, pocID string, uc UseC
 // UpdateUseCase writes the whole record. A non-zero expected timestamp makes
 // it conditional: a stale expectation returns ErrConflict instead of clobbering.
 func (s *Store) UpdateUseCase(ctx context.Context, u User, pocID, ucID string, uc UseCase, expected *time.Time) (UseCase, error) {
-	if err := s.canWrite(ctx, u, pocID); err != nil {
+	if err := s.canEdit(ctx, u, pocID); err != nil {
 		return UseCase{}, err
 	}
 	q := `UPDATE use_cases SET ref = $3, name = $4, elastic_feature_alignment = $5,
@@ -526,7 +554,7 @@ func (s *Store) DeleteUseCase(ctx context.Context, u User, pocID, ucID string) e
 // SetUseCaseRequirements rewrites which requirements a use case exercises. The
 // composite foreign key rejects requirements from other engagements.
 func (s *Store) SetUseCaseRequirements(ctx context.Context, u User, pocID, ucID string, reqIDs []string) (UseCase, error) {
-	if err := s.canWrite(ctx, u, pocID); err != nil {
+	if err := s.canEdit(ctx, u, pocID); err != nil {
 		return UseCase{}, err
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -580,7 +608,7 @@ func (s *Store) SetUseCaseRequirements(ctx context.Context, u User, pocID, ucID 
 // deleteScoped removes a row from a POC-scoped table. The table name comes only
 // from the call sites in this file, never from request input.
 func (s *Store) deleteScoped(ctx context.Context, u User, pocID, table, id string) error {
-	if err := s.canWrite(ctx, u, pocID); err != nil {
+	if err := s.canEdit(ctx, u, pocID); err != nil {
 		return err
 	}
 	switch table {

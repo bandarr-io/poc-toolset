@@ -165,7 +165,7 @@ func (a *API) Routes() http.Handler {
 	// Everything that is not an API route is the single-page app.
 	mux.Handle("/", webui.Handler())
 
-	return a.withLogging(mux)
+	return a.withLogging(a.withSecurityHeaders(mux))
 }
 
 // ------------------------------------------------------------- middleware
@@ -203,6 +203,29 @@ func (a *API) requireRole(next http.HandlerFunc, roles ...store.Role) http.Handl
 			}
 		}
 		writeErr(w, http.StatusForbidden, "not permitted")
+	})
+}
+
+// withSecurityHeaders sets the browser-side hardening headers on every
+// response. The app is fully self-contained -- no CDN scripts, no external
+// fonts -- so the CSP allows only same-origin, plus the inline style
+// attributes React uses. HSTS is sent only when cookies are already
+// Secure-only, i.e. when the deployment actually speaks HTTPS.
+func (a *API) withSecurityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Content-Security-Policy",
+			"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "+
+				"img-src 'self' data: blob:; media-src 'self'; connect-src 'self'; "+
+				"object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+		if a.cfg.CookieSecure {
+			h.Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+		}
+		next.ServeHTTP(w, r)
 	})
 }
 

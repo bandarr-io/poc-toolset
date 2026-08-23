@@ -38,3 +38,19 @@ The plain `http://nexus:8080` address still works alongside it.
   is why the app publishes on 8080. It also means Tailscale Funnel, which requires 443,
   would need those freed first.
 - This is a development environment. See `CONSTRAINTS.md`.
+
+## Off-site backup copy
+
+The Pi's backups would die with the Pi, so the Mac pulls them nightly.
+`deploy/pi/offsite-pull.sh` rsyncs `/var/backups/pocd` (SQL dumps + evidence
+mirror) to `~/Backups/pocd-offsite` on the Mac over Tailscale SSH. A launchd
+agent (`io.bandarr.pocd-offsite.plist`, installed in `~/Library/LaunchAgents`)
+runs it daily at 04:17 -- an hour after the Pi's own 03:17 backup -- and
+launchd fires a missed run on wake if the Mac was asleep. `pull.log` in the
+destination records each pull. To reinstall after a repo move, edit the
+script path in the plist, then:
+
+```bash
+cp deploy/pi/io.bandarr.pocd-offsite.plist ~/Library/LaunchAgents/
+launchctl bootstrap "gui/$(id -u)" ~/Library/LaunchAgents/io.bandarr.pocd-offsite.plist
+```

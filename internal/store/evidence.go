@@ -50,7 +50,7 @@ func scanEvidence(sc interface{ Scan(...any) error }) (Evidence, error) {
 // storage. Elastic staff only: customers view, never upload. If the blob write
 // fails the row is removed, so the table never points at nothing.
 func (s *Store) CreateEvidence(ctx context.Context, u User, bs blob.Store, pocID string, in EvidenceInput, r io.Reader) (Evidence, error) {
-	if err := s.canWrite(ctx, u, pocID); err != nil {
+	if err := s.canEdit(ctx, u, pocID); err != nil {
 		return Evidence{}, err
 	}
 	if strings.TrimSpace(in.Filename) == "" {
@@ -160,7 +160,7 @@ func (s *Store) OpenEvidence(ctx context.Context, u User, bs blob.Store, pocID, 
 
 // DeleteEvidence removes the row and, best-effort, the object.
 func (s *Store) DeleteEvidence(ctx context.Context, u User, bs blob.Store, pocID, evidenceID string) error {
-	if err := s.canWrite(ctx, u, pocID); err != nil {
+	if err := s.canEdit(ctx, u, pocID); err != nil {
 		return err
 	}
 	var key string

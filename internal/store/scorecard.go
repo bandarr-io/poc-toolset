@@ -195,6 +195,9 @@ func (s *Store) AddComment(ctx context.Context, u User, pocID, requirementID, bo
 	if err := s.canRead(ctx, u, pocID); err != nil {
 		return Comment{}, err
 	}
+	if err := s.requireActive(ctx, pocID); err != nil {
+		return Comment{}, err
+	}
 	body = strings.TrimSpace(body)
 	if body == "" {
 		return Comment{}, fmt.Errorf("a comment cannot be empty")
@@ -230,6 +233,9 @@ func (s *Store) AddComment(ctx context.Context, u User, pocID, requirementID, bo
 // record, not something one side edits.
 func (s *Store) DeleteComment(ctx context.Context, u User, pocID, commentID string) error {
 	if err := s.canRead(ctx, u, pocID); err != nil {
+		return err
+	}
+	if err := s.requireActive(ctx, pocID); err != nil {
 		return err
 	}
 	q := `DELETE FROM comments WHERE poc_id = $1 AND id = $2`

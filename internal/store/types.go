@@ -33,6 +33,10 @@ var (
 	// HTTP 409 so the client can refresh instead of silently clobbering.
 	ErrConflict = errors.New("changed by someone else since you loaded it")
 
+	// ErrLocked means the engagement is closed or archived. Its record must
+	// keep matching the report archived from it; reopening lifts the lock.
+	ErrLocked = errors.New("this engagement is closed; set it back to active to make changes")
+
 	ErrNotFound      = errors.New("not found")
 	ErrNotAllowed    = errors.New("not allowed")
 	ErrEmailTaken    = errors.New("an account with that email already exists")

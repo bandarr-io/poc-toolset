@@ -61,6 +61,15 @@ export default function POCDetail({
         {staff && <CloneButton pocId={pocId} onCloned={onOpenPOC} />}
       </div>
 
+      {poc.status !== "active" && (
+        <div className="locknote">
+          This engagement is {poc.status} and read-only. Comments and
+          confirmations are frozen with it{staff
+            ? "; set the status back to Active to make changes."
+            : "."}
+        </div>
+      )}
+
       {tab === "scorecard" && <Scorecard pocId={pocId} user={user} />}
       {tab === "sync" && <SyncPanel pocId={pocId} user={user} customerName={poc.customer_name} />}
       {tab === "timeline" && <TimelinePanel pocId={pocId} user={user} />}

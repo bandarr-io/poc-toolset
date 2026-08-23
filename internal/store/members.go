@@ -153,7 +153,7 @@ func (s *Store) DeletePOC(ctx context.Context, u User, bs blob.Store, pocID stri
 
 // SetPOCLogo stores the customer's logo for report rendering. Staff only.
 func (s *Store) SetPOCLogo(ctx context.Context, u User, pocID, contentType string, data []byte) error {
-	if err := s.canWrite(ctx, u, pocID); err != nil {
+	if err := s.canEdit(ctx, u, pocID); err != nil {
 		return err
 	}
 	if contentType != "image/png" && contentType != "image/jpeg" {
@@ -189,7 +189,7 @@ func (s *Store) POCLogo(ctx context.Context, u User, pocID string) (string, []by
 
 // ClearPOCLogo removes it.
 func (s *Store) ClearPOCLogo(ctx context.Context, u User, pocID string) error {
-	if err := s.canWrite(ctx, u, pocID); err != nil {
+	if err := s.canEdit(ctx, u, pocID); err != nil {
 		return err
 	}
 	_, err := s.db.ExecContext(ctx,

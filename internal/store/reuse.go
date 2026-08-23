@@ -264,7 +264,7 @@ func (s *Store) InsertFromCatalog(ctx context.Context, u User, pocID, entryID, s
 	if err := catalogGuard(u); err != nil {
 		return err
 	}
-	if err := s.canWrite(ctx, u, pocID); err != nil {
+	if err := s.canEdit(ctx, u, pocID); err != nil {
 		return err
 	}
 

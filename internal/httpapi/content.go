@@ -87,6 +87,8 @@ func writeStoreErr(w http.ResponseWriter, err error, fallback string) {
 		writeErr(w, http.StatusForbidden, "not permitted")
 	case errors.Is(err, store.ErrConflict):
 		writeErr(w, http.StatusConflict, err.Error())
+	case errors.Is(err, store.ErrLocked):
+		writeErr(w, http.StatusConflict, err.Error())
 	default:
 		writeErr(w, http.StatusBadRequest, firstNonEmpty(err.Error(), fallback))
 	}

@@ -92,8 +92,18 @@ Deployed to the development box `nexus` (Raspberry Pi 5, aarch64) at
   requirement that both sides can read.
 
 Commercial PaaS was evaluated and set aside; if the tool is adopted it moves to an
-Elastic-provided environment. No real customer engagement data belongs on the
-development box.
+Elastic-provided environment. **Accepted risk (2026-08-23):** real Leidos engagement
+data lives on the development box. Accepted deliberately on the basis that the box is
+reachable only over Tailscale, backups run nightly with an off-site pull to the Mac,
+and the data is POC-stage, not production customer data. Revisit at the Elastic-hosted
+move.
+
+Post-audit hardening (2026-08-23): closed/archived engagements are read-only
+(`ErrLocked`, HTTP 409) except lifecycle, membership, deletion, report archiving,
+cloning, and catalog promotion; security headers middleware (CSP, frame-ancestors,
+HSTS when secure); GitHub Actions CI runs the full suite with Postgres on every
+push; the Mac pulls `/var/backups/pocd` off-site nightly at 04:17 via launchd
+(`deploy/pi/offsite-pull.sh`).
 
 ## Testing
 

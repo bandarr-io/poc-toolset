@@ -81,7 +81,7 @@ type DemoInput struct {
 }
 
 func (s *Store) CreateDemo(ctx context.Context, u User, pocID, title string) (DemoEvent, error) {
-	if err := s.canWrite(ctx, u, pocID); err != nil {
+	if err := s.canEdit(ctx, u, pocID); err != nil {
 		return DemoEvent{}, err
 	}
 	if strings.TrimSpace(title) == "" {
@@ -101,7 +101,7 @@ func (s *Store) CreateDemo(ctx context.Context, u User, pocID, title string) (De
 // demos to requirements at all. Requirements already carrying a date are left
 // alone, so re-running a demo does not rewrite history.
 func (s *Store) UpdateDemo(ctx context.Context, u User, pocID, demoID string, in DemoInput) (DemoEvent, error) {
-	if err := s.canWrite(ctx, u, pocID); err != nil {
+	if err := s.canEdit(ctx, u, pocID); err != nil {
 		return DemoEvent{}, err
 	}
 
@@ -257,7 +257,7 @@ type ActionInput struct {
 }
 
 func (s *Store) CreateActionItem(ctx context.Context, u User, pocID, title string) (ActionItem, error) {
-	if err := s.canWrite(ctx, u, pocID); err != nil {
+	if err := s.canEdit(ctx, u, pocID); err != nil {
 		return ActionItem{}, err
 	}
 	if strings.TrimSpace(title) == "" {
@@ -275,7 +275,7 @@ func (s *Store) CreateActionItem(ctx context.Context, u User, pocID, title strin
 }
 
 func (s *Store) UpdateActionItem(ctx context.Context, u User, pocID, itemID string, in ActionInput) (ActionItem, error) {
-	if err := s.canWrite(ctx, u, pocID); err != nil {
+	if err := s.canEdit(ctx, u, pocID); err != nil {
 		return ActionItem{}, err
 	}
 
