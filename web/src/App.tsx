@@ -159,10 +159,12 @@ export default function App() {
               <span className="nav-label">Admin</span>
             </button>
           )}
-          <button aria-current={route === "/guide"} title="How this tool works" onClick={() => navigate("/guide")}>
-            {icons.guide}
-            <span className="nav-label">Guide</span>
-          </button>
+          {isElastic(user) && (
+            <button aria-current={route === "/guide"} title="How this tool works" onClick={() => navigate("/guide")}>
+              {icons.guide}
+              <span className="nav-label">Guide</span>
+            </button>
+          )}
 
           {pocId && (
             <>
@@ -207,7 +209,7 @@ export default function App() {
 
       <div className="content">
         <main>
-          {route === "/guide" ? (
+          {route === "/guide" && isElastic(user) ? (
             <GuidePanel user={user} />
           ) : route === "/insights" && isElastic(user) ? (
             <InsightsPanel />
