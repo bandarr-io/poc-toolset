@@ -115,7 +115,9 @@ export default function App() {
         <div className="side-head">
           <button className="glyph" onClick={toggleSide}
             title={collapsed ? "Expand navigation" : "Collapse navigation"}
-            aria-label={collapsed ? "Expand navigation" : "Collapse navigation"} />
+            aria-label={collapsed ? "Expand navigation" : "Collapse navigation"}>
+            <img src="/touchstone-mark.png" alt="" />
+          </button>
           {!collapsed && <span className="brand">Touchstone</span>}
         </div>
 

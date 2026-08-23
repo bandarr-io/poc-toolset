@@ -203,30 +203,23 @@ aside.side.collapsed { width: 52px; }
 }
 
 button.glyph {
-  position: relative;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border: none;
   background: none;
-  border-radius: 4px;
   flex-shrink: 0;
 }
-button.glyph::before {
-  content: "";
-  position: absolute;
-  top: 4px;
-  left: 4px;
-  width: 6px;
-  height: 6px;
-  border-radius: 1.5px;
-  background: var(--light-teal);
-  box-shadow: 8px 0 0 0 var(--light-teal), 0 8px 0 0 var(--light-teal),
-              8px 8px 0 0 var(--light-teal);
-  opacity: 0.8;
+/* The simplified Touchstone mark as a rounded app tile on the dark rail. */
+button.glyph img {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  display: block;
+  opacity: 0.92;
   transition: opacity 150ms ease;
 }
-button.glyph:hover::before { opacity: 1; }
+button.glyph:hover img { opacity: 1; }
 
 .side-nav { display: flex; flex-direction: column; padding: 0 10px; gap: 2px; }
 .side-nav button {
