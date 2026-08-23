@@ -10,6 +10,7 @@ import ResetPage from "./ResetPage";
 import SearchBox from "./SearchBox";
 import { TemplatesPanel } from "./TemplatesPanel";
 import { InsightsPanel } from "./InsightsPanel";
+import { ReadoutPanel } from "./ReadoutPanel";
 import GuidePanel from "./GuidePanel";
 
 /**
@@ -108,6 +109,10 @@ export default function App() {
   if (!user) return <Login onSignedIn={refresh} />;
 
   const tabs = isElastic(user) ? STAFF_TABS : CUSTOMER_TABS;
+
+  if (pocId && tab === ("readout" as Tab)) {
+    return <ReadoutPanel pocId={pocId} onExit={() => navigate(`/pocs/${pocId}/scorecard`)} />;
+  }
 
   return (
     <div className="shell">

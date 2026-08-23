@@ -11,7 +11,7 @@ import CatalogPanel from "./CatalogPanel";
 import TimelinePanel from "./TimelinePanel";
 import AccessPanel from "./AccessPanel";
 
-export type Tab = "scorecard" | "sync" | "requirements" | "run" | "timeline" | "sections" | "teams" | "usecases" | "library" | "access";
+export type Tab = "scorecard" | "readout" | "sync" | "requirements" | "run" | "timeline" | "sections" | "teams" | "usecases" | "library" | "access";
 
 export default function POCDetail({
   pocId, user, tab, onOpenPOC,

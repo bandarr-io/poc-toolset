@@ -640,3 +640,81 @@ code {
   font-size: 13px;
   color: var(--text);
 }
+
+/* ------------------------------------------------------------------ readout
+   The presentation surface: Developer Blue full-bleed, the brand's one bold
+   section, sized for the back of a conference room. */
+.readout {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: var(--developer-blue);
+  color: var(--white);
+  padding: 48px 64px;
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+  overflow-y: auto;
+}
+.readout-exit {
+  position: absolute;
+  top: 20px;
+  right: 24px;
+  background: none;
+  border: 1px solid color-mix(in srgb, var(--white) 25%, transparent);
+  color: var(--white);
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  font-size: 14px;
+}
+.readout-exit:hover { border-color: var(--light-teal); color: var(--light-teal); }
+.readout-head { display: flex; align-items: center; gap: 22px; }
+.readout-head img {
+  height: 56px;
+  max-width: 180px;
+  object-fit: contain;
+  background: var(--white);
+  border-radius: 10px;
+  padding: 6px 10px;
+}
+.readout-kicker {
+  text-transform: uppercase;
+  letter-spacing: 2px;
+  font-size: 12px;
+  color: color-mix(in srgb, var(--white) 55%, var(--developer-blue));
+}
+.readout-head h1 { margin: 2px 0 0; font-size: 44px; color: var(--white); }
+.readout-verdict {
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  padding: 18px 26px;
+  border-radius: 12px;
+  border-left: 6px solid;
+}
+.readout-verdict.ok   { background: color-mix(in srgb, var(--light-teal) 16%, var(--developer-blue)); border-color: var(--light-teal); color: var(--light-teal); }
+.readout-verdict.bad  { background: color-mix(in srgb, var(--pink) 16%, var(--developer-blue)); border-color: var(--pink); color: var(--pink); }
+.readout-verdict.warn { background: color-mix(in srgb, var(--yellow) 14%, var(--developer-blue)); border-color: var(--yellow); color: var(--yellow); }
+.readout-stats { display: flex; gap: 56px; flex-wrap: wrap; }
+.readout-stats > div { font-size: 15px; color: color-mix(in srgb, var(--white) 65%, var(--developer-blue)); }
+.readout-stats > div > span { display: block; font-size: 52px; font-weight: 700; color: var(--white); line-height: 1.1; }
+.readout-stats > div.bad > span { color: var(--pink); }
+.readout-sections { display: flex; flex-direction: column; gap: 14px; flex-grow: 1; }
+.readout-section { font-size: 17px; }
+.readout-frac { color: color-mix(in srgb, var(--white) 60%, var(--developer-blue)); font-size: 14px; }
+.readout-bar {
+  position: relative;
+  height: 14px;
+  margin-top: 6px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--white) 12%, var(--developer-blue));
+  overflow: hidden;
+}
+.readout-bar > div { position: absolute; inset: 0 auto 0 0; border-radius: 7px; }
+.readout-bar > .shown  { background: var(--elastic-blue); }
+.readout-bar > .agreed { background: var(--light-teal); }
+.readout-foot { display: flex; gap: 24px; align-items: center; font-size: 13px; color: color-mix(in srgb, var(--white) 55%, var(--developer-blue)); }
+.readout-foot .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+.readout-foot .dot.shown  { background: var(--elastic-blue); }
+.readout-foot .dot.agreed { background: var(--light-teal); }

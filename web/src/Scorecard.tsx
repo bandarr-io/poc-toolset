@@ -42,6 +42,12 @@ export default function Scorecard({ pocId, user }: { pocId: string; user: User }
         <span className="grow" />
         {/* A plain link, not fetch(): the browser handles the download and the
             Content-Disposition filename, and the session cookie rides along. */}
+        {isElastic(user) && (
+          <button onClick={() => { window.location.hash = `/pocs/${pocId}/readout`; }}
+            title="Full-screen scorecard for QBRs and readouts. Updates live; Esc exits.">
+            Present
+          </button>
+        )}
         <a className="button-link" href={`/api/pocs/${pocId}/report.pdf`}>
           Report (PDF)
         </a>
