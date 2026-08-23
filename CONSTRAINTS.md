@@ -70,6 +70,10 @@ Settled during planning. Changing any of these is a re-plan, not a refactor.
   evidence objects the SQL cascade cannot reach. The audit trail survives.
 - Engagement membership is managed on the Access tab. The last Elastic member of
   an engagement cannot be removed; customers get membership from their invite only.
+- Sign-off is the customer's act alone: `SignReport` refuses Elastic roles, the
+  row references one archived report of the same POC, and the table is
+  insert-only -- no update or delete path exists in the store. Signing stays
+  legal on a closed engagement; accepting the record is what follows a close.
 - A closed or archived engagement is read-only, enforced in the store (`canEdit`,
   `requireActive` -> `ErrLocked`). The archived report must keep matching the data
   it was built from. Reopening lifts the lock. Deliberately still allowed on a

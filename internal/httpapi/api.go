@@ -161,6 +161,8 @@ func (a *API) Routes() http.Handler {
 	mux.HandleFunc("POST /api/pocs/{id}/reports", elastic(a.archiveReport))
 	mux.HandleFunc("GET /api/pocs/{id}/reports", a.requireAuth(a.listReports))
 	mux.HandleFunc("GET /api/pocs/{id}/reports/{reportID}/pdf", a.requireAuth(a.archivedReportPDF))
+	mux.HandleFunc("GET /api/pocs/{id}/signoffs", a.requireAuth(a.listSignoffs))
+	mux.HandleFunc("POST /api/pocs/{id}/signoffs", a.requireAuth(a.signReport))
 
 	// Evidence: staff upload and delete; everyone on the engagement views.
 	mux.HandleFunc("POST /api/pocs/{id}/evidence", elastic(a.uploadEvidence))

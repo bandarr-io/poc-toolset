@@ -179,3 +179,24 @@ func TestFilename(t *testing.T) {
 		t.Fatalf("unexpected filename %q", got)
 	}
 }
+
+// TestSignoffBand: a formal acceptance renders as its own band with the
+// signer, the typed signature, and the note.
+func TestSignoffBand(t *testing.T) {
+	d := sample()
+	d.Signoffs = []store.Signoff{{
+		SignerName: "Priya Customer", SignerEmail: "priya@leidos.example",
+		TypedSignature: "Priya R. Customer", Note: "Accepted as accurate.",
+		CreatedAt: time.Date(2026, 8, 23, 15, 0, 0, 0, time.UTC),
+	}}
+	var buf bytes.Buffer
+	if err := report.Render(&buf, d, false); err != nil {
+		t.Fatal(err)
+	}
+	pdf := buf.String()
+	for _, want := range []string{"FORMALLY ACCEPTED", "Priya Customer", "Priya R. Customer", "Accepted as accurate."} {
+		if !strings.Contains(pdf, want) {
+			t.Errorf("report missing %q", want)
+		}
+	}
+}

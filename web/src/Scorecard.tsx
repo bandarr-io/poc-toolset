@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, isElastic, LABEL, PRIORITY_OPTIONS, type ReportMeta, type Scorecard as SC, type User, type Verdict } from "./api";
+import { api, isElastic, LABEL, PRIORITY_OPTIONS, type ReportMeta, type Scorecard as SC, type Signoff, type User, type Verdict } from "./api";
 
 /**
  * The Overall Metrics sheet, computed. Every number here comes from the server
@@ -9,12 +9,14 @@ import { api, isElastic, LABEL, PRIORITY_OPTIONS, type ReportMeta, type Scorecar
 export default function Scorecard({ pocId, user }: { pocId: string; user: User }) {
   const [sc, setSC] = useState<SC | null>(null);
   const [reports, setReports] = useState<ReportMeta[]>([]);
+  const [signoffs, setSignoffs] = useState<Signoff[]>([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
   useEffect(() => {
     api.scorecard(pocId).then(setSC).catch((e) => setErr(e.message));
     api.listReports(pocId).then(setReports).catch(() => {});
+    api.listSignoffs(pocId).then(setSignoffs).catch(() => {});
   }, [pocId]);
 
   async function archive() {
@@ -75,6 +77,23 @@ export default function Scorecard({ pocId, user }: { pocId: string; user: User }
             </div>
           ))}
         </div>
+      )}
+
+      {signoffs.map((so) => (
+        <div className="card row" key={so.id}
+          style={{ borderLeft: "3px solid var(--ok)", background: "color-mix(in srgb, var(--ok) 8%, var(--bg))" }}>
+          <span className="pill ok">FORMALLY ACCEPTED</span>
+          <span className="grow">
+            by <strong>{so.signer_name}</strong> on {new Date(so.created_at).toLocaleDateString()}
+            <span className="muted small"> · signed “{so.typed_signature}”</span>
+            {so.note && <div className="small muted">{so.note}</div>}
+          </span>
+        </div>
+      ))}
+      {user.role === "customer_user" && reports.length > 0 && (
+        <SignoffForm pocId={pocId} latest={reports[0]}
+          alreadySigned={signoffs.some((so) => so.report_id === reports[0].id)}
+          onSigned={(so) => setSignoffs((xs) => [...xs, so])} />
       )}
 
       <VerdictBanner v={sc.universal.verdict} confirmed={sc.universal.confirmed} total={sc.universal.total} />
@@ -224,5 +243,69 @@ function Bar({ done, shown, total }: { done: number; shown: number; total: numbe
         <div style={{ width: total ? `${(done / Math.max(shown, done, 1)) * 100}%` : 0, height: "100%", background: "var(--ok)" }} />
       </div>
     </div>
+  );
+}
+
+
+/**
+ * The formal acceptance control: a customer signs the most recent archived
+ * report by typing their name. Insert-only on the server; there is no unsign.
+ * Only customers see this -- Elastic cannot accept on the customer's behalf.
+ */
+function SignoffForm({ pocId, latest, alreadySigned, onSigned }: {
+  pocId: string; latest: ReportMeta; alreadySigned: boolean;
+  onSigned: (so: Signoff) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [note, setNote] = useState("");
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  if (alreadySigned) return null;
+  if (!open) {
+    return (
+      <div className="card row">
+        <span className="grow muted small">
+          The report archived {new Date(latest.created_at).toLocaleDateString()} is
+          the formal record of this engagement. Signing confirms your organization
+          accepts it as accurate.
+        </span>
+        <button className="primary" onClick={() => setOpen(true)}>Formally accept…</button>
+      </div>
+    );
+  }
+
+  async function sign(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true); setErr("");
+    try {
+      onSigned(await api.signReport(pocId, latest.id, name, note));
+    } catch (x) {
+      setErr(x instanceof Error ? x.message : "Could not record the sign-off");
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="card" onSubmit={sign}>
+      {err && <div className="err">{err}</div>}
+      <p className="small muted" style={{ marginTop: 0 }}>
+        Typing your name below records your formal acceptance of the archived
+        report of {new Date(latest.created_at).toLocaleDateString()} (checksum{" "}
+        <span style={{ fontFamily: "var(--font-mono)" }}>{latest.sha256.slice(0, 12)}</span>).
+        This cannot be undone.
+      </p>
+      <div className="row">
+        <input autoFocus placeholder="Type your full name to sign" style={{ width: 260 }}
+          value={name} onChange={(e) => setName(e.target.value)} />
+        <input placeholder="Note (optional)" className="grow"
+          value={note} onChange={(e) => setNote(e.target.value)} />
+        <button className="primary" disabled={busy || !name.trim()}>
+          {busy ? "Signing…" : "Sign"}
+        </button>
+        <button type="button" onClick={() => setOpen(false)}>Cancel</button>
+      </div>
+    </form>
   );
 }

@@ -229,6 +229,16 @@ export interface PortfolioPOC extends POC {
 }
 
 
+export interface Signoff {
+  id: string;
+  report_id: string;
+  signer_name: string;
+  signer_email: string;
+  typed_signature: string;
+  note: string;
+  created_at: string;
+}
+
 export interface ReportMeta {
   id: string;
   generated_by: string;
@@ -432,6 +442,11 @@ export const api = {
 
   portfolio: () => get<{ pocs: PortfolioPOC[] }>("/api/portfolio").then((r) => r.pocs ?? []),
   setPOCStatus: (id: string, status: string) => patch<POC>(`/api/pocs/${id}`, { status }),
+
+  listSignoffs: (poc: string) =>
+    get<{ signoffs: Signoff[] }>(`/api/pocs/${poc}/signoffs`).then((r) => r.signoffs ?? []),
+  signReport: (poc: string, report_id: string, typed_signature: string, note: string) =>
+    post<Signoff>(`/api/pocs/${poc}/signoffs`, { report_id, typed_signature, note }),
 
   archiveReport: (poc: string) => post<ReportMeta>(`/api/pocs/${poc}/reports`),
   listReports: (poc: string) =>

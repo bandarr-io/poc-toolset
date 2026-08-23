@@ -73,6 +73,7 @@ func Render(w io.Writer, data store.ReportData, compress bool) error {
 	pdf.AddPage()
 	dc.cover()
 	dc.verdict()
+	dc.signoffs()
 	dc.summary()
 
 	dc.sectionScores()
@@ -631,6 +632,50 @@ func (c *doc) useCases() {
 		}
 		p.Ln(4)
 	}
+}
+
+// signoffs renders the customer's formal acceptances -- the engagement-level
+// act the per-requirement confirmations build toward. A teal band per
+// signature: name, typed signature, date, and any note the signer left.
+func (c *doc) signoffs() {
+	if len(c.d.Signoffs) == 0 {
+		return
+	}
+	p := c.pdf
+	for _, so := range c.d.Signoffs {
+		c.rowGuard(20)
+		y := p.GetY()
+		h := 15.0
+		if so.Note != "" {
+			h = 20
+		}
+		p.SetFillColor(greenTint[0], greenTint[1], greenTint[2])
+		p.SetDrawColor(rule[0], rule[1], rule[2])
+		p.Rect(marginL, y, bodyW, h, "FD")
+		p.SetFillColor(green[0], green[1], green[2])
+		p.Rect(marginL, y, 2.2, h, "F")
+
+		p.SetXY(marginL+7, y+3)
+		p.SetFont("Helvetica", "B", 9.5)
+		c.setText(green)
+		p.CellFormat(45, 5, c.tr("FORMALLY ACCEPTED"), "", 0, "L", false, 0, "")
+		p.SetFont("Helvetica", "", 9)
+		c.setText(ink)
+		p.CellFormat(0, 5, c.tr(fmt.Sprintf("by %s on %s", so.SignerName, so.CreatedAt.Format("2 January 2006"))),
+			"", 0, "L", false, 0, "")
+
+		p.SetXY(marginL+7, y+8.5)
+		p.SetFont("Helvetica", "I", 9)
+		c.setText(inkSoft)
+		p.CellFormat(0, 5, c.tr("Signed: "+so.TypedSignature+"  ·  "+so.SignerEmail), "", 0, "L", false, 0, "")
+		if so.Note != "" {
+			p.SetXY(marginL+7, y+13.5)
+			p.SetFont("Helvetica", "", 8.5)
+			p.CellFormat(0, 5, c.tr(so.Note), "", 0, "L", false, 0, "")
+		}
+		p.SetY(y + h + 4)
+	}
+	p.Ln(2)
 }
 
 // chronology renders the engagement's dated history -- final reports only.

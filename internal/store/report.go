@@ -91,6 +91,10 @@ type ReportData struct {
 	Final     bool
 	Timeline  []ReportEvent
 	DoneItems []ActionItem
+
+	// Signoffs are the customer's formal acceptances -- shared facts, safe on
+	// a customer-facing document by definition.
+	Signoffs []Signoff
 }
 
 // ReportDataFor assembles everything the customer-facing report needs. Anyone who
@@ -324,6 +328,9 @@ func (s *Store) ReportDataFor(ctx context.Context, u User, pocID string, final b
 		}
 	}
 
+	if data.Signoffs, err = s.ListSignoffs(ctx, u, pocID); err != nil {
+		return ReportData{}, err
+	}
 	if final {
 		if err := s.buildTimeline(ctx, &data); err != nil {
 			return ReportData{}, err
@@ -337,6 +344,9 @@ func (s *Store) ReportDataFor(ctx context.Context, u User, pocID string, final b
 // witnessed: no internal actions, no audit noise.
 func (s *Store) buildTimeline(ctx context.Context, data *ReportData) error {
 	ev := []ReportEvent{{At: data.POC.CreatedAt, What: "Engagement created"}}
+	for _, so := range data.Signoffs {
+		ev = append(ev, ReportEvent{At: so.CreatedAt, What: "Formally accepted by " + so.SignerName})
+	}
 	if data.POC.StartedOn.Valid {
 		ev = append(ev, ReportEvent{At: data.POC.StartedOn.Time, What: "Engagement started"})
 	}

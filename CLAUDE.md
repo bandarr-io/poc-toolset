@@ -98,7 +98,10 @@ reachable only over Tailscale, backups run nightly with an off-site pull to the 
 and the data is POC-stage, not production customer data. Revisit at the Elastic-hosted
 move.
 
-Enterprise pass (2026-08-23): engagement templates (a POC with `is_template`;
+Enterprise pass (2026-08-23): formal sign-off (a customer signatory accepts a
+specific archived report by typed signature; insert-only `poc_signoffs`,
+customer-only, legal on closed engagements, rendered as a teal band on the
+PDF and into the final chronology); engagement templates (a POC with `is_template`;
 shared with all staff, invisible to customers, save/use both ride clone);
 Salesforce opportunity link on the Access tab (staff-only metadata, `tools/opp`
 does the BigQuery lookup with the operator's own gcloud ADC); staff-only

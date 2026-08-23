@@ -73,3 +73,40 @@ func (a *API) archivedReportPDF(w http.ResponseWriter, r *http.Request) {
 		`attachment; filename="poc-report-%s.pdf"`, m.CreatedAt.Format("2006-01-02-1504")))
 	_, _ = w.Write(pdf)
 }
+
+// ------------------------------------------------------------- sign-off
+
+func (a *API) listSignoffs(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFrom(r.Context())
+	sos, err := a.store.ListSignoffs(r.Context(), u, r.PathValue("id"))
+	if err != nil {
+		writeStoreErr(w, err, "could not list sign-offs")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"signoffs": sos})
+}
+
+func (a *API) signReport(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFrom(r.Context())
+	var req struct {
+		ReportID       string `json:"report_id"`
+		TypedSignature string `json:"typed_signature"`
+		Note           string `json:"note"`
+	}
+	if err := decode(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, errBadInput.Error())
+		return
+	}
+	pocID := r.PathValue("id")
+	so, err := a.store.SignReport(r.Context(), u, pocID, req.ReportID, req.TypedSignature, req.Note)
+	if err != nil {
+		writeStoreErr(w, err, "could not record the sign-off")
+		return
+	}
+	a.audit(r.Context(), store.AuditEntry{
+		ActorID: u.ID, ActorEmail: u.Email, POCID: pocID, Action: "poc.signoff",
+		EntityType: "report", EntityID: so.ReportID,
+		Detail: map[string]any{"signer": so.SignerName}, IP: a.clientIP(r),
+	})
+	writeJSON(w, http.StatusCreated, so)
+}
