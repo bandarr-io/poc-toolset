@@ -167,3 +167,50 @@ func TestPasswordReset(t *testing.T) {
 		}
 	})
 }
+
+// TestSetUserRole proves the guards on role edits: admin-only, no
+// self-change, and the last active admin cannot be demoted. A demoted
+// staff member loses staff surfaces on their very next call.
+func TestSetUserRole(t *testing.T) {
+	s, ctx := testStore(t)
+	admin := newAdmin(t, s, ctx, "admin@elastic.co")
+	invite(t, s, ctx, admin, "op@elastic.co", store.RoleOperator, "")
+	op := register(t, s, ctx, "op@elastic.co")
+
+	// Promote the operator to admin, then demote back to operator.
+	promoted, err := s.SetUserRole(ctx, admin, op.ID, store.RoleAdmin)
+	if err != nil || promoted.Role != store.RoleAdmin {
+		t.Fatalf("promote: %v %v", err, promoted.Role)
+	}
+	demoted, err := s.SetUserRole(ctx, admin, op.ID, store.RoleCustomer)
+	if err != nil || demoted.Role != store.RoleCustomer {
+		t.Fatalf("demote: %v %v", err, demoted.Role)
+	}
+	// The demoted account is refused staff surfaces immediately.
+	if _, err := s.ListTemplates(ctx, demoted); !errors.Is(err, store.ErrNotAllowed) {
+		t.Fatalf("demoted staff surface: want ErrNotAllowed, got %v", err)
+	}
+
+	// Non-admins cannot change roles.
+	if _, err := s.SetUserRole(ctx, demoted, admin.ID, store.RoleCustomer); !errors.Is(err, store.ErrNotAllowed) {
+		t.Fatalf("non-admin: want ErrNotAllowed, got %v", err)
+	}
+	// No self-change.
+	if _, err := s.SetUserRole(ctx, admin, admin.ID, store.RoleOperator); err == nil {
+		t.Fatal("self-change allowed")
+	}
+	// The last active admin cannot be demoted, even by another admin: promote
+	// op back to admin, then have op try to demote the original admin twice --
+	// the second admin standing makes the first demotion legal, and after it
+	// the survivor is protected.
+	if _, err := s.SetUserRole(ctx, admin, op.ID, store.RoleAdmin); err != nil {
+		t.Fatal(err)
+	}
+	op, _ = s.GetUserByID(ctx, op.ID)
+	if _, err := s.SetUserRole(ctx, op, admin.ID, store.RoleOperator); err != nil {
+		t.Fatalf("demote with another admin standing: %v", err)
+	}
+	if _, err := s.SetUserRole(ctx, admin, op.ID, store.RoleOperator); err == nil {
+		t.Fatal("last active admin was demoted")
+	}
+}

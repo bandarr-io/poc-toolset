@@ -37,20 +37,34 @@ func (a *API) patchUser(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFrom(r.Context())
 	var req struct {
 		Status string `json:"status"`
+		Role   string `json:"role"`
 	}
-	if err := decode(r, &req); err != nil {
-		writeErr(w, http.StatusBadRequest, errBadInput.Error())
+	if err := decode(r, &req); err != nil || (req.Status == "") == (req.Role == "") {
+		writeErr(w, http.StatusBadRequest, "send exactly one of status or role")
 		return
 	}
-	usr, err := a.store.SetUserStatus(r.Context(), u, r.PathValue("userID"), req.Status)
+	var usr store.User
+	var err error
+	action := "user.status"
+	detail := map[string]any{}
+	if req.Role != "" {
+		before, _ := a.store.GetUserByID(r.Context(), r.PathValue("userID"))
+		usr, err = a.store.SetUserRole(r.Context(), u, r.PathValue("userID"), store.Role(req.Role))
+		action = "user.role"
+		detail["changes"] = map[string][2]string{"role": {string(before.Role), req.Role}}
+	} else {
+		usr, err = a.store.SetUserStatus(r.Context(), u, r.PathValue("userID"), req.Status)
+		detail["status"] = req.Status
+	}
 	if err != nil {
 		writeStoreErr(w, err, "could not update user")
 		return
 	}
+	detail["email"] = usr.Email
 	a.audit(r.Context(), store.AuditEntry{
-		ActorID: u.ID, ActorEmail: u.Email, Action: "user.status",
+		ActorID: u.ID, ActorEmail: u.Email, Action: action,
 		EntityType: "user", EntityID: usr.ID,
-		Detail: map[string]any{"status": usr.Status, "email": usr.Email}, IP: a.clientIP(r),
+		Detail: detail, IP: a.clientIP(r),
 	})
 	m := publicUser(usr)
 	m["status"] = usr.Status

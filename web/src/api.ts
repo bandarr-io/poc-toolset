@@ -457,6 +457,8 @@ export const api = {
   deleteCatalogEntry: (id: string) => del(`/api/catalog/${id}`),
 
   listUsers: () => get<{ users: AdminUser[] }>("/api/users").then((r) => r.users ?? []),
+  setUserRole: (id: string, role: Role) =>
+    patch<AdminUser>(`/api/users/${id}`, { role }),
   setUserStatus: (id: string, status: "active" | "disabled") =>
     patch<AdminUser>(`/api/users/${id}`, { status }),
   createReset: (id: string) =>

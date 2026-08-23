@@ -148,7 +148,23 @@ export default function AdminPanel({ pocs, selfId }: { pocs: POC[]; selfId: stri
               <tr key={u.id} style={{ opacity: u.status === "disabled" ? 0.5 : 1 }}>
                 <td>{u.email}</td>
                 <td className="muted">{u.display_name || "—"}</td>
-                <td><span className="pill">{LABEL[u.role]}</span></td>
+                <td>
+                  {u.id === selfId ? (
+                    <span className="pill" title="You cannot change your own role; ask another admin">
+                      {LABEL[u.role]}
+                    </span>
+                  ) : (
+                    <select
+                      value={u.role} style={{ width: 110 }}
+                      title="Changing a role takes effect on the person's next request. Customer accounts turned staff gain internal notes on their engagements -- and vice versa."
+                      onChange={(e) => run(() => api.setUserRole(u.id, e.target.value as Role))}
+                    >
+                      <option value="elastic_admin">Admin</option>
+                      <option value="elastic_operator">Operator</option>
+                      <option value="customer_user">Customer</option>
+                    </select>
+                  )}
+                </td>
                 <td className="muted small">
                   {u.last_login_at ? new Date(u.last_login_at).toLocaleString() : "never"}
                 </td>

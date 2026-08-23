@@ -61,6 +61,43 @@ func (s *Store) SetUserStatus(ctx context.Context, actor User, userID, status st
 	return s.GetUserByID(ctx, userID)
 }
 
+// SetUserRole changes an account's role, admin only. Two guards: you cannot
+// change your own role (the demote-yourself foot-gun), and the last active
+// admin cannot be demoted -- an instance with no admin is unrecoverable
+// without SQL. Sessions are untouched; the new role applies on the user's
+// next request, since authorization reads the user row every time.
+func (s *Store) SetUserRole(ctx context.Context, actor User, userID string, role Role) (User, error) {
+	if !actor.IsAdmin() {
+		return User{}, ErrNotAllowed
+	}
+	if role != RoleAdmin && role != RoleOperator && role != RoleCustomer {
+		return User{}, fmt.Errorf("role must be elastic_admin, elastic_operator, or customer_user")
+	}
+	if actor.ID == userID {
+		return User{}, fmt.Errorf("you cannot change your own role; ask another admin")
+	}
+	// The demotion guard runs in the same statement as the update so two
+	// concurrent demotions cannot each see "another admin remains".
+	res, err := s.db.ExecContext(ctx, `
+		UPDATE users SET role = $2 WHERE id = $1
+		   AND ($2 = 'elastic_admin'
+		        OR role <> 'elastic_admin'
+		        OR EXISTS (SELECT 1 FROM users o
+		                    WHERE o.role = 'elastic_admin' AND o.status = 'active' AND o.id <> $1))`,
+		userID, string(role))
+	if err != nil {
+		return User{}, fmt.Errorf("set user role: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		// Either the user does not exist or they are the last active admin.
+		if _, err := s.GetUserByID(ctx, userID); err != nil {
+			return User{}, err
+		}
+		return User{}, fmt.Errorf("cannot demote the last active admin")
+	}
+	return s.GetUserByID(ctx, userID)
+}
+
 // ---------------------------------------------------------------- invites
 
 // ListOpenInvites returns unconsumed allowlist entries. Admin only.
