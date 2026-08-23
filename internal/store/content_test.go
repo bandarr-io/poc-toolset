@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"poc-toolset/internal/store"
+	"github.com/bandarr-io/poc-toolset/internal/store"
 )
 
 // setupPOC creates an admin, an operator with a POC, and a customer on it.

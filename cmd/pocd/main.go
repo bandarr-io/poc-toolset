@@ -13,11 +13,11 @@ import (
 
 	"fmt"
 
-	"poc-toolset/internal/blob"
-	"poc-toolset/internal/config"
-	"poc-toolset/internal/db"
-	"poc-toolset/internal/httpapi"
-	"poc-toolset/internal/store"
+	"github.com/bandarr-io/poc-toolset/internal/blob"
+	"github.com/bandarr-io/poc-toolset/internal/config"
+	"github.com/bandarr-io/poc-toolset/internal/db"
+	"github.com/bandarr-io/poc-toolset/internal/httpapi"
+	"github.com/bandarr-io/poc-toolset/internal/store"
 )
 
 func main() {

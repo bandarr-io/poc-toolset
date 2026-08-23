@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"poc-toolset/internal/auth"
-	"poc-toolset/internal/store"
+	"github.com/bandarr-io/poc-toolset/internal/auth"
+	"github.com/bandarr-io/poc-toolset/internal/store"
 )
 
 func TestUserManagement(t *testing.T) {

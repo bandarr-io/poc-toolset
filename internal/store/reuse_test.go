@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"poc-toolset/internal/store"
+	"github.com/bandarr-io/poc-toolset/internal/store"
 )
 
 // buildRichPOC produces an engagement with the full shape plus engagement-specific

@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"poc-toolset/internal/auth"
-	"poc-toolset/internal/store"
+	"github.com/bandarr-io/poc-toolset/internal/auth"
+	"github.com/bandarr-io/poc-toolset/internal/store"
 )
 
 // Google Workspace sign-in, authorization-code flow against Google's OIDC

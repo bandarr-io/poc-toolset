@@ -1,4 +1,4 @@
-module poc-toolset
+module github.com/bandarr-io/poc-toolset
 
 go 1.27
 

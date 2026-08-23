@@ -3,7 +3,7 @@ package httpapi
 import (
 	"net/http"
 
-	"poc-toolset/internal/store"
+	"github.com/bandarr-io/poc-toolset/internal/store"
 )
 
 func publicCatalogEntry(c store.CatalogEntry) map[string]any {

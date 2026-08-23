@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"poc-toolset/internal/httpapi"
-	"poc-toolset/internal/store"
+	"github.com/bandarr-io/poc-toolset/internal/httpapi"
+	"github.com/bandarr-io/poc-toolset/internal/store"
 )
 
 // The Elastic-only notes rule is the kind of thing that breaks silently and is

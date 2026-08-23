@@ -5,7 +5,7 @@ import (
 	"errors"
 	"net/http"
 
-	"poc-toolset/internal/store"
+	"github.com/bandarr-io/poc-toolset/internal/store"
 )
 
 // PublicRequirement shapes a requirement for a specific viewer. It takes the user

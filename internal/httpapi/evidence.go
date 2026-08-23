@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"strings"
 
-	"poc-toolset/internal/blob"
-	"poc-toolset/internal/store"
+	"github.com/bandarr-io/poc-toolset/internal/blob"
+	"github.com/bandarr-io/poc-toolset/internal/store"
 )
 
 // Upload limits. MinIO was chosen over Postgres bytea precisely so demo

@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"poc-toolset/internal/auth"
-	"poc-toolset/internal/db"
-	"poc-toolset/internal/store"
+	"github.com/bandarr-io/poc-toolset/internal/auth"
+	"github.com/bandarr-io/poc-toolset/internal/db"
+	"github.com/bandarr-io/poc-toolset/internal/store"
 )
 
 // testCtx is context.Context, aliased so helper signatures stay readable.

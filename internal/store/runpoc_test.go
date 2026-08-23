@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"poc-toolset/internal/store"
+	"github.com/bandarr-io/poc-toolset/internal/store"
 )
 
 func str(v string) *string { return &v }

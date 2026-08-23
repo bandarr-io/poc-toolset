@@ -9,8 +9,8 @@ import (
 	"io"
 	"strings"
 
+	"github.com/bandarr-io/poc-toolset/internal/store"
 	"github.com/go-pdf/fpdf"
-	"poc-toolset/internal/store"
 )
 
 const (

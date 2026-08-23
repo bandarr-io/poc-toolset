@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"time"
 
-	"poc-toolset/internal/store"
+	"github.com/bandarr-io/poc-toolset/internal/store"
 )
 
 // scorecard returns the engagement's numbers, computed on every request.

@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"poc-toolset/internal/auth"
-	"poc-toolset/internal/store"
+	"github.com/bandarr-io/poc-toolset/internal/auth"
+	"github.com/bandarr-io/poc-toolset/internal/store"
 )
 
 func (a *API) health(w http.ResponseWriter, r *http.Request) {

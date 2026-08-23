@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"net/http"
 
-	"poc-toolset/internal/report"
-	"poc-toolset/internal/store"
+	"github.com/bandarr-io/poc-toolset/internal/report"
+	"github.com/bandarr-io/poc-toolset/internal/store"
 )
 
 // reportPDF renders the customer-facing report.

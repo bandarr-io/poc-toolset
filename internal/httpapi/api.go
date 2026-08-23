@@ -11,11 +11,11 @@ import (
 	"strings"
 	"time"
 
-	"poc-toolset/internal/auth"
-	"poc-toolset/internal/blob"
-	"poc-toolset/internal/config"
-	"poc-toolset/internal/store"
-	"poc-toolset/internal/webui"
+	"github.com/bandarr-io/poc-toolset/internal/auth"
+	"github.com/bandarr-io/poc-toolset/internal/blob"
+	"github.com/bandarr-io/poc-toolset/internal/config"
+	"github.com/bandarr-io/poc-toolset/internal/store"
+	"github.com/bandarr-io/poc-toolset/internal/webui"
 )
 
 const sessionCookie = "pocd_session"

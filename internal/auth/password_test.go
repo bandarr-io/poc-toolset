@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"poc-toolset/internal/auth"
+	"github.com/bandarr-io/poc-toolset/internal/auth"
 )
 
 func TestHashAndVerify(t *testing.T) {

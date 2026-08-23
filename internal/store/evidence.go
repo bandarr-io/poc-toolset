@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"poc-toolset/internal/blob"
+	"github.com/bandarr-io/poc-toolset/internal/blob"
 )
 
 type Evidence struct {

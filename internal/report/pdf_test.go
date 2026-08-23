@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"poc-toolset/internal/report"
-	"poc-toolset/internal/store"
+	"github.com/bandarr-io/poc-toolset/internal/report"
+	"github.com/bandarr-io/poc-toolset/internal/store"
 )
 
 const internalNote = "INTERNAL: their budget is soft, do not discount yet"
