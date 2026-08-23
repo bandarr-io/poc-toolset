@@ -42,8 +42,9 @@ export default function Login({ onSignedIn }: { onSignedIn: () => void }) {
 
   return (
     <div className="auth">
-      <h1>Touchstone</h1>
-      <p className="muted small">
+      <img src="/touchstone.png" alt="" style={{ width: 72, height: 72, display: "block", margin: "0 auto 10px" }} />
+      <h1 style={{ textAlign: "center" }}>Touchstone</h1>
+      <p className="muted small" style={{ textAlign: "center" }}>
         {mode === "login"
           ? "Sign in to continue."
           : "Your address must already have been invited by an administrator."}

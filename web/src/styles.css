@@ -438,7 +438,8 @@ tr.section-head td {
   letter-spacing: -0.64px;
   line-height: 1.15;
 }
-.auth h1::before {
+.auth h1::before { content: none; }
+.auth h1.unused-glyph::before {
   content: "";
   display: inline-block;
   width: 10px;
