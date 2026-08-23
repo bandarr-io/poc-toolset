@@ -147,6 +147,7 @@ func (a *API) Routes() http.Handler {
 	// Reuse. The catalog is not POC-scoped -- it is the shared library -- so it
 	// is restricted to Elastic staff at the store layer as well as here.
 	mux.HandleFunc("POST /api/pocs/{id}/clone", elastic(a.clonePOC))
+	mux.HandleFunc("GET /api/insights", elastic(a.insights))
 	mux.HandleFunc("GET /api/templates", elastic(a.listTemplates))
 	mux.HandleFunc("POST /api/templates", elastic(a.createTemplate))
 	mux.HandleFunc("POST /api/pocs/{id}/save-as-template", elastic(a.saveAsTemplate))

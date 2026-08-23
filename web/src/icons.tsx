@@ -89,6 +89,12 @@ export const icons = {
       <path d="M3 10.5V4.5A1.5 1.5 0 0 1 4.5 3h6" />
     </svg>
   ),
+  insights: (
+    <svg {...base}>
+      <path d="M2.5 13.5h11" />
+      <path d="M4.5 13.5V9" /><path d="M8 13.5V5" /><path d="M11.5 13.5V7.5" />
+    </svg>
+  ),
   admin: (
     <svg {...base}>
       <circle cx="8" cy="5.5" r="2.4" />

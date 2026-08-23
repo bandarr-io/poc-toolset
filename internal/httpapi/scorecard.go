@@ -159,3 +159,16 @@ func (a *API) activity(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"events": out, "days": days})
 }
+
+
+// insights is the staff-only cross-engagement aggregate. Like the scorecard
+// it is computed server-side; the client never derives numbers from rows.
+func (a *API) insights(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFrom(r.Context())
+	in, err := a.store.InsightsFor(r.Context(), u)
+	if err != nil {
+		writeStoreErr(w, err, "could not compute insights")
+		return
+	}
+	writeJSON(w, http.StatusOK, in)
+}

@@ -98,6 +98,15 @@ reachable only over Tailscale, backups run nightly with an off-site pull to the 
 and the data is POC-stage, not production customer data. Revisit at the Elastic-hosted
 move.
 
+Enterprise pass (2026-08-23): engagement templates (a POC with `is_template`;
+shared with all staff, invisible to customers, save/use both ride clone);
+Salesforce opportunity link on the Access tab (staff-only metadata, `tools/opp`
+does the BigQuery lookup with the operator's own gcloud ADC); staff-only
+cross-engagement Insights page (`GET /api/insights`) computing the
+fit/demonstrated/confirmed funnel, per-section confirm rates, recurring
+capabilities, and closed-engagement outcomes over the viewer's visible
+engagements.
+
 Post-audit hardening (2026-08-23): closed/archived engagements are read-only
 (`ErrLocked`, HTTP 409) except lifecycle, membership, deletion, report archiving,
 cloning, and catalog promotion; security headers middleware (CSP, frame-ancestors,

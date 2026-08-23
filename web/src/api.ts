@@ -20,6 +20,15 @@ export interface POC {
   is_template: boolean;
 }
 
+export interface Insights {
+  engagements: number; active: number; closed: number; requirements: number;
+  fit_meets: number; demonstrated: number; confirmed: number; rejected: number;
+  outcome_pass: number; outcome_fail: number; outcome_unsettled: number;
+  avg_days_to_close: number;
+  sections: { name: string; engagements: number; total: number; confirmed: number; rejected: number }[];
+  capabilities: { capability: string; engagements: number; confirmed: number; rejected: number }[];
+}
+
 export interface TemplateRow extends POC {
   sections: number;
   requirements: number;
@@ -384,6 +393,8 @@ export const api = {
 
   clonePOC: (poc: string, customer_name: string, slug: string) =>
     post<POC>(`/api/pocs/${poc}/clone`, { customer_name, slug }),
+
+  insights: () => get<Insights>("/api/insights"),
 
   getOpportunity: (poc: string) =>
     get<{ id: string; name: string }>(`/api/pocs/${poc}/opportunity`),
