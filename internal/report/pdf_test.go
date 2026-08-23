@@ -97,8 +97,8 @@ func TestReportContainsTheThingsThatMatter(t *testing.T) {
 
 	for _, want := range []string{
 		"Leidos",
-		"OPEN",            // the verdict, first thing on the page
-		"decides outcome", // universal requirements are marked
+		"OPEN",    // the verdict, first thing on the page
+		"KEY REQ", // universal requirements carry the chip
 		// Parentheses are escaped in PDF string literals, so this searches a
 		// paren-free fragment of the same line.
 		"confirmed by Priya",                    // confirmation is attributed

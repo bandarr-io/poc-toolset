@@ -20,16 +20,27 @@ const (
 	bodyW   = pageW - marginL - marginR
 )
 
-// Colours are muted greys with one accent, so the document prints legibly in
-// black and white -- these get printed and put in binders.
+// The official Elastic palette (see the elastic-colors skill), with tints
+// precomputed from exact brand values -- the same mapping as the app: Light
+// Teal = confirmed, Yellow = pending, Pink = rejected. Everything stays legible
+// in a black-and-white print.
 var (
-	ink      = [3]int{25, 30, 38}
-	inkSoft  = [3]int{110, 120, 132}
-	rule     = [3]int{215, 220, 226}
-	bandFill = [3]int{243, 245, 248}
-	green    = [3]int{16, 110, 72}
-	amber    = [3]int{150, 100, 0}
-	red      = [3]int{164, 38, 30}
+	ink     = [3]int{28, 30, 35}    // Dark Ink
+	inkSoft = [3]int{129, 131, 137} // Ink 62% on white
+	rule    = [3]int{227, 227, 228} // Ink 14% on white
+	band    = [3]int{245, 247, 250} // Light Gray
+
+	elasticBlue = [3]int{11, 100, 221}
+	devBlue     = [3]int{16, 28, 63}
+	blueTint    = [3]int{235, 243, 252} // Elastic Blue 8% on white
+	tealRaw     = [3]int{72, 239, 207}  // Light Teal, for glyph accents only
+
+	green     = [3]int{49, 154, 174}  // Light Teal 55% on Midnight (ok text)
+	greenTint = [3]int{222, 252, 246} // Light Teal 18% on white
+	amber     = [3]int{168, 133, 26}  // Yellow 62% on Dark Ink (warn text)
+	amberTint = [3]int{255, 245, 213} // Yellow 18% on white
+	red       = [3]int{193, 67, 126}  // Pink 78% on Dark Ink (danger text)
+	redTint   = [3]int{253, 234, 243} // Pink 12% on white
 )
 
 type doc struct {
@@ -79,24 +90,51 @@ func Filename(d store.ReportData) string {
 
 func (c *doc) footer() {
 	c.pdf.SetFooterFunc(func() {
-		c.pdf.SetY(-15)
-		c.pdf.SetFont("Helvetica", "", 8)
+		p := c.pdf
+		p.SetY(-16)
+		p.SetDrawColor(rule[0], rule[1], rule[2])
+		p.Line(marginL, p.GetY(), pageW-marginR, p.GetY())
+		p.SetFillColor(elasticBlue[0], elasticBlue[1], elasticBlue[2])
+		p.Rect(marginL, p.GetY()+2.4, 1.8, 1.8, "F")
+		p.SetFillColor(tealRaw[0], tealRaw[1], tealRaw[2])
+		p.Rect(marginL+2.4, p.GetY()+2.4, 1.8, 1.8, "F")
+		p.SetY(-13)
+		p.SetX(marginL + 6)
+		p.SetFont("Helvetica", "", 8)
 		c.setText(inkSoft)
-		c.pdf.CellFormat(bodyW/2, 6, c.tr(c.d.POC.CustomerName+" — Elastic POC report"), "", 0, "L", false, 0, "")
-		c.pdf.CellFormat(bodyW/2, 6, fmt.Sprintf("Page %d", c.pdf.PageNo()), "", 0, "R", false, 0, "")
+		p.CellFormat(bodyW/2, 6, c.tr(c.d.POC.CustomerName+" — Elastic POC report"), "", 0, "L", false, 0, "")
+		p.CellFormat(bodyW/2-6, 6, fmt.Sprintf("Page %d", p.PageNo()), "", 0, "R", false, 0, "")
 	})
 }
 
 func (c *doc) cover() {
 	p := c.pdf
-	p.SetFont("Helvetica", "", 10)
-	c.setText(inkSoft)
-	p.CellFormat(0, 6, c.tr("Proof of Concept — outcome report"), "", 1, "L", false, 0, "")
 
-	p.SetFont("Helvetica", "B", 24)
-	c.setText(ink)
-	p.CellFormat(0, 13, c.tr(c.d.POC.CustomerName), "", 1, "L", false, 0, "")
+	// Masthead: the brand's one dark/bold section, mirroring the app's rail.
+	p.SetFillColor(devBlue[0], devBlue[1], devBlue[2])
+	p.Rect(0, 0, pageW, 34, "F")
 
+	// The 2x2 product glyph in Elastic Blue + Light Teal.
+	glyph := func(x, y float64, col [3]int) {
+		p.SetFillColor(col[0], col[1], col[2])
+		p.Rect(x, y, 3.4, 3.4, "F")
+	}
+	glyph(marginL, 11, elasticBlue)
+	glyph(marginL+4.6, 11, tealRaw)
+	glyph(marginL, 15.6, tealRaw)
+	glyph(marginL+4.6, 15.6, elasticBlue)
+
+	p.SetXY(marginL+12, 8)
+	p.SetFont("Helvetica", "", 9)
+	p.SetTextColor(160, 168, 188)
+	p.CellFormat(0, 5, c.tr("PROOF OF CONCEPT — OUTCOME REPORT"), "", 1, "L", false, 0, "")
+
+	p.SetXY(marginL+12, 14)
+	p.SetFont("Helvetica", "B", 22)
+	p.SetTextColor(255, 255, 255)
+	p.CellFormat(0, 11, c.tr(c.d.POC.CustomerName), "", 1, "L", false, 0, "")
+
+	p.SetXY(marginL, 38)
 	p.SetFont("Helvetica", "", 9)
 	c.setText(inkSoft)
 	line := fmt.Sprintf("Generated %s by %s",
@@ -112,30 +150,32 @@ func (c *doc) verdict() {
 	u := c.d.Score
 
 	var label, body string
-	var colour [3]int
+	var colour, tint [3]int
 	switch u.Verdict {
 	case "pass":
-		label, colour = "PASS", green
+		label, colour, tint = "PASS", green, greenTint
 		body = fmt.Sprintf("All %d requirements agreed to decide this evaluation were confirmed by %s.",
 			u.UniversalTotal, c.d.POC.CustomerName)
 	case "fail":
-		label, colour = "NOT MET", red
+		label, colour, tint = "NOT MET", red, redTint
 		body = "At least one requirement agreed to decide this evaluation was not accepted."
 	case "pending":
-		label, colour = "OPEN", amber
+		label, colour, tint = "OPEN", amber, amberTint
 		body = fmt.Sprintf("%d of %d deciding requirements confirmed. The evaluation is not yet settled.",
 			u.UniversalConfirmed, u.UniversalTotal)
 	default:
-		label, colour = "NOT DEFINED", inkSoft
+		label, colour, tint = "NOT DEFINED", inkSoft, band
 		body = "No requirements were marked as deciding the outcome of this evaluation."
 	}
 
 	y := p.GetY()
-	p.SetFillColor(bandFill[0], bandFill[1], bandFill[2])
+	p.SetFillColor(tint[0], tint[1], tint[2])
 	p.SetDrawColor(rule[0], rule[1], rule[2])
 	p.Rect(marginL, y, bodyW, 18, "FD")
+	p.SetFillColor(colour[0], colour[1], colour[2])
+	p.Rect(marginL, y, 2.2, 18, "F")
 
-	p.SetXY(marginL+5, y+3)
+	p.SetXY(marginL+7, y+3)
 	p.SetFont("Helvetica", "B", 14)
 	c.setText(colour)
 	p.CellFormat(45, 7, c.tr(label), "", 0, "L", false, 0, "")
@@ -159,27 +199,45 @@ func (c *doc) summary() {
 	t := c.d.Score
 	c.h2("Summary")
 
-	stats := [][2]string{
-		{"Requirements evaluated", fmt.Sprint(t.Total)},
-		{"Elastic meets the requirement", fmt.Sprintf("%d of %d", t.FitMeets, t.Total)},
-		{"Demonstrated during the POC", fmt.Sprintf("%d of %d", t.Demonstrated, t.Total)},
-		{"Confirmed by the customer", fmt.Sprintf("%d of %d", t.Confirmed, t.Total)},
+	type stat struct{ label, big, small string }
+	stats := []stat{
+		{"REQUIREMENTS", fmt.Sprint(t.Total), ""},
+		{"ELASTIC MEETS", fmt.Sprint(t.FitMeets), fmt.Sprintf("of %d", t.Total)},
+		{"DEMONSTRATED", fmt.Sprint(t.Demonstrated), fmt.Sprintf("of %d", t.Total)},
+		{"CONFIRMED", fmt.Sprint(t.Confirmed), fmt.Sprintf("of %d", t.Total)},
 	}
 	if t.Rejected > 0 {
-		stats = append(stats, [2]string{"Not accepted", fmt.Sprint(t.Rejected)})
+		stats = append(stats, stat{"NOT ACCEPTED", fmt.Sprint(t.Rejected), ""})
 	}
 
 	p := c.pdf
-	p.SetFont("Helvetica", "", 10)
-	for _, s := range stats {
+	y := p.GetY()
+	w := bodyW / float64(len(stats))
+	for i, st := range stats {
+		x := marginL + float64(i)*w
+		p.SetXY(x, y)
+		p.SetFont("Helvetica", "", 7)
 		c.setText(inkSoft)
-		p.CellFormat(90, 6.5, c.tr(s[0]), "", 0, "L", false, 0, "")
-		p.SetFont("Helvetica", "B", 10)
-		c.setText(ink)
-		p.CellFormat(0, 6.5, c.tr(s[1]), "", 1, "L", false, 0, "")
-		p.SetFont("Helvetica", "", 10)
+		p.CellFormat(w, 4, c.tr(st.label), "", 0, "L", false, 0, "")
+		p.SetXY(x, y+4.5)
+		p.SetFont("Helvetica", "B", 16)
+		if st.label == "NOT ACCEPTED" {
+			c.setText(red)
+		} else {
+			c.setText(ink)
+		}
+		numW := p.GetStringWidth(st.big) + 1.5
+		p.CellFormat(numW, 8, st.big, "", 0, "L", false, 0, "")
+		if st.small != "" {
+			p.SetFont("Helvetica", "", 8.5)
+			c.setText(inkSoft)
+			p.CellFormat(0, 8, c.tr(" "+st.small), "", 0, "L", false, 0, "")
+		}
 	}
-	p.Ln(3)
+	p.SetY(y + 15)
+	p.SetDrawColor(rule[0], rule[1], rule[2])
+	p.Line(marginL, p.GetY(), pageW-marginR, p.GetY())
+	p.Ln(4)
 }
 
 func (c *doc) sectionScores() {
@@ -187,18 +245,36 @@ func (c *doc) sectionScores() {
 		return
 	}
 	c.h2("Results by capability area")
-	widths := []float64{86, 22, 24, 24, 24}
-	c.tableHead([]string{"Capability area", "Total", "Meets", "Shown", "Confirmed"}, widths)
+	widths := []float64{74, 16, 18, 18, 22, 32}
+	c.tableHead([]string{"Capability area", "Total", "Meets", "Shown", "Confirmed", "Progress"}, widths)
 
 	p := c.pdf
 	p.SetFont("Helvetica", "", 9)
 	for _, s := range c.d.Sections {
 		c.rowGuard(7)
 		c.setText(ink)
-		p.CellFormat(widths[0], 7, c.tr(clip(s.Name, 52)), "B", 0, "L", false, 0, "")
+		p.CellFormat(widths[0], 7, c.tr(clip(s.Name, 44)), "B", 0, "L", false, 0, "")
 		for i, v := range []int{s.Score.Total, s.Score.FitMeets, s.Score.Demonstrated, s.Score.Confirmed} {
 			p.CellFormat(widths[i+1], 7, fmt.Sprint(v), "B", 0, "C", false, 0, "")
 		}
+		// Progress: shown as a light band, confirmed as the teal fill on top.
+		bx, by := p.GetX()+2, p.GetY()+2.4
+		bw := widths[5] - 6
+		p.SetFillColor(band[0], band[1], band[2])
+		p.Rect(bx, by, bw, 2.2, "F")
+		if s.Score.Total > 0 {
+			shownW := bw * float64(s.Score.Demonstrated) / float64(s.Score.Total)
+			confW := bw * float64(s.Score.Confirmed) / float64(s.Score.Total)
+			if shownW > 0 {
+				p.SetFillColor(rule[0], rule[1], rule[2])
+				p.Rect(bx, by, shownW, 2.2, "F")
+			}
+			if confW > 0 {
+				p.SetFillColor(green[0], green[1], green[2])
+				p.Rect(bx, by, confW, 2.2, "F")
+			}
+		}
+		p.CellFormat(widths[5], 7, "", "B", 0, "C", false, 0, "")
 		p.Ln(-1)
 	}
 	p.Ln(4)
@@ -218,7 +294,7 @@ func (c *doc) requirements() {
 		c.rowGuard(30)
 		p.SetFont("Helvetica", "B", 10.5)
 		c.setText(ink)
-		p.SetFillColor(bandFill[0], bandFill[1], bandFill[2])
+		p.SetFillColor(band[0], band[1], band[2])
 		p.CellFormat(bodyW, 7.5, c.tr("  "+sec.Name), "", 1, "L", true, 0, "")
 		p.Ln(1.5)
 
@@ -235,11 +311,24 @@ func (c *doc) requirementRow(r store.ReportRequirement) {
 
 	p.SetFont("Helvetica", "B", 9.5)
 	c.setText(ink)
-	title := r.Capability
 	if r.IsUniversal {
-		title += "  [decides outcome]"
+		// KEY REQ chip: blue tint, blue text, then the title beside it.
+		const chipW, chipH = 17.0, 4.6
+		x, y := p.GetX(), p.GetY()
+		p.SetFillColor(blueTint[0], blueTint[1], blueTint[2])
+		p.SetDrawColor(elasticBlue[0], elasticBlue[1], elasticBlue[2])
+		p.RoundedRect(x, y+0.2, chipW, chipH, 1.6, "1234", "FD")
+		p.SetFont("Helvetica", "B", 6.5)
+		c.setText(elasticBlue)
+		p.SetXY(x, y+0.2)
+		p.CellFormat(chipW, chipH, "KEY REQ", "", 0, "C", false, 0, "")
+		p.SetFont("Helvetica", "B", 9.5)
+		c.setText(ink)
+		p.SetXY(x+chipW+2.5, y)
+		p.MultiCell(bodyW-chipW-2.5, 4.8, c.tr(r.Capability), "", "L", false)
+	} else {
+		p.MultiCell(bodyW, 4.8, c.tr(r.Capability), "", "L", false)
 	}
-	p.MultiCell(bodyW, 4.8, c.tr(title), "", "L", false)
 
 	if r.Description != "" {
 		p.SetFont("Helvetica", "", 8.5)
@@ -507,9 +596,16 @@ func (c *doc) h2(s string) {
 	p.SetFont("Helvetica", "B", 12)
 	c.setText(ink)
 	p.CellFormat(0, 8, c.tr(s), "", 1, "L", false, 0, "")
-	p.SetDrawColor(rule[0], rule[1], rule[2])
 	y := p.GetY()
+	p.SetDrawColor(rule[0], rule[1], rule[2])
 	p.Line(marginL, y, pageW-marginR, y)
+	// Brand accent: a short Elastic Blue segment over the hairline. Restore the
+	// hairline draw state afterwards -- table borders inherit the current color.
+	p.SetDrawColor(elasticBlue[0], elasticBlue[1], elasticBlue[2])
+	p.SetLineWidth(0.8)
+	p.Line(marginL, y, marginL+16, y)
+	p.SetLineWidth(0.2)
+	p.SetDrawColor(rule[0], rule[1], rule[2])
 	p.Ln(3)
 }
 
