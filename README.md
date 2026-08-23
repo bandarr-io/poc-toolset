@@ -1,6 +1,9 @@
-# POC Toolset
+# Touchstone
 
-A web app for running Elastic proof-of-concept engagements end to end: SAs
+*A touchstone: the stone assayers used to test precious metals — the agreed
+criterion by which something is judged.*
+
+Touchstone runs Elastic proof-of-concept engagements end to end: SAs
 author the requirements and demo plan, customers sign in to watch the scorecard
 and confirm what was demonstrated, and the engagement closes with an archived
 customer-facing PDF.

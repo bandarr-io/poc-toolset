@@ -65,7 +65,7 @@ func Render(w io.Writer, data store.ReportData, compress bool) error {
 	pdf.SetMargins(marginL, 18, marginR)
 	pdf.SetAutoPageBreak(true, 20)
 	pdf.SetTitle(fmt.Sprintf("%s — Elastic POC report", data.POC.CustomerName), true)
-	pdf.SetCreator("Elastic POC Toolset", true)
+	pdf.SetCreator("Touchstone", true)
 
 	dc := &doc{pdf: pdf, tr: pdf.UnicodeTranslatorFromDescriptor("cp1252"), d: data}
 	dc.footer()

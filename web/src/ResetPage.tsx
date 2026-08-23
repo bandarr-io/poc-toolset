@@ -30,7 +30,7 @@ export default function ResetPage({ token, onDone }: { token: string; onDone: ()
   if (done) {
     return (
       <div className="auth">
-        <h1>POC Toolset</h1>
+        <h1>Touchstone</h1>
         <div className="card stack">
           <p>Password set for <strong>{done}</strong>. Sign in with it now.</p>
           <button className="primary" onClick={onDone}>Go to sign in</button>
@@ -41,7 +41,7 @@ export default function ResetPage({ token, onDone }: { token: string; onDone: ()
 
   return (
     <div className="auth">
-      <h1>POC Toolset</h1>
+      <h1>Touchstone</h1>
       <p className="muted small">Choose a new password.</p>
       <form className="card stack" onSubmit={submit}>
         {err && <div className="err">{err}</div>}

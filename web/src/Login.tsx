@@ -42,7 +42,7 @@ export default function Login({ onSignedIn }: { onSignedIn: () => void }) {
 
   return (
     <div className="auth">
-      <h1>POC Toolset</h1>
+      <h1>Touchstone</h1>
       <p className="muted small">
         {mode === "login"
           ? "Sign in to continue."

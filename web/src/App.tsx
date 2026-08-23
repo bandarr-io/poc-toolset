@@ -116,7 +116,7 @@ export default function App() {
           <button className="glyph" onClick={toggleSide}
             title={collapsed ? "Expand navigation" : "Collapse navigation"}
             aria-label={collapsed ? "Expand navigation" : "Collapse navigation"} />
-          {!collapsed && <span className="brand">POC Toolset</span>}
+          {!collapsed && <span className="brand">Touchstone</span>}
         </div>
 
         {!collapsed && (

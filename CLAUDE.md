@@ -1,6 +1,8 @@
-# poc-toolset
+# Touchstone (repo: poc-toolset)
 
-A hosted multi-tenant web app for running Elastic POCs end to end. SAs author
+A hosted multi-tenant web app for running Elastic POCs end to end. The product
+is named Touchstone -- the agreed criterion by which the engagement is judged,
+i.e. the Key Requirements. The repo and module keep the poc-toolset name. SAs author
 requirements and demo scripts in the app, customers log in to confirm what was
 demonstrated, and the engagement closes with a customer-facing PDF.
 
