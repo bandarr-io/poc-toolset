@@ -1,119 +1,118 @@
 import { isElastic, type User } from "./api";
 
 /**
- * The user guide, in the app where users actually are. Static by design:
- * when behavior changes, this page changes in the same commit.
+ * The user guide, BLUF-structured: every section leads with the sentence that
+ * changes what the reader does; support follows. Static by design -- when
+ * behavior changes, this page changes in the same commit.
  */
 export default function GuidePanel({ user }: { user: User }) {
   const staff = isElastic(user);
   return (
     <div style={{ maxWidth: 860 }}>
       <h1>How this tool works</h1>
-      <p className="muted">
-        A POC engagement, run end to end: the requirements you and the customer
-        agreed to test, the demos that prove them, the customer's own
-        confirmations, and a report of record at the end.
+      <p style={{ fontSize: 15 }}>
+        <strong>The whole game is customer confirmations on the Key Requirements.</strong>{" "}
+        Every screen here exists to get those, prove they happened, and hand the
+        customer a report that shows it.
       </p>
 
       <h2>The three states of a requirement</h2>
       <div className="card">
         <p style={{ marginTop: 0 }}>
-          Every requirement tracks three independent facts. The spreadsheet this
-          tool replaced collapsed them into one column, and that is precisely
-          the failure it exists to prevent:
+          <strong>Never present "Elastic can do this" as progress — only
+          "the customer confirmed it" is progress.</strong> The three states are
+          tracked separately and none implies another:
         </p>
         <ul>
-          <li><strong>Fit</strong> — <em>can Elastic do this?</em> A statement about
-            the product. It travels when an engagement is cloned.</li>
-          <li><strong>Demonstrated</strong> — <em>did we actually show it?</em> Set
-            automatically when a demo covering the requirement is marked
-            delivered, with the date.</li>
-          <li><strong>Customer confirmation</strong> — <em>did the customer agree?</em>{" "}
-            Only the customer (or staff on their behalf) sets this, and it is
-            recorded with who and when. This is the fact the engagement exists
-            to produce.</li>
+          <li><strong>Fit</strong> — Elastic can do it. A product fact; it survives cloning.</li>
+          <li><strong>Demonstrated</strong> — we showed it, on a date. Stamped
+            automatically when a demo covering it is marked delivered.</li>
+          <li><strong>Confirmed</strong> — the customer agreed, recorded with their
+            name and date. The fact the engagement exists to produce.</li>
         </ul>
         <p className="small muted" style={{ marginBottom: 0 }}>
-          "Meets" without "demonstrated" is a claim. "Demonstrated" without
-          "confirmed" is a demo. Only all three together win engagements.
+          The old spreadsheet collapsed these into one "Meet" column. That is the
+          failure this tool exists to prevent.
         </p>
       </div>
 
-      <h2>Key requirements vs. priority</h2>
+      <h2>Key Req vs. priority</h2>
       <div className="card">
         <p style={{ marginTop: 0 }}>
-          These look similar and are deliberately different:
+          <strong>Mark three to six Key Reqs with the customer's agreement — the
+          Pass/Open/Fail verdict is computed from them alone.</strong> A rejected
+          non-key requirement stings; a rejected Key Req fails the engagement.
         </p>
         <ul>
-          <li><strong>Priority</strong> (Critical, High, …) is the <em>customer's </em>
-            statement of how much they care. Many requirements will be Critical.</li>
-          <li><strong>Key Req</strong> is the <em>agreed pass/fail bar</em>: the small
-            set — usually three to six — that both sides accept as the definition
-            of "the POC succeeded." The engagement's verdict (Pass / Open / Fail on
-            the scorecard, the portfolio, and the report) is computed from key
-            requirements only. A rejected non-key requirement does not fail the
-            engagement; a rejected key requirement does.</li>
+          <li><strong>Priority</strong> is the customer's rating of how much they
+            care. It is theirs, and many rows will be Critical.</li>
+          <li><strong>Key Req</strong> is the negotiated pass/fail bar — the short
+            list both sides accept as "the POC succeeded."</li>
         </ul>
         <p className="small muted" style={{ marginBottom: 0 }}>
-          Key requirements are normally a subset of the customer's High/Critical
-          items — the app shows a ⚠ hint when one is rated lower, since that
-          usually means a stale priority or an over-wide bar.
+          Draw Key Reqs from the customer's High/Critical items. The ⚠ marks one
+          rated lower — usually a stale priority or an over-wide bar.
         </p>
       </div>
 
-      <h2>Use cases: the stories</h2>
+      <h2>Use cases</h2>
       <div className="card">
         <p style={{ marginTop: 0 }}>
-          Requirements are the score; use cases are the narrative — the story you
-          tell one customer team about why Elastic fits their world. Link each use
-          case to the requirements it exercises and the report prints the story
-          with its evidence ("Exercises 4 requirements, 1 confirmed").
+          <strong>Write one use case per customer team and link it to the
+          requirements it exercises</strong> — linked, the report prints the story
+          with its evidence ("Exercises 4 requirements, 1 confirmed"); unlinked,
+          it is prose with no proof.
         </p>
         <p className="small muted" style={{ marginBottom: 0 }}>
-          Refs carry hierarchy: 1.0 is a story, 1.1 a sub-point beneath it,
-          1.1.1 beneath that. Type the ref you mean, or use "+ Sub-point".
+          Refs carry hierarchy: 1.0 is a story, 1.1 a sub-point, 1.1.1 below
+          that. Type the ref you mean, or use "+ Sub-point".
         </p>
       </div>
 
       {staff && (
         <>
-          <h2>Running an engagement, start to finish</h2>
+          <h2>Running an engagement</h2>
           <div className="card">
             <ol style={{ marginTop: 0, paddingLeft: 20, lineHeight: 1.7 }}>
-              <li><strong>Create</strong> it on the Engagements page — or <strong>clone</strong> a
-                previous one (product facts travel; dates, confirmations, and internal
-                notes never do), or pull proven items from the <strong>Library</strong>.</li>
-              <li><strong>Author</strong>: Sections → Requirements (set Fit, priority,
-                teams, mark the Key Reqs) → Use cases → link them.</li>
-              <li><strong>Invite</strong> people on the Admin page — teammates as
+              <li><strong>Create or clone.</strong> Cloning carries product facts;
+                dates, confirmations, and internal notes never travel. The Library
+                holds proven requirements and stories from past engagements.</li>
+              <li><strong>Author.</strong> Sections → requirements (fit, priority,
+                teams, Key Reqs) → use cases → links.</li>
+              <li><strong>Invite and grant access.</strong> Admin page: teammates as
                 Operators, customer engineers as Customers (pinned to this
-                engagement). Add teammates to the engagement on the <strong>Access</strong> tab.</li>
-              <li><strong>Run</strong>: schedule demos and tick the requirements each
-                covers — marking a demo delivered stamps them demonstrated.
-                Track blockers as action items with an owner side. Attach evidence
-                (screenshots, recordings, PDFs) to requirements and demos.</li>
-              <li><strong>Sync weekly</strong>: the Sync tab is the call agenda —
-                blocked, overdue, and the shown-but-unconfirmed queue that decides
-                the engagement. "Copy weekly digest" pastes it into email or Slack.</li>
-              <li><strong>Confirm</strong>: the customer signs in and confirms
-                requirements themselves. That attribution is the record.</li>
-              <li><strong>Close</strong>: download the PDF, and <strong>Archive a copy</strong> —
-                the archived report is the immutable record of what was handed over.
-                Then set the engagement to Closed.</li>
+                engagement). Then add teammates on the Access tab — operators see
+                only engagements they are members of.</li>
+              <li><strong>Run.</strong> Schedule demos and tick the requirements each
+                covers — delivery stamps them demonstrated. Track blockers as
+                action items with an owner side. Attach evidence to requirements
+                and demos.</li>
+              <li><strong>Sync weekly.</strong> The Sync tab is the call agenda,
+                worst first: blocked, overdue, then shown-but-unconfirmed — the
+                queue that decides the engagement. "Copy weekly digest" pastes it
+                into email or Slack.</li>
+              <li><strong>Get confirmations.</strong> The customer signs in and
+                confirms requirements themselves. Their name on the record is the
+                point.</li>
+              <li><strong>Close.</strong> "Archive a copy" stores the immutable
+                report of record, then set the engagement to Closed. Archive, not
+                delete, keeps the history.</li>
             </ol>
           </div>
 
           <h2>Who sees what</h2>
           <div className="card">
-            <ul style={{ marginTop: 0 }}>
+            <p style={{ marginTop: 0 }}>
+              <strong>Assume the customer reads everything on the engagement
+              except Elastic-only notes.</strong> Those notes never reach them —
+              not in the app, the report, or search. Everything else does.
+            </p>
+            <ul style={{ marginBottom: 0 }}>
               <li><strong>Operators</strong> see only engagements they are members of
                 (Access tab). <strong>Admins</strong> see everything and manage users.</li>
-              <li><strong>Customers</strong> see exactly their engagement: the same
-                scorecard numbers you see, requirements, schedule, use cases, and
-                evidence. They can comment and confirm — nothing else.</li>
-              <li><strong>Elastic-only notes</strong> on a requirement never reach a
-                customer: not in the app, not in the report, not through search.
-                Everything else on the engagement, assume they can read.</li>
+              <li><strong>Customers</strong> see their one engagement: the same
+                scorecard you see, requirements, schedule, evidence. They comment
+                and confirm — nothing else.</li>
             </ul>
           </div>
         </>
@@ -123,11 +122,14 @@ export default function GuidePanel({ user }: { user: User }) {
         <>
           <h2>What you can do here</h2>
           <div className="card">
-            <ul style={{ marginTop: 0 }}>
-              <li>Watch the scorecard — the same numbers the Elastic team sees.</li>
-              <li><strong>Confirm or reject requirements</strong> once they have been
-                demonstrated to your team. Your confirmation is recorded with your
-                name and the date — it is the engagement's real progress.</li>
+            <p style={{ marginTop: 0 }}>
+              <strong>When something has been demonstrated to your team, confirm
+              or reject it</strong> — your confirmation, under your name and date,
+              is the engagement's real progress. Everything else here supports
+              that decision:
+            </p>
+            <ul style={{ marginBottom: 0 }}>
+              <li>The scorecard shows the same numbers the Elastic team sees.</li>
               <li>Comment on any requirement to ask questions or record caveats.</li>
               <li>Open evidence files attached to requirements and demos.</li>
               <li>Download the report at any time from the scorecard.</li>
