@@ -6,7 +6,9 @@ import { api, isElastic, LABEL, type ActionItem, type ActivityEvent, type Demo, 
  * what should worry you, not by what is tidiest -- blockers and overdue items
  * first, then the confirmation queue, then the schedule.
  */
-export default function SyncPanel({ pocId, user }: { pocId: string; user: User }) {
+export default function SyncPanel({
+  pocId, user, customerName,
+}: { pocId: string; user: User; customerName: string }) {
   const [s, setS] = useState<Sync | null>(null);
   const [events, setEvents] = useState<ActivityEvent[]>([]);
   const [copied, setCopied] = useState(false);
@@ -19,10 +21,55 @@ export default function SyncPanel({ pocId, user }: { pocId: string; user: User }
     if (staff) api.activity(pocId, 7).then(setEvents).catch(() => {});
   }, [pocId, staff]);
 
-  /** The weekly digest as markdown -- paste it into the sync email or Slack. */
+  /** The weekly digest as markdown, BLUF-structured: a tagged subject line,
+   * the asks in one to three sentences, then the detail as background --
+   * ready to paste into the sync email or Slack. */
   function copyDigest() {
     if (!s) return;
-    const lines: string[] = [`# POC weekly sync — ${new Date().toLocaleDateString()}`, ""];
+
+    const awaiting = s.awaiting_confirmation;
+    const keyCount = awaiting.filter((r) => r.is_universal).length;
+    const hasWork = awaiting.length > 0 || s.blocked_items.length > 0 || s.overdue_items.length > 0;
+    const tag = hasWork ? "ACTION" : "INFO";
+
+    const counts: string[] = [];
+    if (awaiting.length > 0) counts.push(`${awaiting.length} sign-off${awaiting.length === 1 ? "" : "s"} needed`);
+    if (s.blocked_items.length > 0) counts.push(`${s.blocked_items.length} blocked`);
+    if (s.overdue_items.length > 0) counts.push(`${s.overdue_items.length} overdue`);
+    const subject = `${tag} - ${customerName} POC sync` +
+      (counts.length ? ` — ${counts.join(", ")}` : " — on track");
+
+    const bluf: string[] = [];
+    if (awaiting.length > 0) {
+      bluf.push(
+        `${awaiting.length} demonstrated requirement${awaiting.length === 1 ? "" : "s"} await customer confirmation` +
+        (keyCount > 0 ? `, including ${keyCount} that decide${keyCount === 1 ? "s" : ""} the outcome` : "") +
+        " — that sign-off is the engagement's progress.");
+    }
+    const owners = (items: typeof s.blocked_items) =>
+      [...new Set(items.map((i) => LABEL[i.owner_side]))].join(" and ");
+    if (s.blocked_items.length > 0) {
+      bluf.push(`${s.blocked_items.length} item${s.blocked_items.length === 1 ? " is" : "s are"} blocked on ${owners(s.blocked_items)}.`);
+    }
+    if (s.overdue_items.length > 0) {
+      bluf.push(`${s.overdue_items.length} overdue (${owners(s.overdue_items)}).`);
+    }
+    if (s.upcoming_demos.length > 0) {
+      const d = s.upcoming_demos[0];
+      bluf.push(`Next demo: ${d.title}${d.scheduled_for ? ", " + new Date(d.scheduled_for).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : ""}.`);
+    }
+    if (bluf.length === 0) {
+      bluf.push("On track — nothing blocked, nothing overdue, nothing awaiting sign-off.");
+    }
+
+    const lines: string[] = [
+      `Subject: ${subject}`,
+      "",
+      `BLUF: ${bluf.join(" ")}`,
+      "",
+      "Background:",
+      "",
+    ];
     const section = (title: string, rows: string[]) => {
       if (rows.length === 0) return;
       lines.push(`## ${title}`, ...rows.map((r) => `- ${r}`), "");

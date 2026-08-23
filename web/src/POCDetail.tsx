@@ -62,7 +62,7 @@ export default function POCDetail({
       </div>
 
       {tab === "scorecard" && <Scorecard pocId={pocId} user={user} />}
-      {tab === "sync" && <SyncPanel pocId={pocId} user={user} />}
+      {tab === "sync" && <SyncPanel pocId={pocId} user={user} customerName={poc.customer_name} />}
       {tab === "timeline" && <TimelinePanel pocId={pocId} user={user} />}
       {tab === "run" && (
         <RunPanel pocId={pocId} user={user} requirements={requirements} onChanged={reload} />
