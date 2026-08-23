@@ -329,6 +329,26 @@ export class ApiError extends Error {
  * a 401 from login is a wrong password, not an expired session. */
 export const UNAUTHORIZED_EVENT = "pocd:unauthorized";
 
+// The build id baked in by Vite. When a response carries a different
+// X-Pocd-Build, this bundle predates the server's -- a tab left open across a
+// deploy, or a login through a cached shell. One reload fetches the current
+// shell (it is served no-cache). sessionStorage guards against a loop if a
+// proxy ever mangles the header.
+declare const __POCD_BUILD__: string;
+
+function checkBuild(res: Response) {
+  const server = res.headers.get("X-Pocd-Build");
+  if (!server || typeof __POCD_BUILD__ !== "string" || server === __POCD_BUILD__) return;
+  const key = "pocd-reload-" + server;
+  try {
+    if (sessionStorage.getItem(key)) return;
+    sessionStorage.setItem(key, "1");
+  } catch {
+    return;
+  }
+  window.location.reload();
+}
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(path, {
     method,
@@ -336,6 +356,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     headers: body ? { "Content-Type": "application/json" } : undefined,
     body: body ? JSON.stringify(body) : undefined,
   });
+  checkBuild(res);
   if (res.status === 401 && !path.startsWith("/api/auth/")) {
     window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
   }

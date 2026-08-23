@@ -76,3 +76,13 @@ func notBuilt(msg string) http.Handler {
 		http.Error(w, msg, http.StatusServiceUnavailable)
 	})
 }
+
+// Build returns the id stamped by the web build, or "" when the binary was
+// compiled without one. Served as X-Pocd-Build so stale browsers can notice.
+func Build() string {
+	b, err := fs.ReadFile(embedded, "dist/build.txt")
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(b))
+}

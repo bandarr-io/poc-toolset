@@ -232,8 +232,13 @@ func (a *API) requireRole(next http.HandlerFunc, roles ...store.Role) http.Handl
 // attributes React uses. HSTS is sent only when cookies are already
 // Secure-only, i.e. when the deployment actually speaks HTTPS.
 func (a *API) withSecurityHeaders(next http.Handler) http.Handler {
+	build := webui.Build()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
+		if build != "" {
+			// Lets a browser running an older bundle notice and reload itself.
+			h.Set("X-Pocd-Build", build)
+		}
 		h.Set("Content-Security-Policy",
 			"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "+
 				"img-src 'self' data: blob:; media-src 'self'; connect-src 'self'; "+

@@ -101,6 +101,13 @@ export default function Scorecard({ pocId, user }: { pocId: string; user: User }
           alreadySigned={signoffs.some((so) => so.report_id === reports[0].id)}
           onSigned={(so) => setSignoffs((xs) => [...xs, so])} />
       )}
+      {isElastic(user) && reports.length > 0 && signoffs.length === 0 && (
+        <div className="card row small muted">
+          No formal acceptance yet. A customer account sees a “Formally accept…”
+          control right here once a report is archived — that is where they sign
+          off on receipt of the record.
+        </div>
+      )}
 
       <VerdictBanner v={sc.universal.verdict} confirmed={sc.universal.confirmed} total={sc.universal.total} />
 
