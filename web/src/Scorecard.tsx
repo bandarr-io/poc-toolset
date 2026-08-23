@@ -57,11 +57,6 @@ export default function Scorecard({ pocId, user }: { pocId: string; user: User }
         </a>
       </div>
 
-      <SignoffCard
-        pocId={pocId} user={user} reports={reports} signoffs={signoffs}
-        busy={busy} onIssue={archive}
-        onSigned={(so) => setSignoffs((xs) => [...xs, so])}
-      />
 
       {reports.length > 0 && (
         <div className="card">
@@ -181,6 +176,13 @@ export default function Scorecard({ pocId, user }: { pocId: string; user: User }
           </div>
         </div>
       </div>
+
+      <SignoffCard
+        pocId={pocId} user={user} reports={reports} signoffs={signoffs}
+        busy={busy} onIssue={archive}
+        onSigned={(so) => setSignoffs((xs) => [...xs, so])}
+      />
+
     </>
   );
 }
