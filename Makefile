@@ -46,7 +46,9 @@ vet:
 test: db-up
 	@docker compose exec -T db psql -U postgres -d postgres \
 		-c 'DROP DATABASE IF EXISTS pocd_test;' -c 'CREATE DATABASE pocd_test;' >/dev/null
-	TEST_DATABASE_URL=postgres://postgres:dev@localhost:5432/pocd_test?sslmode=disable go test ./...
+	@# -p 1: the store and httpapi suites truncate the same test database, so
+	@# parallel package execution races. Serial costs ~2s and cannot flake.
+	TEST_DATABASE_URL=postgres://postgres:dev@localhost:5432/pocd_test?sslmode=disable go test -p 1 ./...
 
 ## deploy-pi: sync source to the development box and rebuild there
 deploy-pi:
