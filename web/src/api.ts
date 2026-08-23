@@ -25,6 +25,13 @@ export interface Insights {
   fit_meets: number; demonstrated: number; confirmed: number; rejected: number;
   outcome_pass: number; outcome_fail: number; outcome_unsettled: number;
   avg_days_to_close: number;
+  avg_days_to_confirm: number;
+  aging_week1: number;
+  aging_week2: number;
+  aging_month: number;
+  aging_stale: number;
+  weekly: { week_start: string; demonstrated: number; confirmed: number }[];
+  by_priority: { priority: string; total: number; confirmed: number; rejected: number }[];
   sections: { name: string; engagements: number; total: number; confirmed: number; rejected: number }[];
   capabilities: { capability: string; engagements: number; confirmed: number; rejected: number }[];
 }

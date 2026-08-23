@@ -31,8 +31,36 @@ type Insights struct {
 	// Days from start (or creation) to close, over closed engagements.
 	AvgDaysToClose int `json:"avg_days_to_close"`
 
+	// Days from demonstration to customer confirmation, where both happened.
+	AvgDaysToConfirm int `json:"avg_days_to_confirm"`
+
+	// The follow-up queue: demonstrated work still awaiting confirmation on
+	// active engagements, bucketed by how long it has waited.
+	AgingWeek1 int `json:"aging_week1"`
+	AgingWeek2 int `json:"aging_week2"`
+	AgingMonth int `json:"aging_month"`
+	AgingStale int `json:"aging_stale"`
+
+	Weekly       []WeekBucket        `json:"weekly"`
+	ByPriority   []PriorityInsight   `json:"by_priority"`
 	Sections     []SectionInsight    `json:"sections"`
 	Capabilities []CapabilityInsight `json:"capabilities"`
+}
+
+// WeekBucket is one week of portfolio motion: how much was shown, how much
+// was agreed. A widening gap between the two is the stall signal.
+type WeekBucket struct {
+	WeekStart    string `json:"week_start"`
+	Demonstrated int    `json:"demonstrated"`
+	Confirmed    int    `json:"confirmed"`
+}
+
+// PriorityInsight is the portfolio by the customer's own weighting.
+type PriorityInsight struct {
+	Priority  string `json:"priority"`
+	Total     int    `json:"total"`
+	Confirmed int    `json:"confirmed"`
+	Rejected  int    `json:"rejected"`
 }
 
 // SectionInsight aggregates by section name across engagements. Templates
@@ -132,6 +160,94 @@ func (s *Store) InsightsFor(ctx context.Context, u User) (Insights, error) {
 		in.Sections = append(in.Sections, x)
 	}
 	if err := rows.Err(); err != nil {
+		return Insights{}, err
+	}
+
+	// Responsiveness and the follow-up queue.
+	err = s.db.QueryRowContext(ctx, `WITH `+visible+`
+		SELECT coalesce(round(avg(r.confirmed_at::date - r.demonstrated_on)
+		                      FILTER (WHERE r.confirmed_at IS NOT NULL AND r.demonstrated_on IS NOT NULL
+		                              AND r.customer_confirmation = 'confirmed')), 0),
+		       count(*) FILTER (WHERE pend AND age <= 7),
+		       count(*) FILTER (WHERE pend AND age BETWEEN 8 AND 14),
+		       count(*) FILTER (WHERE pend AND age BETWEEN 15 AND 30),
+		       count(*) FILTER (WHERE pend AND age > 30)
+		  FROM (SELECT r.*, v.status,
+		               (r.demonstrated_on IS NOT NULL AND r.customer_confirmation = 'pending'
+		                AND v.status = 'active')          AS pend,
+		               current_date - r.demonstrated_on  AS age
+		          FROM requirements r JOIN visible v ON v.id = r.poc_id) r`, args...).
+		Scan(&in.AvgDaysToConfirm, &in.AgingWeek1, &in.AgingWeek2, &in.AgingMonth, &in.AgingStale)
+	if err != nil {
+		return Insights{}, fmt.Errorf("insights aging: %w", err)
+	}
+
+	// Twelve weeks of motion; missing weeks are filled with zeroes in Go
+	// (shaping, not storing -- the counts still come from the query).
+	weekOf := map[string]*WeekBucket{}
+	var order []string
+	rows0, err := s.db.QueryContext(ctx, `WITH `+visible+`
+		SELECT kind, to_char(wk, 'YYYY-MM-DD'), n FROM (
+		  SELECT 'demo' AS kind, date_trunc('week', r.demonstrated_on)::date AS wk, count(*) AS n
+		    FROM requirements r JOIN visible v ON v.id = r.poc_id
+		   WHERE r.demonstrated_on >= current_date - 84
+		   GROUP BY 2
+		  UNION ALL
+		  SELECT 'confirm', date_trunc('week', r.confirmed_at)::date, count(*)
+		    FROM requirements r JOIN visible v ON v.id = r.poc_id
+		   WHERE r.customer_confirmation = 'confirmed' AND r.confirmed_at >= now() - interval '84 days'
+		   GROUP BY 2) x
+		 ORDER BY 2`, args...)
+	if err != nil {
+		return Insights{}, fmt.Errorf("insights weekly: %w", err)
+	}
+	defer rows0.Close()
+	for rows0.Next() {
+		var kind, wk string
+		var n int
+		if err := rows0.Scan(&kind, &wk, &n); err != nil {
+			return Insights{}, err
+		}
+		b, ok := weekOf[wk]
+		if !ok {
+			b = &WeekBucket{WeekStart: wk}
+			weekOf[wk] = b
+			order = append(order, wk)
+		}
+		if kind == "demo" {
+			b.Demonstrated = n
+		} else {
+			b.Confirmed = n
+		}
+	}
+	if err := rows0.Err(); err != nil {
+		return Insights{}, err
+	}
+	in.Weekly = []WeekBucket{}
+	for _, wk := range order {
+		in.Weekly = append(in.Weekly, *weekOf[wk])
+	}
+
+	rows1, err := s.db.QueryContext(ctx, `WITH `+visible+`
+		SELECT r.priority, count(*),
+		       count(*) FILTER (WHERE r.customer_confirmation = 'confirmed'),
+		       count(*) FILTER (WHERE r.customer_confirmation = 'rejected')
+		  FROM requirements r JOIN visible v ON v.id = r.poc_id
+		 GROUP BY r.priority
+		 ORDER BY array_position(ARRAY['critical','high','medium','low','unset'], r.priority)`, args...)
+	if err != nil {
+		return Insights{}, fmt.Errorf("insights priority: %w", err)
+	}
+	defer rows1.Close()
+	in.ByPriority = []PriorityInsight{}
+	for rows1.Next() {
+		var x PriorityInsight
+		if err := rows1.Scan(&x.Priority, &x.Total, &x.Confirmed, &x.Rejected); err != nil {
+			return Insights{}, err
+		}
+		in.ByPriority = append(in.ByPriority, x)
+	}
+	if err := rows1.Err(); err != nil {
 		return Insights{}, err
 	}
 

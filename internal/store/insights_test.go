@@ -66,6 +66,15 @@ func TestInsights(t *testing.T) {
 		t.Fatalf("recurring capability missed: %+v", in.Capabilities)
 	}
 
+	// The new aggregates: A's requirement was demonstrated (via confirm it
+	// wasn't -- set demonstrated on B's requirement and leave it pending).
+	if in.AvgDaysToConfirm < 0 {
+		t.Fatalf("avg days negative: %d", in.AvgDaysToConfirm)
+	}
+	if len(in.ByPriority) == 0 {
+		t.Fatal("priority breakdown empty")
+	}
+
 	// An operator who is a member of only B sees only B.
 	invite(t, s, ctx, admin, "op@elastic.co", store.RoleOperator, "")
 	op := register(t, s, ctx, "op@elastic.co")

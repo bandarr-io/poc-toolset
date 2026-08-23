@@ -43,12 +43,65 @@ export function InsightsPanel() {
         where engagements stall: fit that never gets demonstrated, demos that
         never get confirmed.
       </p>
-      <div className="card row" style={{ gap: 28, flexWrap: "wrap" }}>
-        <Big label="Requirements" value={ins.requirements} />
-        <Big label="Elastic meets" value={ins.fit_meets} of={ins.requirements} />
-        <Big label="Demonstrated" value={ins.demonstrated} of={ins.requirements} />
-        <Big label="Customer confirmed" value={ins.confirmed} of={ins.requirements} />
-        {ins.rejected > 0 && <Big label="Rejected" value={ins.rejected} of={ins.requirements} bad />}
+      <div className="card">
+        <div className="row" style={{ gap: 28, flexWrap: "wrap" }}>
+          <Big label="Requirements" value={ins.requirements} />
+          <Big label="Elastic meets" value={ins.fit_meets} of={ins.requirements} />
+          <Big label="Demonstrated" value={ins.demonstrated} of={ins.requirements} />
+          <Big label="Customer confirmed" value={ins.confirmed} of={ins.requirements} />
+          {ins.rejected > 0 && <Big label="Rejected" value={ins.rejected} of={ins.requirements} bad />}
+          {ins.avg_days_to_confirm > 0 && <Big label="Avg days shown→confirmed" value={ins.avg_days_to_confirm} />}
+        </div>
+        <div style={{ marginTop: 14 }}>
+          <FunnelBar label="Elastic meets" value={ins.fit_meets} of={ins.requirements} color="var(--accent)" />
+          <FunnelBar label="Demonstrated" value={ins.demonstrated} of={ins.requirements} color="var(--accent)" />
+          <FunnelBar label="Confirmed" value={ins.confirmed} of={ins.requirements} color="var(--ok)" />
+        </div>
+      </div>
+
+      <h2>The follow-up queue</h2>
+      <p className="muted small">
+        Demonstrated work still awaiting confirmation on active engagements,
+        by how long it has waited. The right-hand buckets are where technical
+        wins quietly die — chase those first.
+      </p>
+      <div className="card row" style={{ gap: 12, flexWrap: "wrap" }}>
+        <AgeBucket label="≤ 1 week" n={ins.aging_week1} tone="ok" />
+        <AgeBucket label="1–2 weeks" n={ins.aging_week2} tone="warn" />
+        <AgeBucket label="2–4 weeks" n={ins.aging_month} tone="warn" />
+        <AgeBucket label="over a month" n={ins.aging_stale} tone="bad" />
+      </div>
+
+      {ins.weekly.length > 1 && (
+        <>
+          <h2>Weekly motion</h2>
+          <p className="muted small">
+            Demonstrations (blue) against confirmations (teal), last 12 weeks.
+            A widening gap means engagements are showing more than customers
+            are agreeing to — the stall signal.
+          </p>
+          <div className="card"><WeeklyChart weeks={ins.weekly} /></div>
+        </>
+      )}
+
+      <h2>By customer priority</h2>
+      <div className="tablewrap card" style={{ padding: 0 }}>
+        <table>
+          <thead>
+            <tr><th>Priority</th><th>Requirements</th><th>Confirmed</th><th>Rejected</th><th>Confirm rate</th></tr>
+          </thead>
+          <tbody>
+            {ins.by_priority.map((p) => (
+              <tr key={p.priority}>
+                <td style={{ textTransform: "capitalize" }}><strong>{p.priority}</strong></td>
+                <td>{p.total}</td>
+                <td>{p.confirmed}</td>
+                <td style={{ color: p.rejected > 0 ? "var(--bad)" : undefined }}>{p.rejected}</td>
+                <td>{pct(p.confirmed, p.total)}%</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
 
       {ins.closed > 0 && (
@@ -132,5 +185,75 @@ function Big({ label, value, of, bad }: { label: string; value: number; of?: num
         {of !== undefined && <span className="muted" style={{ fontSize: 14, fontWeight: 400 }}> / {of}</span>}
       </div>
     </div>
+  );
+}
+
+
+function FunnelBar({ label, value, of, color }: { label: string; value: number; of: number; color: string }) {
+  const w = of > 0 ? Math.max(1, Math.round((100 * value) / of)) : 0;
+  return (
+    <div className="row small" style={{ alignItems: "center", padding: "2px 0" }}>
+      <span className="muted" style={{ width: 110, flexShrink: 0 }}>{label}</span>
+      <div style={{ flexGrow: 1, height: 12, background: "var(--bg-subtle)", borderRadius: 6, overflow: "hidden" }}>
+        <div style={{ width: `${w}%`, height: "100%", background: color, borderRadius: 6, transition: "width 400ms ease" }} />
+      </div>
+      <span style={{ width: 40, textAlign: "right" }}>{value}</span>
+    </div>
+  );
+}
+
+function AgeBucket({ label, n, tone }: { label: string; n: number; tone: "ok" | "warn" | "bad" }) {
+  const dim = n === 0;
+  return (
+    <div style={{
+      padding: "10px 16px", borderRadius: 8, minWidth: 110,
+      background: dim ? "var(--bg-subtle)" : `color-mix(in srgb, var(--${tone}) 12%, var(--bg))`,
+      border: `1px solid ${dim ? "var(--border)" : `color-mix(in srgb, var(--${tone}) 40%, var(--bg))`}`,
+    }}>
+      <div style={{ fontSize: 22, fontWeight: 650, color: dim ? "var(--text-dim)" : undefined }}>{n}</div>
+      <div className="muted" style={{ fontSize: 11 }}>{label}</div>
+    </div>
+  );
+}
+
+/** Hand-rolled SVG (no chart library, per the frontend rule): paired weekly
+ *  bars, demonstrations in Elastic Blue and confirmations in the ok teal. */
+function WeeklyChart({ weeks }: { weeks: { week_start: string; demonstrated: number; confirmed: number }[] }) {
+  const W = 720, H = 150, pad = 24;
+  const max = Math.max(1, ...weeks.map((w) => Math.max(w.demonstrated, w.confirmed)));
+  const group = (W - pad * 2) / weeks.length;
+  const bw = Math.min(18, group / 2.6);
+  const y = (n: number) => H - 22 - ((H - 40) * n) / max;
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} style={{ width: "100%", height: "auto", display: "block" }}
+      role="img" aria-label="Weekly demonstrations and confirmations">
+      {weeks.map((w, i) => {
+        const x0 = pad + i * group + group / 2;
+        return (
+          <g key={w.week_start}>
+            {w.demonstrated > 0 && (
+              <rect x={x0 - bw - 1} y={y(w.demonstrated)} width={bw} rx={2}
+                height={H - 22 - y(w.demonstrated)} fill="var(--accent)" />
+            )}
+            {w.confirmed > 0 && (
+              <rect x={x0 + 1} y={y(w.confirmed)} width={bw} rx={2}
+                height={H - 22 - y(w.confirmed)} fill="var(--ok)" />
+            )}
+            {w.demonstrated > 0 && (
+              <text x={x0 - bw / 2 - 1} y={y(w.demonstrated) - 3} textAnchor="middle"
+                fontSize={9} fill="var(--text-dim)">{w.demonstrated}</text>
+            )}
+            {w.confirmed > 0 && (
+              <text x={x0 + bw / 2 + 1} y={y(w.confirmed) - 3} textAnchor="middle"
+                fontSize={9} fill="var(--text-dim)">{w.confirmed}</text>
+            )}
+            <text x={x0} y={H - 8} textAnchor="middle" fontSize={9} fill="var(--text-dim)">
+              {w.week_start.slice(5)}
+            </text>
+          </g>
+        );
+      })}
+      <line x1={pad} y1={H - 22} x2={W - pad} y2={H - 22} stroke="var(--border)" />
+    </svg>
   );
 }
