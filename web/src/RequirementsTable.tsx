@@ -157,7 +157,7 @@ export default function RequirementsTable({
               <th style={{ width: 130 }}>Shown on</th>
               <th style={{ width: 120 }}>Priority</th>
               <th style={{ width: 130 }}>Teams</th>
-              <th style={{ width: 64 }}>Key</th>
+              <th style={{ width: 76 }} title="Key requirements decide the engagement's pass/fail verdict">Key Req</th>
               <th style={{ width: 110 }}>Customer</th>
               {staff && <th style={{ width: 40 }} />}
             </tr>
@@ -326,8 +326,12 @@ function Row({
         </td>
         <td style={{ textAlign: "center" }}>
           <input type="checkbox" style={{ width: "auto" }} checked={r.is_universal} disabled={ro}
-            title="Decides the engagement outcome"
+            title="Key requirement: part of the agreed pass/fail bar for this engagement"
             onChange={(e) => onSave(r.id, { is_universal: e.target.checked })} />
+          {keyPriorityMismatch(r) && (
+            <span title="Unusual: this requirement decides the outcome but the customer rated it below High. Confirm it really belongs in the pass/fail bar."
+              style={{ color: "var(--warn)", marginLeft: 4, cursor: "help" }}>⚠</span>
+          )}
         </td>
         <td>
           {staff ? (
@@ -374,6 +378,14 @@ function Row({
                   Reviewed by the Elastic team
                 </label>
               )}
+              {keyPriorityMismatch(r) && (
+                <div className="small" style={{ color: "var(--warn)" }}>
+                  This is a key requirement (it decides the pass/fail verdict), but the
+                  customer's priority is {LABEL[r.priority] === "—" ? "unset" : LABEL[r.priority]}.
+                  Key requirements are usually drawn from the customer's High or Critical
+                  items — confirm this one really belongs in the bar.
+                </div>
+              )}
               {r.confirmed_at && (
                 <div className="small muted">
                   Customer confirmation recorded {new Date(r.confirmed_at).toLocaleString()}
@@ -388,6 +400,13 @@ function Row({
       )}
     </>
   );
+}
+
+/** A key requirement the customer rated below High is usually a mistake --
+ * either the priority is stale or the bar includes something they don't
+ * actually insist on. Surfaced as a hint, never enforced. */
+function keyPriorityMismatch(r: Requirement): boolean {
+  return r.is_universal && !["high", "very_high", "critical"].includes(r.priority);
 }
 
 function Field({

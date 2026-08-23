@@ -50,6 +50,13 @@ local filesystem) that keep the deploy target swappable, plus the locked
 architectural decisions. `CLAUDE.md` carries the working agreements and build
 history; `.cursor/plans/` holds the full plan and its reasoning.
 
+## Using the tool
+
+The in-app **Guide** (last item in the navigation rail) is the user manual: the
+three states of a requirement, Key Reqs vs. priority, the engagement lifecycle,
+and who sees what. It renders per role, so customers get their own version.
+This README stays developer-facing.
+
 ## Development
 
 Requires Go 1.27+, Node 20+, and Docker (for local Postgres).

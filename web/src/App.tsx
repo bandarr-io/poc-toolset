@@ -8,6 +8,7 @@ import { icons, type IconName } from "./icons";
 import AdminPanel from "./AdminPanel";
 import ResetPage from "./ResetPage";
 import SearchBox from "./SearchBox";
+import GuidePanel from "./GuidePanel";
 
 /**
  * Layout: a collapsible side rail on the left, content using the full display.
@@ -133,6 +134,10 @@ export default function App() {
               <span className="nav-label">Admin</span>
             </button>
           )}
+          <button aria-current={route === "/guide"} title="How this tool works" onClick={() => navigate("/guide")}>
+            {icons.guide}
+            <span className="nav-label">Guide</span>
+          </button>
 
           {pocId && (
             <>
@@ -177,7 +182,9 @@ export default function App() {
 
       <div className="content">
         <main>
-          {route === "/admin" && user.role === "elastic_admin" ? (
+          {route === "/guide" ? (
+            <GuidePanel user={user} />
+          ) : route === "/admin" && user.role === "elastic_admin" ? (
             <AdminPanel pocs={pocs} selfId={user.id} />
           ) : pocId ? (
             <POCDetail
