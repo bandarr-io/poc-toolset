@@ -65,7 +65,11 @@ Settled during planning. Changing any of these is a re-plan, not a refactor.
   largest sensitivity surface in the product.
 - Access and mutation are logged to `AuditEvent`. "The customer confirmed requirement X
   on date Y" is the record the POC exists to produce.
-- Delete-a-POC is real and complete, not a soft-delete flag.
+- Delete-a-POC is real and complete, not a soft-delete flag: admin-only, typed
+  confirmation on the Access tab, cascades every child row, and removes the
+  evidence objects the SQL cascade cannot reach. The audit trail survives.
+- Engagement membership is managed on the Access tab. The last Elastic member of
+  an engagement cannot be removed; customers get membership from their invite only.
 
 ## Frontend
 
