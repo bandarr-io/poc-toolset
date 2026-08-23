@@ -62,6 +62,7 @@ export interface UseCase {
   additional_notes: string;
   position: number;
   requirement_ids: string[];
+  depth: number;
 }
 
 export type Fit = "unknown" | "meets" | "partial" | "no";

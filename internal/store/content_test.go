@@ -280,3 +280,53 @@ func TestUseCaseRequirementLinks(t *testing.T) {
 		}
 	})
 }
+
+func TestUseCaseRefHierarchy(t *testing.T) {
+	s, ctx, _, op, _, poc := setupPOC(t)
+
+	mk := func(ref, name string) {
+		if _, err := s.CreateUseCase(ctx, op, poc.ID, store.UseCase{Ref: ref, Name: name}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Created deliberately out of order.
+	mk("2.0", "Ops")
+	mk("1.1.1", "Deep point")
+	mk("1.0", "Security")
+	mk("4.5", "Legacy orphan")
+	mk("1.1", "Sub point")
+	mk("1.2", "Second sub")
+	mk("10.0", "Tenth") // numeric sort, not string sort: after 4.5, not after 1.x
+
+	ucs, err := s.ListUseCases(ctx, op, poc.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var got []string
+	for _, uc := range ucs {
+		got = append(got, uc.Ref)
+	}
+	want := []string{"1.0", "1.1", "1.1.1", "1.2", "2.0", "4.5", "10.0"}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("order wrong: got %v want %v", got, want)
+		}
+	}
+
+	depths := map[string]int{}
+	for _, uc := range ucs {
+		depths[uc.Ref] = uc.Depth
+	}
+	for ref, want := range map[string]int{
+		"1.0": 0, "1.1": 1, "1.1.1": 2, "1.2": 1,
+		"2.0": 0,
+		// No "4.0" exists: the legacy ref stays flat rather than floating
+		// indented under nothing.
+		"4.5": 0, "10.0": 0,
+	} {
+		if depths[ref] != want {
+			t.Fatalf("depth of %s: got %d want %d (all: %v)", ref, depths[ref], want, depths)
+		}
+	}
+}

@@ -143,6 +143,11 @@ type UseCase struct {
 	// RequirementIDs are the requirements this use case exercises. Populated on
 	// list/get; written through SetUseCaseRequirements.
 	RequirementIDs []string
+	// Depth is computed from the ref against the other refs in the engagement:
+	// "1.1" sits at depth 1 when a "1.0" (or "1") exists, "1.1.1" at depth 2
+	// when "1.1" exists, and so on. An orphan ref stays at depth 0 -- hierarchy
+	// is opt-in, and legacy numbering renders flat rather than mis-indented.
+	Depth int
 }
 
 // Valid value sets, mirrored by CHECK constraints in migration 00003. Kept here

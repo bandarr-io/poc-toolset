@@ -395,24 +395,36 @@ func (c *doc) useCases() {
 	p := c.pdf
 	for _, uc := range c.d.UseCases {
 		c.rowGuard(18)
-		p.SetFont("Helvetica", "B", 9.5)
+		// Sub-points indent beneath their parent story, mirroring the app.
+		indent := float64(uc.Depth) * 6
+		if indent > 18 {
+			indent = 18
+		}
+		size := 9.5
+		if uc.Depth > 0 {
+			size = 9
+		}
+		p.SetFont("Helvetica", "B", size)
 		c.setText(ink)
 		title := uc.Name
 		if uc.Ref != "" {
 			title = uc.Ref + "  " + uc.Name
 		}
-		p.MultiCell(bodyW, 4.8, c.tr(title), "", "L", false)
+		p.SetX(marginL + indent)
+		p.MultiCell(bodyW-indent, 4.8, c.tr(title), "", "L", false)
 
 		p.SetFont("Helvetica", "", 8.5)
 		c.setText(inkSoft)
 		if uc.ElasticFeatureAlignment != "" {
-			p.MultiCell(bodyW, 4.1, c.tr(clip(uc.ElasticFeatureAlignment, 1400)), "", "L", false)
+			p.SetX(marginL + indent)
+			p.MultiCell(bodyW-indent, 4.1, c.tr(clip(uc.ElasticFeatureAlignment, 1400)), "", "L", false)
 		}
 		if uc.POCExample != "" {
 			p.Ln(1)
 			c.setText(ink)
 			p.SetFont("Helvetica", "I", 8.5)
-			p.MultiCell(bodyW, 4.1, c.tr("Demonstrated as: "+clip(uc.POCExample, 700)), "", "L", false)
+			p.SetX(marginL + indent)
+			p.MultiCell(bodyW-indent, 4.1, c.tr("Demonstrated as: "+clip(uc.POCExample, 700)), "", "L", false)
 		}
 
 		// The link this section exists for: the story tied to the score.

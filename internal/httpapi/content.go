@@ -70,6 +70,7 @@ func publicUseCase(u store.UseCase) map[string]any {
 		"additional_notes":          u.AdditionalNotes,
 		"position":                  u.Position,
 		"requirement_ids":           orEmpty(u.RequirementIDs),
+		"depth":                     u.Depth,
 	}
 }
 

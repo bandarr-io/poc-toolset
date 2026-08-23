@@ -444,7 +444,11 @@ func (s *Store) ListUseCases(ctx context.Context, u User, pocID string) ([]UseCa
 		}
 		out = append(out, uc)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	sortAndDepthUseCases(out)
+	return out, nil
 }
 
 func (s *Store) CreateUseCase(ctx context.Context, u User, pocID string, uc UseCase) (UseCase, error) {

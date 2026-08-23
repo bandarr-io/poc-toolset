@@ -6,6 +6,42 @@ import { api, LABEL, type Requirement, type Section, type UseCase } from "./api"
  * scored requirements exist to back up. The list stays collapsed (one line per
  * story, with its link back to the score); the editor opens one at a time.
  */
+/** "1.0" ≡ [1]; "1.1.2" ≡ [1,1,2]; null when any segment is non-numeric. */
+function refSegments(ref: string): number[] | null {
+  const parts = ref.trim().split(".");
+  const segs: number[] = [];
+  for (const p of parts) {
+    if (!/^\d+$/.test(p)) return null;
+    segs.push(parseInt(p, 10));
+  }
+  if (segs.length > 1 && segs[segs.length - 1] === 0) segs.pop();
+  return segs;
+}
+
+/** Next top-level ref: one past the highest family in use, spelled "N.0". */
+function nextTopRef(ucs: UseCase[]): string {
+  let max = 0;
+  for (const uc of ucs) {
+    const segs = refSegments(uc.ref);
+    if (segs && segs.length >= 1) max = Math.max(max, segs[0]);
+  }
+  return `${max + 1}.0`;
+}
+
+/** Next child ref under a parent: "1.0"→"1.1", "1.1"→"1.1.1", up to 4 segments. */
+function nextChildRef(parent: UseCase, ucs: UseCase[]): string | null {
+  const p = refSegments(parent.ref);
+  if (!p || p.length >= 4) return null;
+  let max = 0;
+  for (const uc of ucs) {
+    const segs = refSegments(uc.ref);
+    if (segs && segs.length === p.length + 1 && p.every((v, i) => segs[i] === v)) {
+      max = Math.max(max, segs[segs.length - 1]);
+    }
+  }
+  return [...p, max + 1].join(".");
+}
+
 export default function UseCasesPanel({
   pocId, canEdit, requirements, sections,
 }: {
@@ -29,12 +65,28 @@ export default function UseCasesPanel({
     return m;
   }, [requirements]);
 
+  async function addSub(parent: UseCase) {
+    const ref = nextChildRef(parent, ucs);
+    if (!ref) return;
+    setErr("");
+    try {
+      const uc = await api.createUseCase(pocId, {
+        name: "New sub-point", ref, position: parent.position,
+      });
+      focusNew.current = uc.id;
+      setOpen(uc.id);
+      await reload();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Could not add sub-point");
+    }
+  }
+
   async function add() {
     setErr("");
     try {
       const uc = await api.createUseCase(pocId, {
         name: "New use case",
-        ref: `4.${ucs.length + 1}`,
+        ref: nextTopRef(ucs),
         position: ucs.length,
       });
       focusNew.current = uc.id;
@@ -81,6 +133,7 @@ export default function UseCasesPanel({
               autoFocus={focusNew.current === uc.id}
               onFocused={() => { focusNew.current = null; }}
               onToggle={() => setOpen(open === uc.id ? null : uc.id)}
+              onAddSub={() => addSub(uc)}
               onChanged={reload}
             />
           ))}
@@ -92,13 +145,14 @@ export default function UseCasesPanel({
 
 function UseCaseCard({
   uc, pocId, canEdit, requirements, sections, reqByID, open, autoFocus,
-  onFocused, onToggle, onChanged,
+  onFocused, onToggle, onAddSub, onChanged,
 }: {
   uc: UseCase; pocId: string; canEdit: boolean;
   requirements: Requirement[]; sections: Section[];
   reqByID: Map<string, Requirement>;
   open: boolean; autoFocus: boolean;
-  onFocused: () => void; onToggle: () => void; onChanged: () => Promise<unknown>;
+  onFocused: () => void; onToggle: () => void; onAddSub: () => void;
+  onChanged: () => Promise<unknown>;
 }) {
   const nameRef = useRef<HTMLInputElement>(null);
   const [filter, setFilter] = useState("");
@@ -124,12 +178,12 @@ function UseCaseCard({
   return (
     <div className="card" style={{ padding: open ? 24 : "12px 24px" }}>
       {/* Collapsed row: the story and its score, one line. */}
-      <div className="row" style={{ cursor: "pointer" }} onClick={onToggle}>
+      <div className="row" style={{ cursor: "pointer", paddingLeft: uc.depth * 22 }} onClick={onToggle}>
         <button className="link" onClick={(e) => { e.stopPropagation(); onToggle(); }}>
           {open ? "▾" : "▸"}
         </button>
-        <span className="muted small" style={{ width: 34 }}>{uc.ref}</span>
-        <strong className="grow">{uc.name}</strong>
+        <span className="muted small" style={{ width: 44 }}>{uc.ref}</span>
+        <strong className="grow" style={uc.depth > 0 ? { fontWeight: 400 } : undefined}>{uc.name}</strong>
         {linked.length === 0 ? (
           <span className="pill">no requirements linked</span>
         ) : (
@@ -145,9 +199,10 @@ function UseCaseCard({
       {open && (
         <div className="stack" style={{ marginTop: 16 }}>
           <div className="row">
-            <div style={{ width: 90 }}>
+            <div style={{ width: 110 }}>
               <label>Ref</label>
               <input defaultValue={uc.ref} readOnly={!canEdit}
+                title="Dotted refs nest: 1.0 is a story, 1.1 a sub-point beneath it, 1.1.1 beneath that."
                 onBlur={(e) => e.target.value !== uc.ref && save({ ref: e.target.value })} />
             </div>
             <div className="grow">
@@ -237,6 +292,7 @@ function UseCaseCard({
 
           {canEdit && (
             <div className="row">
+              <AddSubButton uc={uc} onAddSub={onAddSub} />
               {promoted ? (
                 <span className="small" style={{ color: "var(--ok)" }}>Added to the shared library.</span>
               ) : (
@@ -255,5 +311,16 @@ function UseCaseCard({
         </div>
       )}
     </div>
+  );
+}
+
+function AddSubButton({ uc, onAddSub }: { uc: UseCase; onAddSub: () => void }) {
+  const segs = refSegments(uc.ref);
+  if (!segs || segs.length >= 4) return null;
+  return (
+    <button onClick={onAddSub}
+      title="Creates a nested point beneath this one, numbered automatically">
+      + Sub-point
+    </button>
   );
 }
