@@ -120,6 +120,18 @@ func (a *API) patchDemo(w http.ResponseWriter, r *http.Request) {
 		EntityType: "demo", EntityID: d.ID,
 		Detail: map[string]any{"requirements": len(d.RequirementIDs)}, IP: a.clientIP(r),
 	})
+	if action == "demo.delivered" {
+		// One line per covered requirement, so each requirement's own history
+		// shows how its demonstrated_on came to be -- delivery is the main
+		// path that stamps it, and it must not be invisible there.
+		for _, reqID := range d.RequirementIDs {
+			a.audit(r.Context(), store.AuditEntry{
+				ActorID: u.ID, ActorEmail: u.Email, POCID: pocID,
+				Action: "requirement.demonstrated", EntityType: "requirement", EntityID: reqID,
+				Detail: map[string]any{"via_demo": d.Title}, IP: a.clientIP(r),
+			})
+		}
+	}
 	writeJSON(w, http.StatusOK, publicDemo(d))
 }
 

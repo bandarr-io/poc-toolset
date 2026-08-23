@@ -2,8 +2,11 @@ package httpapi
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/bandarr-io/poc-toolset/internal/store"
@@ -319,6 +322,10 @@ func (a *API) patchRequirement(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pocID := r.PathValue("id")
+	// The old row is fetched first so the audit entry can say what changed,
+	// not merely that something did. Best-effort: history must never block
+	// the edit itself.
+	oldReq, _ := a.store.GetRequirement(r.Context(), u, pocID, r.PathValue("reqID"))
 	out, err := a.store.UpdateRequirement(r.Context(), u, pocID, r.PathValue("reqID"), store.RequirementInput{
 		ExpectedUpdatedAt: req.ExpectedUpdatedAt,
 		SectionID:         req.SectionID, Capability: req.Capability, Description: req.Description,
@@ -333,9 +340,51 @@ func (a *API) patchRequirement(w http.ResponseWriter, r *http.Request) {
 	}
 	a.audit(r.Context(), store.AuditEntry{
 		ActorID: u.ID, ActorEmail: u.Email, POCID: pocID, Action: "requirement.update",
-		EntityType: "requirement", EntityID: out.ID, IP: a.clientIP(r),
+		EntityType: "requirement", EntityID: out.ID,
+		Detail: map[string]any{"changes": requirementChanges(oldReq, out)}, IP: a.clientIP(r),
 	})
 	writeJSON(w, http.StatusOK, PublicRequirement(u, out))
+}
+
+// requirementChanges diffs two versions of a requirement into
+// {field: [old, new]} for the audit detail -- the raw material of the
+// field-level history. Prose is truncated: the history answers "who changed
+// fit and when", not "diff the essay". Position is skipped as reorder noise.
+func requirementChanges(o, n store.Requirement) map[string][2]string {
+	ch := map[string][2]string{}
+	add := func(field, ov, nv string) {
+		if ov != nv {
+			ch[field] = [2]string{clip(ov), clip(nv)}
+		}
+	}
+	date := func(t sql.NullTime) string {
+		if !t.Valid {
+			return ""
+		}
+		return t.Time.Format("2006-01-02")
+	}
+	add("capability", o.Capability, n.Capability)
+	add("description", o.Description, n.Description)
+	add("internal notes", o.ElasticOnlyNotes, n.ElasticOnlyNotes)
+	add("fit", o.Fit, n.Fit)
+	add("demonstrable", o.Demonstrable, n.Demonstrable)
+	add("demo plan", o.DemoPlan, n.DemoPlan)
+	add("demonstrated on", date(o.DemonstratedOn), date(n.DemonstratedOn))
+	add("reviewed internally", fmt.Sprintf("%t", o.ReviewedInternal), fmt.Sprintf("%t", n.ReviewedInternal))
+	add("priority", o.Priority, n.Priority)
+	add("key requirement", fmt.Sprintf("%t", o.IsUniversal), fmt.Sprintf("%t", n.IsUniversal))
+	add("teams", strings.Join(o.TeamCodes, ", "), strings.Join(n.TeamCodes, ", "))
+	if o.SectionID != n.SectionID && o.SectionID != "" {
+		ch["section"] = [2]string{"", "moved"}
+	}
+	return ch
+}
+
+func clip(s string) string {
+	if len(s) > 80 {
+		return s[:77] + "..."
+	}
+	return s
 }
 
 func (a *API) deleteRequirement(w http.ResponseWriter, r *http.Request) {
@@ -487,4 +536,15 @@ func (a *API) deleteThing(w http.ResponseWriter, r *http.Request, kind, id strin
 		EntityType: kind, EntityID: id, IP: a.clientIP(r),
 	})
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// requirementHistory serves one requirement's audit trail -- staff only.
+func (a *API) requirementHistory(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFrom(r.Context())
+	events, err := a.store.RequirementHistory(r.Context(), u, r.PathValue("id"), r.PathValue("reqID"))
+	if err != nil {
+		writeStoreErr(w, err, "could not load history")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"events": events})
 }

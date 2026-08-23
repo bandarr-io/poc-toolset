@@ -454,6 +454,9 @@ export const api = {
   portfolio: () => get<{ pocs: PortfolioPOC[] }>("/api/portfolio").then((r) => r.pocs ?? []),
   setPOCStatus: (id: string, status: string) => patch<POC>(`/api/pocs/${id}`, { status }),
 
+  requirementHistory: (poc: string, req: string) =>
+    get<{ events: AuditRow[] }>(`/api/pocs/${poc}/requirements/${req}/history`)
+      .then((r) => r.events ?? []),
   listAudit: (q: string, before?: number) =>
     get<{ events: AuditRow[] }>(
       `/api/audit?q=${encodeURIComponent(q)}` + (before ? `&before=${before}` : ""),

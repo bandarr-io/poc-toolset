@@ -5,6 +5,7 @@ import {
   type Confirmation, type Requirement, type Section, type Team, type User,
 } from "./api";
 import Comments from "./Comments";
+import { type AuditRow } from "./api";
 import EvidencePanel from "./EvidencePanel";
 
 /**
@@ -394,6 +395,7 @@ function Row({
               <EvidencePanel pocId={pocId} requirementId={r.id} canEdit={staff} />
               <Comments pocId={pocId} requirementId={r.id} user={user} />
               {staff && <AddToLibrary pocId={pocId} requirementId={r.id} />}
+              {staff && <History pocId={pocId} requirementId={r.id} />}
             </div>
           </td>
         </tr>
@@ -471,4 +473,69 @@ function AddToLibrary({ pocId, requirementId }: { pocId: string; requirementId: 
       {err && <span className="small" style={{ color: "var(--bad)" }}>{err}</span>}
     </div>
   );
+}
+
+
+/**
+ * The requirement's own audit trail: who changed which field from what to
+ * what, when it was demonstrated and via which demo, and confirmations.
+ * Staff only -- the trail names internal-note edits. Loaded on demand.
+ */
+function History({ pocId, requirementId }: { pocId: string; requirementId: string }) {
+  const [events, setEvents] = useState<AuditRow[] | null>(null);
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    if (open && events === null) {
+      api.requirementHistory(pocId, requirementId).then(setEvents).catch(() => setEvents([]));
+    }
+  }, [open, events, pocId, requirementId]);
+
+  if (!open) {
+    return (
+      <button className="small" style={{ alignSelf: "flex-start" }} onClick={() => setOpen(true)}>
+        History
+      </button>
+    );
+  }
+  return (
+    <div>
+      <div className="small muted" style={{ textTransform: "uppercase", letterSpacing: 1, fontSize: 10, marginBottom: 6 }}>
+        Change history
+      </div>
+      {events === null ? (
+        <p className="muted small">Loading…</p>
+      ) : events.length === 0 ? (
+        <p className="muted small">No recorded changes yet — history starts when a field changes.</p>
+      ) : (
+        events.map((e) => (
+          <div className="row small" key={e.id} style={{ padding: "2px 0", alignItems: "baseline" }}>
+            <span className="muted" style={{ whiteSpace: "nowrap" }}>
+              {new Date(e.occurred_at).toLocaleString()}
+            </span>
+            <span className="muted">{e.actor_email}</span>
+            <span className="grow">{historyLine(e)}</span>
+          </div>
+        ))
+      )}
+    </div>
+  );
+}
+
+function historyLine(e: AuditRow): string {
+  const d = e.detail ?? {};
+  switch (e.action) {
+    case "requirement.confirm":
+      return `confirmation set to ${String(d.confirmation ?? "?")}`;
+    case "requirement.demonstrated":
+      return `demonstrated via demo “${String(d.via_demo ?? "?")}”`;
+    case "requirement.update": {
+      const ch = (d.changes ?? {}) as Record<string, [string, string]>;
+      const parts = Object.entries(ch).map(([field, [from, to]]) =>
+        from === "" ? `${field} set to “${to}”` : to === "" ? `${field} cleared (was “${from}”)` : `${field}: “${from}” → “${to}”`);
+      return parts.length ? parts.join(" · ") : "edited (details not recorded before change tracking)";
+    }
+    default:
+      return e.action.replace("requirement.", "");
+  }
 }

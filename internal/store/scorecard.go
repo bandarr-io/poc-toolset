@@ -297,3 +297,36 @@ func (s *Store) ListActivity(ctx context.Context, u User, pocID string, since ti
 	}
 	return out, rows.Err()
 }
+
+// RequirementHistory returns one requirement's audit trail, newest first:
+// field changes with old and new values, confirmations, and demonstration
+// stamps from demo delivery. Staff only, like the activity feed -- the trail
+// names internal-note edits that have no business in a customer view.
+func (s *Store) RequirementHistory(ctx context.Context, u User, pocID, reqID string) ([]AuditRow, error) {
+	if err := s.canRead(ctx, u, pocID); err != nil {
+		return nil, err
+	}
+	if !u.Role.IsElastic() {
+		return nil, ErrNotAllowed
+	}
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT id, occurred_at, actor_email, action, detail
+		  FROM audit_events
+		 WHERE poc_id = $1 AND entity_type = 'requirement' AND entity_id = $2
+		 ORDER BY id DESC
+		 LIMIT 100`, pocID, reqID)
+	if err != nil {
+		return nil, fmt.Errorf("requirement history: %w", err)
+	}
+	defer rows.Close()
+
+	out := []AuditRow{}
+	for rows.Next() {
+		var e AuditRow
+		if err := rows.Scan(&e.ID, &e.OccurredAt, &e.ActorEmail, &e.Action, &e.Detail); err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
