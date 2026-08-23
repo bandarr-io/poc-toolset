@@ -126,14 +126,18 @@ if it fails, tenancy is broken, whatever else passes.
   nowhere else. It takes the viewer so the rule lives in one function.
 - Teams belong to a POC. There are no global team codes.
 - The frontend is plain React. No component library, no EUI -- a deliberate choice.
-- The visual system is a Warp-derived reference (see the token block at the top of
-  `web/src/styles.css`): obsidian canvas, surfaces stepped by hex value instead of
-  shadows, pill buttons (33px), pill tags (50px, uppercase 10px), and violet
-  (#cbb0f7) used only for links, focus, and accents -- never a filled CTA. Two
-  deliberate deviations, documented in the stylesheet header: status colors stay
-  chromatic because state is data, and Matter is substituted with bundled Inter.
-- Dark-only. Do not reintroduce a light theme without a sanctioned light variant
-  of the design reference.
+- The visual system is the official Elastic brand palette, applied per the
+  `elastic-colors` skill (~/.claude/skills/elastic-colors): white/Light Gray
+  dominant content, Elastic Blue (#0B64DD) as the largest colored share (primary
+  buttons, links, focus, accents), Developer Blue (#101C3F) as the one dark/bold
+  section (the rail, with Light Teal as its active accent), and the brights as
+  small pops only. The palette has no green or red, so semantic states map:
+  Light Teal = ok/confirmed, Yellow = warn/pending, Pink = bad/rejected. Tints
+  derive from palette values via color-mix -- never foreign hexes. All values
+  live in the token block at the top of `web/src/styles.css`; components
+  reference only semantic aliases.
+- Light-led, single theme, per the brand's color ratios. The old Warp dark theme
+  is retired.
 - Layout: a collapsible left side rail (state in localStorage) with full-width
   content -- a deliberate user override of the reference's top-bar-only rule. The
   active tab lives in the route (`#/pocs/:id/:tab`), so sidebar links are real

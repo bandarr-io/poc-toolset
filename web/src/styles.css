@@ -1,34 +1,39 @@
 /*
- * Warp-derived design system: obsidian canvas, achromatic surfaces stepped by
- * hex value rather than shadow, typography carrying hierarchy, and a single
- * violet used only as functional punctuation -- links, focus, accents.
+ * Elastic brand palette, applied per the elastic-colors skill:
  *
- * Deliberate deviations from the reference, both functional:
- *   - confirmed / rejected / pending keep muted green / red / amber. Status is
- *     data, not decoration; a scorecard with gray-only states fails its job.
- *   - Matter is substituted with bundled Inter (the reference's own fallback);
- *     CONSTRAINTS.md forbids external font hosts.
+ *   - White and Light Gray dominate: the content area is light-led.
+ *   - Elastic Blue (#0B64DD) is the largest colored share: primary actions,
+ *     links, focus, active accents.
+ *   - Developer Blue (#101C3F) is the one dark/bold section: the side rail.
+ *   - The brights are small accent pops only. The palette has no green or red,
+ *     so semantic states map onto it: Light Teal = confirmed/ok,
+ *     Yellow = pending/warn, Pink = rejected/danger.
+ *   - Tints for borders and fills are derived from palette colors via
+ *     color-mix, never eyeballed foreign hexes.
+ *
+ * Component code references only the semantic aliases (--text, --ok, --bad…),
+ * so a future palette change is again confined to this block.
  */
 
 :root {
-  /* -------- Warp tokens */
-  --color-obsidian: #000000;
-  --color-graphite: #121212;
-  --color-onyx: #1e1e1d;
-  --color-carbon: #333333;
-  --color-slate-deep: #40403f;
-  --color-bone: #faf9f6;
-  --color-ash-light: #e3e2e0;
-  --color-ash-mid: #b4b4b2;
-  --color-ash: #868684;
-  --color-iron: #666469;
-  --color-ink: #080808;
-  --color-violet: #cbb0f7;
+  /* -------- Elastic brand values (exact, from the skill) */
+  --elastic-blue: #0b64dd;
+  --light-teal: #48efcf;
+  --light-poppy: #ff957d;
+  --pink: #f04e98;
+  --yellow: #fec514;
+  --midnight: #153385;
+  --developer-blue: #101c3f;
+  --light-gray: #f5f7fa;
+  --white: #ffffff;
+  --dark-ink: #1c1e23;
+  --ink: #343741;
 
-  /* Muted functional status colors -- quiet enough for the obsidian canvas. */
-  --status-ok: #7fd4a8;
-  --status-warn: #d9b96a;
-  --status-bad: #e8867c;
+  /* -------- derived tints (color-mix of palette values only) */
+  --hairline: color-mix(in srgb, var(--ink) 14%, var(--white));
+  --hairline-strong: color-mix(in srgb, var(--ink) 26%, var(--white));
+  --ink-soft: color-mix(in srgb, var(--ink) 62%, var(--white));
+  --ink-faint: color-mix(in srgb, var(--ink) 40%, var(--white));
 
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -41,20 +46,20 @@
   --page-max-width: 1200px;
   --card-padding: 24px;
 
-  /* -------- legacy aliases: existing components reference these names */
-  --bg: var(--color-obsidian);
-  --bg-subtle: var(--color-graphite);
-  --bg-raised: var(--color-onyx);
-  --border: var(--color-onyx);
-  --border-strong: var(--color-carbon);
-  --text: var(--color-bone);
-  --text-dim: var(--color-ash);
-  --accent: var(--color-violet);
-  --accent-fg: var(--color-ink);
-  --ok: var(--status-ok);
-  --warn: var(--status-warn);
-  --bad: var(--status-bad);
-  --universal: var(--color-violet);
+  /* -------- semantic aliases: what components actually reference */
+  --bg: var(--white);
+  --bg-subtle: var(--light-gray);
+  --bg-raised: var(--white);
+  --border: var(--hairline);
+  --border-strong: var(--hairline-strong);
+  --text: var(--dark-ink);
+  --text-dim: var(--ink-soft);
+  --accent: var(--elastic-blue);
+  --accent-fg: var(--white);
+  --ok: color-mix(in srgb, var(--light-teal) 55%, var(--midnight));
+  --warn: color-mix(in srgb, var(--yellow) 62%, var(--dark-ink));
+  --bad: color-mix(in srgb, var(--pink) 78%, var(--dark-ink));
+  --universal: var(--elastic-blue);
   --radius: var(--radius-inputs);
   --mono: var(--font-mono);
 }
@@ -63,8 +68,8 @@
 
 body {
   margin: 0;
-  background: var(--color-obsidian);
-  color: var(--color-bone);
+  background: var(--bg-subtle);
+  color: var(--text);
   font-family: var(--font-sans);
   font-size: 14px;
   line-height: 1.25;
@@ -72,10 +77,10 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-a { color: var(--color-violet); text-decoration: none; }
+a { color: var(--elastic-blue); text-decoration: none; }
 a:hover { text-decoration: underline; }
 
-::selection { background: var(--color-slate-deep); color: var(--color-bone); }
+::selection { background: color-mix(in srgb, var(--elastic-blue) 22%, var(--white)); }
 
 /* ---------------------------------------------------------------- controls */
 
@@ -83,90 +88,92 @@ button {
   font: inherit;
   letter-spacing: -0.14px;
   padding: 7px 18px;
-  border: 1px solid var(--color-carbon);
-  background: transparent;
-  color: var(--color-ash-mid);
+  border: 1px solid var(--hairline-strong);
+  background: var(--white);
+  color: var(--ink);
   border-radius: var(--radius-buttons);
   cursor: pointer;
   transition: border-color 150ms ease, color 150ms ease, background 150ms ease;
 }
-button:hover { border-color: var(--color-ash-mid); color: var(--color-bone); }
+button:hover { border-color: var(--elastic-blue); color: var(--elastic-blue); }
 
-/* The system has no chromatic CTA: the primary action is a filled bone pill. */
+/* Elastic Blue is the brand's primary action color. */
 button.primary {
-  background: var(--color-bone);
-  color: var(--color-ink);
-  border-color: var(--color-bone);
+  background: var(--elastic-blue);
+  color: var(--white);
+  border-color: var(--elastic-blue);
   font-weight: 600;
 }
-button.primary:hover { background: var(--color-ash-light); border-color: var(--color-ash-light); color: var(--color-ink); }
+button.primary:hover {
+  background: var(--midnight);
+  border-color: var(--midnight);
+  color: var(--white);
+}
 
-button.danger:hover { border-color: var(--status-bad); color: var(--status-bad); }
+button.danger { color: var(--bad); }
+button.danger:hover { border-color: var(--bad); color: var(--bad); }
 
 button.link {
   border: none;
   background: none;
-  color: var(--color-ash);
+  color: var(--elastic-blue);
   padding: 2px 6px;
   border-radius: 7px;
 }
-button.link:hover { color: var(--color-bone); background: none; }
+button.link:hover { color: var(--midnight); background: none; }
+button.link.danger { color: var(--bad); }
 
-button:disabled { opacity: 0.4; cursor: not-allowed; }
+button:disabled { opacity: 0.45; cursor: not-allowed; }
 
 input, select, textarea {
   font: inherit;
   letter-spacing: -0.14px;
   padding: 6px 10px;
-  border: 1px solid var(--color-carbon);
-  background: var(--color-graphite);
-  color: var(--color-bone);
+  border: 1px solid var(--hairline-strong);
+  background: var(--white);
+  color: var(--dark-ink);
   border-radius: var(--radius-inputs);
   width: 100%;
   transition: border-color 150ms ease;
 }
-input::placeholder, textarea::placeholder { color: var(--color-iron); }
-input:hover, select:hover, textarea:hover { border-color: var(--color-slate-deep); }
+input::placeholder, textarea::placeholder { color: var(--ink-faint); }
+input:hover, select:hover, textarea:hover { border-color: var(--ink-faint); }
 input:focus, select:focus, textarea:focus {
   outline: none;
-  border-color: var(--color-violet);
+  border-color: var(--elastic-blue);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--elastic-blue) 22%, transparent);
 }
-input[type="checkbox"] { accent-color: var(--color-violet); }
+input[type="checkbox"] { accent-color: var(--elastic-blue); }
 textarea { resize: vertical; min-height: 60px; line-height: 1.38; }
 
 label {
   display: block;
   font-size: 10px;
-  font-weight: 400;
+  font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 1px;
-  color: var(--color-ash);
+  color: var(--ink-soft);
   margin-bottom: 6px;
 }
 
-/* Checkbox/radio rows are content, not field captions: restore body styling.
-   Without this, requirement names in the demo and use-case pickers render as
-   10px uppercase eyebrow text. */
+/* Checkbox/radio rows are content, not field captions. */
 label.row {
   display: flex;
   font-size: 14px;
   font-weight: 400;
   text-transform: none;
   letter-spacing: -0.14px;
-  color: var(--color-bone);
+  color: var(--dark-ink);
   margin-bottom: 0;
   cursor: pointer;
 }
-
-/* ---------------------------------------------------------------- layout */
 
 /* ---------------------------------------------------------------- shell */
 
 .shell { display: flex; min-height: 100vh; }
 
-/* The side rail: obsidian on obsidian, separated by a hairline, collapsible.
-   (The Warp reference is top-bar-only; the sidebar is a deliberate layout
-   override -- it keeps the reference's surface and type language.) */
+/* The rail is the brand's dark/bold section: Developer Blue, white type,
+   Light Teal as the active accent pop. */
 aside.side {
   width: 224px;
   flex-shrink: 0;
@@ -175,8 +182,7 @@ aside.side {
   position: sticky;
   top: 0;
   height: 100vh;
-  background: var(--color-obsidian);
-  border-right: 1px solid var(--color-onyx);
+  background: var(--developer-blue);
   transition: width 150ms ease, transform 150ms ease;
   overflow: hidden;
 }
@@ -189,16 +195,13 @@ aside.side.collapsed { width: 52px; }
   padding: 16px 14px 20px 15px;
   white-space: nowrap;
 }
-
 .side-head .brand {
   font-weight: 600;
   font-size: 14px;
   letter-spacing: -0.14px;
-  color: var(--color-bone);
+  color: var(--white);
 }
 
-/* The brand glyph doubles as the collapse toggle: a 2x2 violet grid that dims
-   at rest and brightens on hover, echoing the reference's product-mark motif. */
 button.glyph {
   position: relative;
   width: 22px;
@@ -217,10 +220,10 @@ button.glyph::before {
   width: 6px;
   height: 6px;
   border-radius: 1.5px;
-  background: var(--color-violet);
-  box-shadow: 8px 0 0 0 var(--color-violet), 0 8px 0 0 var(--color-violet),
-              8px 8px 0 0 var(--color-violet);
-  opacity: 0.75;
+  background: var(--light-teal);
+  box-shadow: 8px 0 0 0 var(--light-teal), 0 8px 0 0 var(--light-teal),
+              8px 8px 0 0 var(--light-teal);
+  opacity: 0.8;
   transition: opacity 150ms ease;
 }
 button.glyph:hover::before { opacity: 1; }
@@ -235,142 +238,147 @@ button.glyph:hover::before { opacity: 1; }
   border-radius: 7px;
   text-align: left;
   padding: 7px 10px;
-  color: var(--color-ash);
+  color: color-mix(in srgb, var(--white) 68%, var(--developer-blue));
   font-size: 14px;
   letter-spacing: -0.14px;
   white-space: nowrap;
   border-left: 2px solid transparent;
 }
 .side-nav button svg { flex-shrink: 0; opacity: 0.85; }
-
-/* Collapsed: an icon-only rail. Navigation stays available; labels and the
-   switcher yield to the strip. */
+.side-nav button:hover {
+  color: var(--white);
+  background: color-mix(in srgb, var(--white) 8%, var(--developer-blue));
+}
+.side-nav button[aria-current="true"] {
+  color: var(--white);
+  font-weight: 600;
+  background: color-mix(in srgb, var(--white) 10%, var(--developer-blue));
+  border-left-color: var(--light-teal);
+}
 aside.side.collapsed .side-nav { padding: 0 7px; }
 aside.side.collapsed .side-nav button { justify-content: center; padding: 8px 0; }
 aside.side.collapsed .nav-label { display: none; }
 
-/* The quick engagement switcher. A dropdown rather than a list of links, so
-   the rail stays the same size no matter how many engagements exist. */
-.side-switch {
-  margin: 2px 2px 8px;
-  width: calc(100% - 4px);
-  background: var(--color-graphite);
-  border-color: var(--color-onyx);
-  font-size: 13px;
-}
-.side-nav button:hover { color: var(--color-ash-light); background: var(--color-graphite); }
-.side-nav button[aria-current="true"] {
-  color: var(--color-bone);
-  font-weight: 600;
-  background: var(--color-graphite);
-  border-left-color: var(--color-violet);
-}
 .side-label {
   font-size: 10px;
   text-transform: uppercase;
   letter-spacing: 1px;
-  color: var(--color-iron);
+  color: color-mix(in srgb, var(--white) 45%, var(--developer-blue));
   padding: 18px 12px 6px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
+.side-switch {
+  margin: 2px 2px 8px;
+  width: calc(100% - 4px);
+  background: color-mix(in srgb, var(--white) 8%, var(--developer-blue));
+  border-color: color-mix(in srgb, var(--white) 18%, var(--developer-blue));
+  color: var(--white);
+  font-size: 13px;
+}
+
 .side-foot {
   margin-top: auto;
   padding: 14px 18px 18px;
-  border-top: 1px solid var(--color-onyx);
+  border-top: 1px solid color-mix(in srgb, var(--white) 14%, var(--developer-blue));
   white-space: nowrap;
 }
-.side-foot .who { font-size: 12px; color: var(--color-ash-mid); margin-bottom: 10px; }
-.side-foot button { font-size: 12px; padding: 5px 14px; }
+.side-foot .who { font-size: 12px; color: color-mix(in srgb, var(--white) 70%, var(--developer-blue)); margin-bottom: 10px; }
+.side-foot .who .muted { color: color-mix(in srgb, var(--white) 45%, var(--developer-blue)); }
+.side-foot button {
+  font-size: 12px;
+  padding: 5px 14px;
+  background: none;
+  border-color: color-mix(in srgb, var(--white) 30%, var(--developer-blue));
+  color: color-mix(in srgb, var(--white) 80%, var(--developer-blue));
+}
+.side-foot button:hover { border-color: var(--light-teal); color: var(--white); }
 
 .content { flex: 1; min-width: 0; }
 
 main {
   padding: 28px 32px 64px;
-  /* Full-width layout: the content uses the whole display. */
   max-width: none;
 }
 
 /* ---------------------------------------------------------------- surfaces */
 
 .card {
-  border: 1px solid var(--color-onyx);
+  border: 1px solid var(--hairline);
   border-radius: var(--radius-cards);
-  background: var(--color-graphite);
+  background: var(--white);
   padding: var(--card-padding);
   margin-bottom: 16px;
 }
 
 .row { display: flex; gap: 10px; align-items: center; }
 .grow { flex: 1; }
-.muted { color: var(--color-ash); }
+.muted { color: var(--ink-soft); }
 .small { font-size: 12px; letter-spacing: 0.12px; }
 .stack > * + * { margin-top: 14px; }
 
 h1 {
   font-size: 24px;
-  font-weight: 400;
+  font-weight: 600;
   letter-spacing: -0.29px;
   line-height: 1.19;
   margin: 0 0 4px;
-  color: var(--color-bone);
+  color: var(--dark-ink);
 }
 h2 {
   font-size: 18px;
-  font-weight: 400;
+  font-weight: 600;
   letter-spacing: -0.18px;
   line-height: 1.2;
   margin: 32px 0 12px;
-  color: var(--color-ash-light);
+  color: var(--dark-ink);
 }
 
 /* ---------------------------------------------------------------- tables */
 
 .tablewrap {
   overflow-x: auto;
-  border: 1px solid var(--color-onyx);
+  border: 1px solid var(--hairline);
   border-radius: 10px;
-  background: var(--color-graphite);
+  background: var(--white);
 }
 table { border-collapse: collapse; width: 100%; min-width: 1000px; }
 th, td {
   text-align: left;
   padding: 8px 10px;
-  border-bottom: 1px solid var(--color-onyx);
+  border-bottom: 1px solid var(--hairline);
   vertical-align: middle;
 }
 th {
-  background: var(--color-graphite);
+  background: var(--light-gray);
   font-size: 10px;
-  font-weight: 400;
+  font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 1px;
-  color: var(--color-ash);
+  color: var(--ink-soft);
   position: sticky;
   top: 0;
   z-index: 5;
 }
 tbody tr { transition: background 150ms ease; }
-tbody tr:hover { background: var(--color-onyx); }
+tbody tr:hover { background: var(--light-gray); }
 tbody tr:last-child td { border-bottom: none; }
 td input, td select {
   border-color: transparent;
   background: transparent;
   border-radius: var(--radius-inputs);
-  /* Table cells are width-constrained; the standalone control padding eats the
-     text ("Meets" truncating to "Meet"). */
   padding: 5px 4px;
 }
-td input:hover, td select:hover { border-color: var(--color-carbon); }
+td input:hover, td select:hover { border-color: var(--hairline-strong); background: var(--white); }
 
 tr.section-head td {
-  background: var(--color-onyx);
+  background: var(--light-gray);
   font-weight: 600;
   font-size: 13px;
-  color: var(--color-ash-light);
-  border-top: 1px solid var(--color-carbon);
+  color: var(--dark-ink);
+  border-top: 1px solid var(--hairline-strong);
 }
 
 /* ---------------------------------------------------------------- pills */
@@ -381,36 +389,52 @@ tr.section-head td {
   padding: 3px 12px;
   border-radius: var(--radius-tags);
   font-size: 10px;
-  font-weight: 400;
+  font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 1px;
-  border: 1px solid var(--color-carbon);
-  color: var(--color-ash-mid);
-  background: transparent;
+  border: 1px solid var(--hairline-strong);
+  color: var(--ink-soft);
+  background: var(--white);
 }
-.pill.ok { color: var(--status-ok); border-color: color-mix(in srgb, var(--status-ok) 45%, transparent); }
-.pill.warn { color: var(--status-warn); border-color: color-mix(in srgb, var(--status-warn) 45%, transparent); }
-.pill.bad { color: var(--status-bad); border-color: color-mix(in srgb, var(--status-bad) 45%, transparent); }
-.pill.universal { color: var(--color-violet); border-color: color-mix(in srgb, var(--color-violet) 45%, transparent); }
+.pill.ok {
+  color: var(--ok);
+  border-color: color-mix(in srgb, var(--light-teal) 70%, var(--midnight));
+  background: color-mix(in srgb, var(--light-teal) 18%, var(--white));
+}
+.pill.warn {
+  color: var(--warn);
+  border-color: color-mix(in srgb, var(--yellow) 75%, var(--dark-ink));
+  background: color-mix(in srgb, var(--yellow) 18%, var(--white));
+}
+.pill.bad {
+  color: var(--bad);
+  border-color: color-mix(in srgb, var(--pink) 65%, var(--white));
+  background: color-mix(in srgb, var(--pink) 12%, var(--white));
+}
+.pill.universal {
+  color: var(--elastic-blue);
+  border-color: color-mix(in srgb, var(--elastic-blue) 55%, var(--white));
+  background: color-mix(in srgb, var(--elastic-blue) 8%, var(--white));
+}
 
 .err {
-  border: 1px solid color-mix(in srgb, var(--status-bad) 50%, transparent);
-  color: var(--status-bad);
+  border: 1px solid color-mix(in srgb, var(--pink) 55%, var(--white));
+  color: var(--bad);
   padding: 10px 14px;
   border-radius: 10px;
   margin-bottom: 14px;
-  background: color-mix(in srgb, var(--status-bad) 7%, transparent);
+  background: color-mix(in srgb, var(--pink) 8%, var(--white));
   font-size: 13px;
 }
 
-.saving { font-size: 11px; color: var(--color-iron); font-family: var(--font-mono); }
+.saving { font-size: 11px; color: var(--ink-faint); font-family: var(--font-mono); }
 
 /* ---------------------------------------------------------------- auth */
 
 .auth { max-width: 360px; margin: 14vh auto 0; padding: 0 24px; }
 .auth h1 {
   font-size: 32px;
-  font-weight: 400;
+  font-weight: 600;
   letter-spacing: -0.64px;
   line-height: 1.15;
 }
@@ -421,18 +445,17 @@ tr.section-head td {
   height: 10px;
   margin-right: 12px;
   border-radius: 2px;
-  box-shadow: 6px 0 0 0 var(--color-violet), 0 6px 0 0 var(--color-violet),
-              6px 6px 0 0 var(--color-violet);
-  background: var(--color-violet);
+  box-shadow: 6px 0 0 0 var(--elastic-blue), 0 6px 0 0 var(--elastic-blue),
+              6px 6px 0 0 var(--elastic-blue);
+  background: var(--elastic-blue);
   transform: translateY(-6px) scale(0.62);
 }
 .auth .card { padding: 28px; }
-.auth button.link { color: var(--color-violet); }
-.auth button.link:hover { color: var(--color-bone); }
+.auth button.link { color: var(--elastic-blue); }
+.auth button.link:hover { color: var(--midnight); }
 
 /* ---------------------------------------------------------------- misc */
 
-/* An anchor styled as the primary pill, for downloads the browser must handle. */
 .button-link {
   display: inline-block;
   font: inherit;
@@ -440,31 +463,31 @@ tr.section-head td {
   font-size: 14px;
   letter-spacing: -0.14px;
   padding: 8px 20px;
-  border: 1px solid var(--color-bone);
-  background: var(--color-bone);
-  color: var(--color-ink);
+  border: 1px solid var(--elastic-blue);
+  background: var(--elastic-blue);
+  color: var(--white);
   border-radius: var(--radius-buttons);
   text-decoration: none;
   transition: background 150ms ease;
 }
-.button-link:hover { background: var(--color-ash-light); border-color: var(--color-ash-light); text-decoration: none; }
+.button-link:hover { background: var(--midnight); border-color: var(--midnight); text-decoration: none; }
 
 code {
   font-family: var(--font-mono);
   font-size: 12px;
-  color: var(--color-violet);
+  color: var(--elastic-blue);
 }
 
 /* ---------------------------------------------------------------- timeline */
 
-.seg { display: inline-flex; border: 1px solid var(--color-carbon); border-radius: var(--radius-buttons); overflow: hidden; }
-.seg button { border: none; border-radius: 0; padding: 6px 16px; color: var(--color-ash); }
-.seg button[aria-pressed="true"] { background: var(--color-carbon); color: var(--color-bone); }
+.seg { display: inline-flex; border: 1px solid var(--hairline-strong); border-radius: var(--radius-buttons); overflow: hidden; background: var(--white); }
+.seg button { border: none; border-radius: 0; padding: 6px 16px; color: var(--ink-soft); background: none; }
+.seg button[aria-pressed="true"] { background: var(--elastic-blue); color: var(--white); }
 
-.gantt-head { display: flex; border-bottom: 1px solid var(--color-onyx); }
-.gantt-row { display: flex; border-bottom: 1px solid var(--color-onyx); }
+.gantt-head { display: flex; border-bottom: 1px solid var(--hairline); }
+.gantt-row { display: flex; border-bottom: 1px solid var(--hairline); }
 .gantt-row:last-child { border-bottom: none; }
-.gantt-row:hover { background: var(--color-onyx); }
+.gantt-row:hover { background: var(--light-gray); }
 .gantt-label {
   width: 280px;
   flex-shrink: 0;
@@ -473,102 +496,91 @@ code {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  border-right: 1px solid var(--color-onyx);
+  border-right: 1px solid var(--hairline);
 }
 .gantt-track { position: relative; flex: 1; min-height: 34px; overflow: hidden; }
-.gantt-tick { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--color-onyx); }
+.gantt-tick { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--hairline); }
 .gantt-tick-label {
   position: absolute; top: 6px; transform: translateX(4px);
   font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px;
-  color: var(--color-iron); white-space: nowrap;
+  color: var(--ink-faint); white-space: nowrap;
 }
-.gantt-today { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--color-violet); opacity: 0.7; }
+.gantt-today { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--elastic-blue); opacity: 0.85; }
 .gantt-bar {
   position: absolute; top: 50%; transform: translateY(-50%);
   height: 10px; border-radius: 5px;
-  background: var(--color-slate-deep);
+  background: color-mix(in srgb, var(--ink) 30%, var(--white));
 }
-.gantt-bar.ok { background: color-mix(in srgb, var(--status-ok) 55%, var(--color-graphite)); }
-.gantt-bar.bad { background: color-mix(in srgb, var(--status-bad) 55%, var(--color-graphite)); }
-.gantt-bar.neutral { background: var(--color-slate-deep); }
-.gantt-bar.dashed { background: none; border: 1px dashed var(--color-slate-deep); }
+.gantt-bar.ok { background: color-mix(in srgb, var(--light-teal) 75%, var(--midnight)); }
+.gantt-bar.bad { background: color-mix(in srgb, var(--pink) 80%, var(--dark-ink)); }
+.gantt-bar.neutral { background: color-mix(in srgb, var(--ink) 30%, var(--white)); }
+.gantt-bar.dashed { background: none; border: 1px dashed var(--ink-faint); }
 .gantt-point {
   position: absolute; top: 50%; transform: translate(-50%, -50%) rotate(45deg);
   width: 9px; height: 9px; border-radius: 2px;
-  background: var(--color-violet);
+  background: var(--elastic-blue);
 }
-.gantt-point.ok { background: var(--status-ok); }
-.gantt-point.muted { background: var(--color-iron); }
+.gantt-point.ok { background: color-mix(in srgb, var(--light-teal) 75%, var(--midnight)); }
+.gantt-point.muted { background: var(--ink-faint); }
 .gantt-note { position: absolute; top: 50%; transform: translateY(-50%); white-space: nowrap; font-size: 11px; }
-
-.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); }
-.cal-head div {
-  padding: 6px 10px; font-size: 10px; text-transform: uppercase; letter-spacing: 1px;
-  color: var(--color-ash); border-top: 1px solid var(--color-onyx); border-bottom: 1px solid var(--color-onyx);
-}
-.cal-cell {
-  min-height: 96px; padding: 6px 8px;
-  border-right: 1px solid var(--color-onyx); border-bottom: 1px solid var(--color-onyx);
-  display: flex; flex-direction: column; gap: 3px; align-items: flex-start;
-}
-.cal-grid .cal-cell:nth-child(7n) { border-right: none; }
-.cal-cell.dim { opacity: 0.35; }
-.cal-day { font-size: 12px; color: var(--color-ash); padding: 1px 6px; border-radius: 999px; }
-.cal-day.today { background: var(--color-violet); color: var(--color-ink); font-weight: 600; }
-.cal-chip {
-  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-size: 11px; padding: 1px 8px; border-radius: 999px;
-  border: 1px solid var(--color-carbon); color: var(--color-ash-mid);
-}
-.cal-chip.violet { border-color: color-mix(in srgb, var(--color-violet) 50%, transparent); color: var(--color-violet); }
-.cal-chip.ok { border-color: color-mix(in srgb, var(--status-ok) 45%, transparent); color: var(--status-ok); }
-.cal-chip.bad { border-color: color-mix(in srgb, var(--status-bad) 45%, transparent); color: var(--status-bad); }
-.cal-chip.neutral { border-color: var(--color-carbon); color: var(--color-ash-mid); }
-.cal-chip.muted { color: var(--color-iron); text-decoration: line-through; }
-
-/* ---------------------------------------------------------------- gantt drag */
 
 .gantt-bar.draggable, .gantt-point.draggable { cursor: grab; touch-action: none; }
 .gantt-bar.dragging, .gantt-point.dragging {
   cursor: grabbing;
-  outline: 1px solid var(--color-violet);
+  outline: 2px solid var(--elastic-blue);
   outline-offset: 1px;
 }
-.gantt-row:has(.dragging) { background: var(--color-onyx); }
+.gantt-row:has(.dragging) { background: var(--light-gray); }
 
-/* ---------------------------------------------------------------- narrow screens */
-
-/* A customer exec opening the scorecard link on a phone is a normal event.
-   The rail overlays instead of squeezing content; tables already scroll
-   sideways inside .tablewrap; paddings tighten. */
-@media (max-width: 760px) {
-  main { padding: 18px 14px 48px; }
-
-  aside.side {
-    position: fixed;
-    left: 0; top: 0; bottom: 0;
-    z-index: 40;
-    box-shadow: 60px 0 0 100vw rgba(0, 0, 0, 0.55); /* scrim over content */
-  }
-  aside.side.collapsed { box-shadow: none; }
-
-  .content { width: 100%; }
-  /* Reserve the slim rail's width so it never covers content. */
-  aside.side.collapsed + .content { padding-left: 52px; }
-
-  h1 { font-size: 20px; }
-  .card { padding: 14px; border-radius: 12px; }
-  .row { flex-wrap: wrap; }
-
-  .gantt-label { width: 150px; font-size: 12px; }
-  .cal-cell { min-height: 64px; padding: 3px 4px; }
-  .cal-chip { font-size: 9px; padding: 0 5px; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); }
+.cal-head div {
+  padding: 6px 10px; font-size: 10px; text-transform: uppercase; letter-spacing: 1px;
+  color: var(--ink-soft); border-top: 1px solid var(--hairline); border-bottom: 1px solid var(--hairline);
+  background: var(--light-gray);
 }
+.cal-cell {
+  min-height: 96px; padding: 6px 8px;
+  border-right: 1px solid var(--hairline); border-bottom: 1px solid var(--hairline);
+  display: flex; flex-direction: column; gap: 3px; align-items: flex-start;
+}
+.cal-grid .cal-cell:nth-child(7n) { border-right: none; }
+.cal-cell.dim { opacity: 0.4; }
+.cal-day { font-size: 12px; color: var(--ink-soft); padding: 1px 6px; border-radius: 999px; }
+.cal-day.today { background: var(--elastic-blue); color: var(--white); font-weight: 600; }
+.cal-chip {
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 11px; padding: 1px 8px; border-radius: 999px;
+  border: 1px solid var(--hairline-strong); color: var(--ink);
+  background: var(--white);
+}
+.cal-chip.violet {
+  border-color: color-mix(in srgb, var(--elastic-blue) 55%, var(--white));
+  color: var(--elastic-blue);
+  background: color-mix(in srgb, var(--elastic-blue) 7%, var(--white));
+}
+.cal-chip.ok {
+  border-color: color-mix(in srgb, var(--light-teal) 70%, var(--midnight));
+  color: var(--ok);
+  background: color-mix(in srgb, var(--light-teal) 16%, var(--white));
+}
+.cal-chip.bad {
+  border-color: color-mix(in srgb, var(--pink) 60%, var(--white));
+  color: var(--bad);
+  background: color-mix(in srgb, var(--pink) 10%, var(--white));
+}
+.cal-chip.neutral { border-color: var(--hairline-strong); color: var(--ink); }
+.cal-chip.muted { color: var(--ink-faint); text-decoration: line-through; }
 
 /* ---------------------------------------------------------------- search */
 
 .searchbox { position: relative; padding: 0 12px 10px; }
-.searchbox input { font-size: 13px; background: var(--color-graphite); border-color: var(--color-onyx); }
+.searchbox input {
+  font-size: 13px;
+  background: color-mix(in srgb, var(--white) 8%, var(--developer-blue));
+  border-color: color-mix(in srgb, var(--white) 18%, var(--developer-blue));
+  color: var(--white);
+}
+.searchbox input::placeholder { color: color-mix(in srgb, var(--white) 45%, var(--developer-blue)); }
 .search-results {
   position: absolute;
   left: 12px;
@@ -577,10 +589,11 @@ code {
   max-height: 60vh;
   overflow-y: auto;
   z-index: 60;
-  background: var(--color-onyx);
-  border: 1px solid var(--color-carbon);
+  background: var(--white);
+  border: 1px solid var(--hairline);
   border-radius: 10px;
   padding: 6px;
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--developer-blue) 18%, transparent);
 }
 .search-hit {
   display: flex;
@@ -592,8 +605,33 @@ code {
   background: none;
   text-align: left;
   padding: 7px 10px;
-  color: var(--color-bone);
+  color: var(--dark-ink);
   font-size: 13px;
 }
-.search-hit:hover { background: var(--color-carbon); color: var(--color-bone); }
+.search-hit:hover { background: var(--light-gray); color: var(--dark-ink); }
 .search-hit .pill { flex-shrink: 0; }
+
+/* ---------------------------------------------------------------- narrow screens */
+
+@media (max-width: 760px) {
+  main { padding: 18px 14px 48px; }
+
+  aside.side {
+    position: fixed;
+    left: 0; top: 0; bottom: 0;
+    z-index: 40;
+    box-shadow: 60px 0 0 100vw color-mix(in srgb, var(--developer-blue) 55%, transparent);
+  }
+  aside.side.collapsed { box-shadow: none; }
+
+  .content { width: 100%; }
+  aside.side.collapsed + .content { padding-left: 52px; }
+
+  h1 { font-size: 20px; }
+  .card { padding: 14px; border-radius: 12px; }
+  .row { flex-wrap: wrap; }
+
+  .gantt-label { width: 150px; font-size: 12px; }
+  .cal-cell { min-height: 64px; padding: 3px 4px; }
+  .cal-chip { font-size: 9px; padding: 0 5px; }
+}

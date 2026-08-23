@@ -68,7 +68,7 @@ export default function AdminPanel({ pocs, selfId }: { pocs: POC[]; selfId: stri
       {err && <div className="err">{err}</div>}
 
       {reset && (
-        <div className="card" style={{ borderColor: "var(--color-violet)" }}>
+        <div className="card" style={{ borderColor: "var(--accent)" }}>
           <div className="row">
             <div className="grow">
               <strong>Reset link for {reset.email}</strong>
