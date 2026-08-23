@@ -181,6 +181,11 @@ if it fails, tenancy is broken, whatever else passes.
 - The report deliberately includes gaps -- unconfirmed requirements, rejections,
   outstanding actions. A POC report listing only what went well is a brochure,
   not a record.
+- A template is a POC with `is_template` set -- same schema, same authoring UI.
+  Templates are shared shape: `visibilityPredicate` shows every template to every
+  Elastic staff member and never to customers; they are excluded from the
+  engagement list, portfolio, and search. Save-as-template and use-a-template
+  are both `clonePOC`, so clone's carry/clear rules are template rules too.
 - `catalog_entries` is deliberately not POC-scoped. Only Elastic staff may read or
   write it, enforced in `catalogGuard` as well as at the route. `elastic_only_notes`
   are never promoted into it -- they concern one customer's situation.

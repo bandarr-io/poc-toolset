@@ -8,6 +8,7 @@ import { icons, type IconName } from "./icons";
 import AdminPanel from "./AdminPanel";
 import ResetPage from "./ResetPage";
 import SearchBox from "./SearchBox";
+import { TemplatesPanel } from "./TemplatesPanel";
 import GuidePanel from "./GuidePanel";
 
 /**
@@ -126,10 +127,19 @@ export default function App() {
         )}
 
         <nav className="side-nav">
-          <button aria-current={!pocId && route !== "/admin"} title="Engagements" onClick={() => navigate("/")}>
+          <button
+            aria-current={!pocId && !["/admin", "/guide", "/templates"].includes(route)}
+            title="Engagements" onClick={() => navigate("/")}>
             {icons.engagements}
             <span className="nav-label">Engagements</span>
           </button>
+          {isElastic(user) && (
+            <button aria-current={route === "/templates"} title="Templates"
+              onClick={() => navigate("/templates")}>
+              {icons.templates}
+              <span className="nav-label">Templates</span>
+            </button>
+          )}
           {user.role === "elastic_admin" && (
             <button aria-current={route === "/admin"} title="Admin" onClick={() => navigate("/admin")}>
               {icons.admin}
@@ -186,6 +196,11 @@ export default function App() {
         <main>
           {route === "/guide" ? (
             <GuidePanel user={user} />
+          ) : route === "/templates" && isElastic(user) ? (
+            <TemplatesPanel
+              onOpen={(id) => navigate(`/pocs/${id}/requirements`)}
+              onUse={(id) => navigate(`/pocs/${id}/scorecard`)}
+            />
           ) : route === "/admin" && user.role === "elastic_admin" ? (
             <AdminPanel pocs={pocs} selfId={user.id} />
           ) : pocId ? (

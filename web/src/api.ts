@@ -17,6 +17,13 @@ export interface POC {
   status: string;
   universal_pass_fail: string;
   created_at: string;
+  is_template: boolean;
+}
+
+export interface TemplateRow extends POC {
+  sections: number;
+  requirements: number;
+  use_cases: number;
 }
 
 export interface Team {
@@ -376,6 +383,12 @@ export const api = {
 
   clonePOC: (poc: string, customer_name: string, slug: string) =>
     post<POC>(`/api/pocs/${poc}/clone`, { customer_name, slug }),
+
+  listTemplates: () => get<TemplateRow[]>("/api/templates").then((r) => r ?? []),
+  createTemplate: (name: string, slug: string) =>
+    post<POC>("/api/templates", { name, slug }),
+  saveAsTemplate: (poc: string, name: string, slug: string) =>
+    post<POC>(`/api/pocs/${poc}/save-as-template`, { name, slug }),
 
   listCatalog: (kind?: string) =>
     get<{ entries: CatalogEntry[] }>("/api/catalog" + (kind ? `?kind=${kind}` : ""))

@@ -26,6 +26,17 @@ import (
 //	          Internal notes concern one customer's situation and must not travel;
 //	          the rest is that engagement's history, not a template.
 func (s *Store) ClonePOC(ctx context.Context, u User, sourceID, customerName, slug string) (POC, error) {
+	return s.clonePOC(ctx, u, sourceID, customerName, slug, false)
+}
+
+// SaveAsTemplate clones an engagement into a template. Clone semantics are
+// exactly template semantics: product facts carried, engagement facts and
+// elastic_only_notes left behind. The name stands where a customer would.
+func (s *Store) SaveAsTemplate(ctx context.Context, u User, sourceID, name, slug string) (POC, error) {
+	return s.clonePOC(ctx, u, sourceID, name, slug, true)
+}
+
+func (s *Store) clonePOC(ctx context.Context, u User, sourceID, customerName, slug string, asTemplate bool) (POC, error) {
 	if !u.Role.IsElastic() {
 		return POC{}, ErrNotAllowed
 	}
@@ -45,10 +56,10 @@ func (s *Store) ClonePOC(ctx context.Context, u User, sourceID, customerName, sl
 
 	var newID string
 	if err := tx.QueryRowContext(ctx,
-		`INSERT INTO pocs (customer_name, slug, universal_pass_fail, created_by)
-		 SELECT $2, $3, p.universal_pass_fail, $4 FROM pocs p WHERE p.id = $1
+		`INSERT INTO pocs (customer_name, slug, universal_pass_fail, created_by, is_template)
+		 SELECT $2, $3, p.universal_pass_fail, $4, $5 FROM pocs p WHERE p.id = $1
 		 RETURNING id`,
-		sourceID, strings.TrimSpace(customerName), strings.TrimSpace(slug), u.ID).Scan(&newID); err != nil {
+		sourceID, strings.TrimSpace(customerName), strings.TrimSpace(slug), u.ID, asTemplate).Scan(&newID); err != nil {
 		return POC{}, fmt.Errorf("create cloned poc: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx,
@@ -319,4 +330,43 @@ func (s *Store) DeleteCatalogEntry(ctx context.Context, u User, entryID string) 
 		return ErrNotFound
 	}
 	return nil
+}
+
+// TemplateRow is a template plus enough counts to choose one by.
+type TemplateRow struct {
+	POC
+	Sections     int
+	Requirements int
+	UseCases     int
+}
+
+// ListTemplates returns every template. Staff only; templates are shared
+// shape across all of Elastic, like the catalog.
+func (s *Store) ListTemplates(ctx context.Context, u User) ([]TemplateRow, error) {
+	if !u.Role.IsElastic() {
+		return nil, ErrNotAllowed
+	}
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT `+pocColumns+`,
+		       (SELECT count(*) FROM sections x WHERE x.poc_id = p.id),
+		       (SELECT count(*) FROM requirements x WHERE x.poc_id = p.id),
+		       (SELECT count(*) FROM use_cases x WHERE x.poc_id = p.id)
+		  FROM pocs p WHERE p.is_template
+		 ORDER BY lower(p.customer_name)`)
+	if err != nil {
+		return nil, fmt.Errorf("list templates: %w", err)
+	}
+	defer rows.Close()
+
+	out := []TemplateRow{}
+	for rows.Next() {
+		var t TemplateRow
+		if err := rows.Scan(&t.ID, &t.CustomerName, &t.Slug, &t.Status, &t.UniversalPassFail,
+			&t.StartedOn, &t.ClosedOn, &t.CreatedAt, &t.IsTemplate,
+			&t.Sections, &t.Requirements, &t.UseCases); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
 }

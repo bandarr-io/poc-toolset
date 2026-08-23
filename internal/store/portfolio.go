@@ -40,7 +40,7 @@ func (s *Store) Portfolio(ctx context.Context, u User) ([]PortfolioRow, error) {
 	       (SELECT count(*) FROM action_items a
 	         WHERE a.poc_id = p.id AND a.status <> 'done' AND a.due_on < current_date)
 	  FROM pocs p
-	 WHERE ` + visibilityPredicate + `
+	 WHERE NOT p.is_template AND ` + visibilityPredicate + `
 	 ORDER BY p.status = 'active' DESC, p.created_at DESC`
 
 	rows, err := s.db.QueryContext(ctx, q, u.ID, string(u.Role))
@@ -53,7 +53,7 @@ func (s *Store) Portfolio(ctx context.Context, u User) ([]PortfolioRow, error) {
 	for rows.Next() {
 		var r PortfolioRow
 		if err := rows.Scan(&r.ID, &r.CustomerName, &r.Slug, &r.Status, &r.UniversalPassFail,
-			&r.StartedOn, &r.ClosedOn, &r.CreatedAt,
+			&r.StartedOn, &r.ClosedOn, &r.CreatedAt, &r.IsTemplate,
 			&r.Total, &r.Confirmed, &r.Rejected,
 			&r.UniversalTotal, &r.UniversalConfirmed, &r.UniversalRejected,
 			&r.NextDemo, &r.Blocked, &r.Overdue); err != nil {

@@ -46,8 +46,14 @@ export default function POCDetail({
   return (
     <>
       <div className="row" style={{ marginBottom: 20 }}>
-        <h1 className="grow" style={{ margin: 0 }}>{poc.customer_name}</h1>
-        {staff && (
+        <h1 style={{ margin: 0 }}>{poc.customer_name}</h1>
+        {poc.is_template && (
+          <span className="pill" title="A reusable engagement shape, visible to all Elastic staff">
+            TEMPLATE
+          </span>
+        )}
+        <span className="grow" />
+        {staff && !poc.is_template && (
           <select
             style={{ width: 120 }} value={poc.status}
             title="Engagement lifecycle. Closing stamps the close date; reopening clears it."
@@ -58,10 +64,14 @@ export default function POCDetail({
             <option value="archived">Archived</option>
           </select>
         )}
-        {staff && <CloneButton pocId={pocId} onCloned={onOpenPOC} />}
+        {staff && (
+          <CloneButton pocId={pocId} onCloned={onOpenPOC}
+            label={poc.is_template ? "Start engagement from template" : "Clone for a new customer"} />
+        )}
+        {staff && !poc.is_template && <SaveAsTemplateButton pocId={pocId} />}
       </div>
 
-      {poc.status !== "active" && (
+      {poc.status !== "active" && !poc.is_template && (
         <div className="locknote">
           This engagement is {poc.status} and read-only. Comments and
           confirmations are frozen with it{staff
@@ -106,13 +116,15 @@ export default function POCDetail({
  * Cloning starts the next engagement from this one's shape. Product facts travel;
  * dates, confirmations, and internal notes do not -- see ClonePOC in the store.
  */
-function CloneButton({ pocId, onCloned }: { pocId: string; onCloned: (id: string) => void }) {
+function CloneButton({ pocId, onCloned, label }: {
+  pocId: string; onCloned: (id: string) => void; label?: string;
+}) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
 
-  if (!open) return <button onClick={() => setOpen(true)}>Clone for a new customer</button>;
+  if (!open) return <button onClick={() => setOpen(true)}>{label ?? "Clone for a new customer"}</button>;
 
   async function clone(e: React.FormEvent) {
     e.preventDefault();
@@ -138,6 +150,45 @@ function CloneButton({ pocId, onCloned }: { pocId: string; onCloned: (id: string
         value={name} onChange={(e) => setName(e.target.value)} />
       <button className="primary" disabled={busy || !name.trim()}>
         {busy ? "Cloning…" : "Clone"}
+      </button>
+      <button type="button" onClick={() => setOpen(false)}>Cancel</button>
+    </form>
+  );
+}
+
+
+/** Promotes this engagement's shape into a shared template (clone semantics:
+ *  no dates, no confirmations, no internal notes travel). */
+function SaveAsTemplateButton({ pocId }: { pocId: string }) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
+
+  if (done) return <span className="small muted">Saved to Templates ✓</span>;
+  if (!open) return <button onClick={() => setOpen(true)}>Save as template</button>;
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true); setErr("");
+    const slug = "tpl-" + name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    try {
+      await api.saveAsTemplate(pocId, name.trim(), slug);
+      setDone(true);
+    } catch (x) {
+      setErr(x instanceof Error ? x.message : "Could not save template");
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="row" onSubmit={save}>
+      {err && <span className="small" style={{ color: "var(--bad)" }}>{err}</span>}
+      <input autoFocus placeholder="Template name, e.g. SIEM POC" style={{ width: 200 }}
+        value={name} onChange={(e) => setName(e.target.value)} />
+      <button className="primary" disabled={busy || !name.trim()}>
+        {busy ? "Saving…" : "Save"}
       </button>
       <button type="button" onClick={() => setOpen(false)}>Cancel</button>
     </form>

@@ -21,15 +21,18 @@ func New(db *sql.DB) *Store { return &Store{db: db} }
 const visibilityPredicate = `(
     $2 = 'elastic_admin'
     OR EXISTS (SELECT 1 FROM poc_memberships m WHERE m.poc_id = p.id AND m.user_id = $1)
+    -- Templates are shared shape, like the catalog: every Elastic staff member
+    -- sees every template, membership or not. Customers never do.
+    OR ($2 IN ('elastic_admin', 'elastic_operator') AND p.is_template)
 )`
 
 const pocColumns = `p.id, p.customer_name, p.slug, p.status, p.universal_pass_fail,
-                    p.started_on, p.closed_on, p.created_at`
+                    p.started_on, p.closed_on, p.created_at, p.is_template`
 
 func scanPOC(s interface{ Scan(...any) error }) (POC, error) {
 	var p POC
 	err := s.Scan(&p.ID, &p.CustomerName, &p.Slug, &p.Status, &p.UniversalPassFail,
-		&p.StartedOn, &p.ClosedOn, &p.CreatedAt)
+		&p.StartedOn, &p.ClosedOn, &p.CreatedAt, &p.IsTemplate)
 	return p, err
 }
 
@@ -37,7 +40,7 @@ func scanPOC(s interface{ Scan(...any) error }) (POC, error) {
 
 // ListPOCs returns only the POCs this user may see.
 func (s *Store) ListPOCs(ctx context.Context, u User) ([]POC, error) {
-	q := `SELECT ` + pocColumns + ` FROM pocs p WHERE ` + visibilityPredicate +
+	q := `SELECT ` + pocColumns + ` FROM pocs p WHERE NOT p.is_template AND ` + visibilityPredicate +
 		` ORDER BY p.created_at DESC`
 	rows, err := s.db.QueryContext(ctx, q, u.ID, string(u.Role))
 	if err != nil {
@@ -74,6 +77,16 @@ func (s *Store) GetPOC(ctx context.Context, u User, pocID string) (POC, error) {
 // CreatePOC creates an engagement and makes the creator a member. Customers may
 // not create POCs.
 func (s *Store) CreatePOC(ctx context.Context, u User, customerName, slug string) (POC, error) {
+	return s.createPOC(ctx, u, customerName, slug, false)
+}
+
+// CreateTemplate makes an empty template: a POC in every respect except the
+// flag, so the whole authoring UI applies unchanged.
+func (s *Store) CreateTemplate(ctx context.Context, u User, name, slug string) (POC, error) {
+	return s.createPOC(ctx, u, name, slug, true)
+}
+
+func (s *Store) createPOC(ctx context.Context, u User, customerName, slug string, isTemplate bool) (POC, error) {
 	if !u.Role.IsElastic() {
 		return POC{}, ErrNotAllowed
 	}
@@ -85,8 +98,8 @@ func (s *Store) CreatePOC(ctx context.Context, u User, customerName, slug string
 
 	var id string
 	if err := tx.QueryRowContext(ctx,
-		`INSERT INTO pocs (customer_name, slug, created_by) VALUES ($1, $2, $3) RETURNING id`,
-		customerName, slug, u.ID).Scan(&id); err != nil {
+		`INSERT INTO pocs (customer_name, slug, created_by, is_template) VALUES ($1, $2, $3, $4) RETURNING id`,
+		customerName, slug, u.ID, isTemplate).Scan(&id); err != nil {
 		return POC{}, fmt.Errorf("insert poc: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx,

@@ -63,7 +63,7 @@ func (s *Store) Search(ctx context.Context, u User, q string) ([]SearchHit, erro
 	   JOIN pocs p ON p.id = a.poc_id
 	  WHERE %[1]s AND (a.title ILIKE $3 OR a.detail ILIKE $3)
 	  LIMIT %[2]d)`,
-		visibilityPredicate, perKind, notesClause)
+		"NOT p.is_template AND "+visibilityPredicate, perKind, notesClause)
 
 	rows, err := s.db.QueryContext(ctx, query, u.ID, string(u.Role), pat)
 	if err != nil {

@@ -83,6 +83,12 @@ export const icons = {
       <path d="M2.5 11.8h5" strokeWidth="2.2" />
     </svg>
   ),
+  templates: (
+    <svg {...base}>
+      <rect x="5.5" y="5.5" width="8" height="8" rx="1.5" />
+      <path d="M3 10.5V4.5A1.5 1.5 0 0 1 4.5 3h6" />
+    </svg>
+  ),
   admin: (
     <svg {...base}>
       <circle cx="8" cy="5.5" r="2.4" />

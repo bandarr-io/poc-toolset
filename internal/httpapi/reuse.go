@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/bandarr-io/poc-toolset/internal/store"
 )
@@ -36,6 +37,72 @@ func (a *API) clonePOC(w http.ResponseWriter, r *http.Request) {
 	}
 	a.audit(r.Context(), store.AuditEntry{
 		ActorID: u.ID, ActorEmail: u.Email, POCID: p.ID, Action: "poc.clone",
+		EntityType: "poc", EntityID: p.ID,
+		Detail: map[string]any{"source_poc_id": sourceID}, IP: a.clientIP(r),
+	})
+	writeJSON(w, http.StatusCreated, publicPOC(p))
+}
+
+// ---------------------------------------------------------------- templates
+
+func (a *API) listTemplates(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFrom(r.Context())
+	ts, err := a.store.ListTemplates(r.Context(), u)
+	if err != nil {
+		writeStoreErr(w, err, "could not list templates")
+		return
+	}
+	out := make([]map[string]any, 0, len(ts))
+	for _, t := range ts {
+		m := publicPOC(t.POC)
+		m["sections"] = t.Sections
+		m["requirements"] = t.Requirements
+		m["use_cases"] = t.UseCases
+		out = append(out, m)
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (a *API) createTemplate(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFrom(r.Context())
+	var req struct {
+		Name string `json:"name"`
+		Slug string `json:"slug"`
+	}
+	if err := decode(r, &req); err != nil || strings.TrimSpace(req.Name) == "" || strings.TrimSpace(req.Slug) == "" {
+		writeErr(w, http.StatusBadRequest, "name and slug are required")
+		return
+	}
+	p, err := a.store.CreateTemplate(r.Context(), u, req.Name, req.Slug)
+	if err != nil {
+		writeStoreErr(w, err, "could not create template")
+		return
+	}
+	a.audit(r.Context(), store.AuditEntry{
+		ActorID: u.ID, ActorEmail: u.Email, POCID: p.ID, Action: "template.create",
+		EntityType: "poc", EntityID: p.ID, IP: a.clientIP(r),
+	})
+	writeJSON(w, http.StatusCreated, publicPOC(p))
+}
+
+func (a *API) saveAsTemplate(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFrom(r.Context())
+	var req struct {
+		Name string `json:"name"`
+		Slug string `json:"slug"`
+	}
+	if err := decode(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, errBadInput.Error())
+		return
+	}
+	sourceID := r.PathValue("id")
+	p, err := a.store.SaveAsTemplate(r.Context(), u, sourceID, req.Name, req.Slug)
+	if err != nil {
+		writeStoreErr(w, err, "could not save as template")
+		return
+	}
+	a.audit(r.Context(), store.AuditEntry{
+		ActorID: u.ID, ActorEmail: u.Email, POCID: p.ID, Action: "template.save_from",
 		EntityType: "poc", EntityID: p.ID,
 		Detail: map[string]any{"source_poc_id": sourceID}, IP: a.clientIP(r),
 	})

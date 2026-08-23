@@ -302,6 +302,7 @@ func publicPOC(p store.POC) map[string]any {
 		"status":              p.Status,
 		"universal_pass_fail": p.UniversalPassFail,
 		"created_at":          p.CreatedAt,
+		"is_template":         p.IsTemplate,
 	}
 }
 

@@ -66,6 +66,7 @@ type POC struct {
 	StartedOn         sql.NullTime
 	ClosedOn          sql.NullTime
 	CreatedAt         time.Time
+	IsTemplate        bool
 }
 
 type Invite struct {
