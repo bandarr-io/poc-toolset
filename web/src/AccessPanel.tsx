@@ -96,6 +96,8 @@ export default function AccessPanel({
         </table>
       </div>
 
+      <OpportunityCard pocId={pocId} />
+
       <LogoCard pocId={pocId} customerName={customerName} />
 
       {user.role === "elastic_admin" && (
@@ -106,6 +108,75 @@ export default function AccessPanel({
 }
 
 /** The customer's logo, rendered top-right of the PDF report. */
+/**
+ * The Salesforce opportunity this engagement supports. Elastic-internal deal
+ * metadata: staff-only, never in the customer report, never carried by clone.
+ * Find the id with `tools/opp <customer>` (BigQuery lookup), then paste it.
+ */
+function OpportunityCard({ pocId }: { pocId: string }) {
+  const [opp, setOpp] = useState<{ id: string; name: string } | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [id, setId] = useState("");
+  const [name, setName] = useState("");
+  const [err, setErr] = useState("");
+
+  useEffect(() => {
+    api.getOpportunity(pocId)
+      .then((o) => { setOpp(o); setId(o.id); setName(o.name); })
+      .catch(() => setOpp({ id: "", name: "" }));
+  }, [pocId]);
+
+  if (!opp) return null;
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    setErr("");
+    try {
+      const o = await api.setOpportunity(pocId, id, name);
+      setOpp(o); setEditing(false);
+    } catch (x) {
+      setErr(x instanceof Error ? x.message : "Could not save");
+    }
+  }
+
+  return (
+    <div className="card" style={{ marginTop: 24 }}>
+      <h2>Salesforce opportunity</h2>
+      {err && <div className="err">{err}</div>}
+      {!editing && opp.id ? (
+        <div className="row">
+          <span className="grow">
+            <a href={`https://elastic.lightning.force.com/lightning/r/Opportunity/${opp.id}/view`}
+              target="_blank" rel="noreferrer">
+              <strong>{opp.name || opp.id}</strong>
+            </a>
+            <span className="muted small"> · {opp.id}</span>
+          </span>
+          <button onClick={() => setEditing(true)}>Change</button>
+          <button onClick={() => { setId(""); setName(""); void api.setOpportunity(pocId, "", "")
+            .then((o) => setOpp(o)).catch((x) => setErr(String(x))); }}>Unlink</button>
+        </div>
+      ) : !editing ? (
+        <div className="row">
+          <span className="muted grow">
+            Not linked. Look it up with <code>tools/opp &lt;customer&gt;</code>, then paste it here.
+          </span>
+          <button onClick={() => setEditing(true)}>Link opportunity</button>
+        </div>
+      ) : (
+        <form className="row" onSubmit={save}>
+          <input placeholder="Opportunity ID (006…)" style={{ width: 200 }}
+            value={id} onChange={(e) => setId(e.target.value)} autoFocus />
+          <input placeholder="Opportunity name" className="grow"
+            value={name} onChange={(e) => setName(e.target.value)} />
+          <button className="primary" disabled={!id.trim()}>Save</button>
+          <button type="button" onClick={() => setEditing(false)}>Cancel</button>
+        </form>
+      )}
+    </div>
+  );
+}
+
 function LogoCard({ pocId, customerName }: { pocId: string; customerName: string }) {
   const [stamp, setStamp] = useState(Date.now()); // cache-bust after changes
   const [missing, setMissing] = useState(false);

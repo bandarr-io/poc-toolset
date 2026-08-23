@@ -303,6 +303,7 @@ const get = <T,>(p: string) => request<T>("GET", p);
 const post = <T,>(p: string, b?: unknown) => request<T>("POST", p, b);
 const patch = <T,>(p: string, b: unknown) => request<T>("PATCH", p, b);
 const del = (p: string) => request<void>("DELETE", p);
+const put = <T,>(p: string, b: unknown) => request<T>("PUT", p, b);
 
 export const api = {
   me: () => get<User>("/api/auth/me"),
@@ -383,6 +384,11 @@ export const api = {
 
   clonePOC: (poc: string, customer_name: string, slug: string) =>
     post<POC>(`/api/pocs/${poc}/clone`, { customer_name, slug }),
+
+  getOpportunity: (poc: string) =>
+    get<{ id: string; name: string }>(`/api/pocs/${poc}/opportunity`),
+  setOpportunity: (poc: string, id: string, name: string) =>
+    put<{ id: string; name: string }>(`/api/pocs/${poc}/opportunity`, { id, name }),
 
   listTemplates: () => get<TemplateRow[]>("/api/templates").then((r) => r ?? []),
   createTemplate: (name: string, slug: string) =>

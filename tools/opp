@@ -1,0 +1,47 @@
+#!/bin/sh
+# Look up Salesforce opportunities in BigQuery so the id can be linked to a
+# Touchstone engagement (Access tab -> Salesforce opportunity).
+#
+#   tools/opp leidos          search opportunity and account names
+#   tools/opp leidos --all    include closed and transactional noise
+#
+# Reads elastic-edm-prod (Fivetran-synced SFDC staging tables) with your own
+# gcloud Application Default Credentials -- the same auth the notes tooling
+# uses; nothing new to set up. Elastic-internal data: the server never sees
+# these credentials, only the id/name you choose to paste.
+set -eu
+
+if [ $# -lt 1 ]; then
+    echo "usage: tools/opp <search terms> [--all]" >&2
+    exit 2
+fi
+
+ALL=0
+TERMS=""
+for a in "$@"; do
+    if [ "$a" = "--all" ]; then ALL=1; else TERMS="$TERMS $a"; fi
+done
+PAT=$(printf '%%%s%%' "$(echo "$TERMS" | tr 'A-Z' 'a-z' | xargs)")
+
+FILTER="AND o.stage_name NOT LIKE 'Closed%'"
+NOISE="AND LOWER(o.name) NOT LIKE '%cloud standard%'
+       AND LOWER(o.name) NOT LIKE '%cloud premium%'
+       AND LOWER(o.name) NOT LIKE '%marketplace%'
+       AND LOWER(o.name) NOT LIKE '%training%'"
+if [ "$ALL" = 1 ]; then FILTER=""; NOISE=""; fi
+
+bq query --project_id=elastic-edm-prod --nouse_legacy_sql --format=pretty \
+   --max_rows=25 --parameter="pat:STRING:$PAT" "
+SELECT o.opportunity_id AS id,
+       a.name           AS account,
+       o.name           AS opportunity,
+       o.stage_name     AS stage,
+       o.close_date     AS close,
+       o.owner_name_c   AS ae
+  FROM \`elastic-edm-prod.ent__stg.stg_salesforce__opportunity\` o
+  JOIN \`elastic-edm-prod.ent__stg.stg_salesforce__account\` a
+    ON a.account_id = o.account_id
+ WHERE (LOWER(o.name) LIKE @pat OR LOWER(a.name) LIKE @pat)
+ $FILTER
+ $NOISE
+ ORDER BY o.close_date DESC"

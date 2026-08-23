@@ -3,6 +3,7 @@ package httpapi
 import (
 	"io"
 	"net/http"
+	"strings"
 
 	"github.com/bandarr-io/poc-toolset/internal/store"
 )
@@ -152,4 +153,43 @@ func (a *API) deletePOCLogo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// ------------------------------------------------------- salesforce link
+
+func (a *API) getOpportunity(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFrom(r.Context())
+	o, err := a.store.POCOpportunity(r.Context(), u, r.PathValue("id"))
+	if err != nil {
+		writeStoreErr(w, err, "could not load opportunity link")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"id": o.ID, "name": o.Name})
+}
+
+func (a *API) setOpportunity(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFrom(r.Context())
+	var req struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	}
+	if err := decode(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, errBadInput.Error())
+		return
+	}
+	pocID := r.PathValue("id")
+	if err := a.store.SetPOCOpportunity(r.Context(), u, pocID, store.Opportunity{ID: req.ID, Name: req.Name}); err != nil {
+		writeStoreErr(w, err, "could not set opportunity link")
+		return
+	}
+	action := "poc.opportunity.set"
+	if strings.TrimSpace(req.ID) == "" {
+		action = "poc.opportunity.clear"
+	}
+	a.audit(r.Context(), store.AuditEntry{
+		ActorID: u.ID, ActorEmail: u.Email, POCID: pocID, Action: action,
+		EntityType: "poc", EntityID: pocID,
+		Detail: map[string]any{"opportunity_id": req.ID}, IP: a.clientIP(r),
+	})
+	writeJSON(w, http.StatusOK, map[string]string{"id": req.ID, "name": req.Name})
 }
