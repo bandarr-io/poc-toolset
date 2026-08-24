@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { api, type TemplateRow } from "./api";
+import { useNarrow } from "./mobile";
 
 /**
  * Templates are shared engagement shapes: a SIEM POC, a Search POC. Any
@@ -11,6 +12,7 @@ export function TemplatesPanel({ onOpen, onUse }: {
   onOpen: (id: string) => void;
   onUse: (id: string) => void;
 }) {
+  const narrow = useNarrow();
   const [templates, setTemplates] = useState<TemplateRow[] | null>(null);
   const [err, setErr] = useState("");
 
@@ -38,6 +40,23 @@ export function TemplatesPanel({ onOpen, onUse }: {
             No templates yet. Create one from scratch, or open an engagement
             whose shape is worth repeating and choose “Save as template.”
           </p>
+        </div>
+      ) : narrow ? (
+        <div>
+          {templates.map((t) => (
+            <div className="rowcard" key={t.id}>
+              <div className="row" style={{ gap: 8 }}>
+                <a className="grow" href={`#/pocs/${t.id}/requirements`}
+                  onClick={(e) => { e.preventDefault(); onOpen(t.id); }}>
+                  <strong>{t.customer_name}</strong>
+                </a>
+                <UseButton template={t} onUsed={onUse} />
+              </div>
+              <div className="small muted" style={{ marginTop: 4 }}>
+                {t.sections} sections · {t.requirements} requirements · {t.use_cases} use cases
+              </div>
+            </div>
+          ))}
         </div>
       ) : (
         <div className="card" style={{ padding: 0 }}>
