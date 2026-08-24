@@ -1144,3 +1144,6 @@ input.section-name:hover, input.section-name:focus {
   transform: rotate(45deg) translate(-50%, -50%);
   transform-origin: top left;
 }
+
+.gantt-bar.clickable, .gantt-point.clickable, .cal-chip.clickable { cursor: pointer; }
+.cal-chip.clickable:hover { filter: brightness(0.92); }

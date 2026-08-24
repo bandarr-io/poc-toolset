@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { api, isElastic, type ActionItem, type Demo, type POC, type ReportMeta, type Signoff, type User } from "./api";
+import { api, isElastic, type ActionItem, type Demo, type POC, type Requirement, type ReportMeta, type Signoff, type User } from "./api";
+import RunPanel from "./RunPanel";
+import ConfirmButton from "./ConfirmButton";
+import { Sheet } from "./mobile";
 import { useNarrow } from "./mobile";
 
 /**
@@ -8,9 +11,12 @@ import { useNarrow } from "./mobile";
  * lands when". Both hand-rolled -- a charting dependency would fight the
  * bundled-only constraint for two small views.
  */
-export default function TimelinePanel({ pocId, user }: { pocId: string; user: User }) {
+export default function TimelinePanel({ pocId, user, requirements, onChanged }: {
+  pocId: string; user: User; requirements: Requirement[]; onChanged: () => void;
+}) {
   const narrow = useNarrow();
-  const [view, setView] = useState<"gantt" | "calendar" | "agenda">(() => narrow ? "agenda" : "gantt");
+  const [view, setView] = useState<"gantt" | "calendar" | "agenda" | "manage">(() => narrow ? "agenda" : "gantt");
+  const [edit, setEdit] = useState<{ kind: "demo" | "action"; id: string } | null>(null);
   const [demos, setDemos] = useState<Demo[]>([]);
   const [items, setItems] = useState<ActionItem[]>([]);
   const [poc, setPOC] = useState<POC | null>(null);
@@ -66,29 +72,54 @@ export default function TimelinePanel({ pocId, user }: { pocId: string; user: Us
           <button aria-pressed={view === "agenda"} onClick={() => setView("agenda")}>Agenda</button>
           <button aria-pressed={view === "gantt"} onClick={() => setView("gantt")}>Gantt</button>
           <button aria-pressed={view === "calendar"} onClick={() => setView("calendar")}>Calendar</button>
+          <button aria-pressed={view === "manage"} onClick={() => setView("manage")}>Manage</button>
         </div>
         <span className="small muted grow">
           {view === "gantt" && canEdit
-            ? "Drag a bar or diamond to reschedule. Delivered demos and done items stay put."
-            : view === "agenda" ? "Everything with a date, in order."
-            : "Demos and action items. Create and edit them below."}
+            ? "Drag to reschedule; click to edit. Delivered demos and done items stay put."
+            : view === "agenda" ? "Everything with a date, in order. Click an item to edit."
+            : view === "manage" ? "Create demos and action items; edit everything inline."
+            : "Click a day's item to edit it."}
         </span>
         {poc && <TargetControl poc={poc} canEdit={canEdit} onChanged={reload} />}
       </div>
 
-      {empty ? (
-        <div className="card muted">Nothing scheduled yet. Add a demo or an action item below.</div>
+      {view === "manage" ? (
+        <RunPanel pocId={pocId} user={user} requirements={requirements}
+          onChanged={() => { void reload(); onChanged(); }} />
+      ) : empty ? (
+        <div className="card muted">
+          Nothing scheduled yet. Create a demo or an action item under Manage.
+        </div>
       ) : view === "gantt" ? (
         <Gantt demos={demos} items={items} canEdit={canEdit} onMove={moveSpan}
           milestones={milestones(poc, reports, signoffs)}
-          target={poc?.target_close_on ? fromISO(poc.target_close_on) : null} />
+          target={poc?.target_close_on ? fromISO(poc.target_close_on) : null}
+          onOpen={setEdit} />
       ) : view === "agenda" ? (
         <Agenda demos={demos} items={items}
           milestones={milestones(poc, reports, signoffs)}
-          target={poc?.target_close_on ? fromISO(poc.target_close_on) : null} />
+          target={poc?.target_close_on ? fromISO(poc.target_close_on) : null}
+          onOpen={setEdit} />
       ) : (
-        <Calendar demos={demos} items={items} />
+        <Calendar demos={demos} items={items} onOpen={setEdit} />
       )}
+
+      {edit && (() => {
+        const demo = edit.kind === "demo" ? demos.find((d) => d.id === edit.id) : null;
+        const item = edit.kind === "action" ? items.find((a) => a.id === edit.id) : null;
+        if (!demo && !item) return null;
+        const done = () => { setEdit(null); void reload(); onChanged(); };
+        return (
+          <Sheet title={demo ? demo.title || "Demo" : item!.title || "Action item"}
+            onClose={() => { setEdit(null); void reload(); }}>
+            {demo && <DemoEditor pocId={pocId} demo={demo} requirements={requirements}
+              canEdit={canEdit} onDeleted={done} onSaved={() => { void reload(); onChanged(); }} />}
+            {item && <ActionEditor pocId={pocId} item={item}
+              canEdit={canEdit} onDeleted={done} onSaved={() => { void reload(); onChanged(); }} />}
+          </Sheet>
+        );
+      })()}
     </>
   );
 }
@@ -166,11 +197,12 @@ function TargetControl({ poc, canEdit, onChanged }: {
 /* ---------------------------------------------------------------- agenda */
 
 /** Chronological list of everything dated -- the phone-first view. */
-function Agenda({ demos, items, milestones: mils, target }: {
+function Agenda({ demos, items, milestones: mils, target, onOpen }: {
   demos: Demo[]; items: ActionItem[]; milestones: Milestone[]; target: Date | null;
+  onOpen: (ref: OpenRef) => void;
 }) {
   const today = startOfDay(new Date());
-  interface Entry { when: Date; label: string; sub: string; cls: string }
+  interface Entry { when: Date; label: string; sub: string; cls: string; open?: OpenRef }
   const entries: Entry[] = [];
   for (const m of mils) entries.push({ when: m.when, label: m.label, sub: "milestone", cls: "" });
   for (const d of demos) {
@@ -181,6 +213,7 @@ function Agenda({ demos, items, milestones: mils, target }: {
       when, label: d.title,
       sub: `demo · ${d.status}${d.requirement_ids.length ? ` · covers ${d.requirement_ids.length} reqs` : ""}`,
       cls: d.status === "delivered" ? "ok" : "",
+      open: { kind: "demo", id: d.id },
     });
   }
   for (const a of items) {
@@ -190,6 +223,7 @@ function Agenda({ demos, items, milestones: mils, target }: {
       when: due, label: a.title,
       sub: `action · ${a.owner_side} side` + (a.status === "done" ? " · done" : due < today ? " · OVERDUE" : ""),
       cls: a.status === "done" ? "ok" : a.status === "blocked" || due < today ? "bad" : "",
+      open: { kind: "action", id: a.id },
     });
   }
   if (target) entries.push({ when: target, label: "Target close", sub: "the date both sides agreed to steer toward", cls: "warn" });
@@ -201,11 +235,13 @@ function Agenda({ demos, items, milestones: mils, target }: {
       {entries.map((e, i) => (
         <div className="stackitem" key={i}
           style={i === firstUpcoming ? { borderTop: "2px solid var(--accent)" } : undefined}>
-          <div className="row small" style={{ gap: 8, alignItems: "baseline" }}>
+          <div className="row small" style={{ gap: 8, alignItems: "baseline", cursor: e.open ? "pointer" : undefined }}
+            onClick={e.open ? () => onOpen(e.open!) : undefined}
+            role={e.open ? "button" : undefined}>
             <span className="muted" style={{ whiteSpace: "nowrap", minWidth: 74 }}>
               {e.when.toLocaleDateString(undefined, { month: "short", day: "numeric" })}
             </span>
-            <span className="grow">{e.label}</span>
+            <span className="grow">{e.open ? <a onClick={(ev) => ev.preventDefault()} href="#">{e.label}</a> : e.label}</span>
             <span className={e.cls ? `pill ${e.cls}` : "muted small"}>{e.sub}</span>
           </div>
         </div>
@@ -216,6 +252,8 @@ function Agenda({ demos, items, milestones: mils, target }: {
 }
 
 /* ---------------------------------------------------------------- gantt */
+
+type OpenRef = { kind: "demo" | "action"; id: string };
 
 interface Span {
   label: string;
@@ -239,11 +277,12 @@ interface DragState {
 }
 
 function Gantt({
-  demos, items, canEdit, onMove, milestones: mils, target,
+  demos, items, canEdit, onMove, milestones: mils, target, onOpen,
 }: {
   demos: Demo[]; items: ActionItem[]; canEdit: boolean;
   onMove: (s: Span, days: number) => Promise<void>;
   milestones: Milestone[]; target: Date | null;
+  onOpen: (ref: OpenRef) => void;
 }) {
   const today = startOfDay(new Date());
   const [drag, setDrag] = useState<DragState | null>(null);
@@ -322,10 +361,20 @@ function Gantt({
     if (days !== drag.days) setDrag({ ...drag, days });
   }
   function up(i: number) {
-    if (!drag || drag.idx !== i) return;
+    if (!drag || drag.idx !== i) {
+      // Not a drag (delivered demo, done item): a plain tap opens the editor.
+      openSpan(spans[i]);
+      return;
+    }
     const days = drag.days;
     setDrag(null);
-    if (days !== 0) void onMove(spans[i], days);
+    // A press without movement is a click: open the editor instead.
+    if (days === 0) openSpan(spans[i]);
+    else void onMove(spans[i], days);
+  }
+  function openSpan(sp: Span) {
+    if (sp.demo) onOpen({ kind: "demo", id: sp.demo.id });
+    else if (sp.item) onOpen({ kind: "action", id: sp.item.id });
   }
 
   const shift = (i: number) => (drag && drag.idx === i ? drag.days * dayPct : 0);
@@ -367,6 +416,7 @@ function Gantt({
             {s.point ? (
               <span
                 className={`gantt-point ${s.cls}` +
+                  (s.demo || s.item ? " clickable" : "") +
                   (canEdit && s.draggable ? " draggable" : "") +
                   (drag?.idx === i ? " dragging" : "")}
                 style={{ left: `${pct(s.start) + shift(i)}%` }}
@@ -378,6 +428,7 @@ function Gantt({
             ) : (
               <span
                 className={`gantt-bar ${s.cls}${s.dashed ? " dashed" : ""}` +
+                  (s.demo || s.item ? " clickable" : "") +
                   (canEdit && s.draggable ? " draggable" : "") +
                   (drag?.idx === i ? " dragging" : "")}
                 style={{
@@ -407,9 +458,10 @@ interface Chip {
   text: string;
   cls: string;
   title: string;
+  open?: OpenRef;
 }
 
-function Calendar({ demos, items }: { demos: Demo[]; items: ActionItem[] }) {
+function Calendar({ demos, items, onOpen }: { demos: Demo[]; items: ActionItem[]; onOpen: (ref: OpenRef) => void }) {
   const today = startOfDay(new Date());
   const [month, setMonth] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1));
 
@@ -421,13 +473,14 @@ function Calendar({ demos, items }: { demos: Demo[]; items: ActionItem[] }) {
     };
     for (const d of demos) {
       if (d.status === "delivered" && d.delivered_on) {
-        add(d.delivered_on, { text: d.title, cls: "ok", title: `${d.title} — delivered` });
+        add(d.delivered_on, { text: d.title, cls: "ok", title: `${d.title} — delivered`, open: { kind: "demo", id: d.id } });
       } else if (d.scheduled_for) {
         const t = new Date(d.scheduled_for);
         add(iso(t), {
           text: `${t.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })} ${d.title}`,
           cls: d.status === "cancelled" ? "muted" : "violet",
           title: `${d.title} — ${d.status}`,
+          open: { kind: "demo", id: d.id },
         });
       }
     }
@@ -437,6 +490,7 @@ function Calendar({ demos, items }: { demos: Demo[]; items: ActionItem[] }) {
         text: a.title,
         cls: actionClass(a, today),
         title: `${a.title} — ${a.status}, due ${a.due_on} (${a.owner_side})`,
+        open: { kind: "action", id: a.id },
       });
     }
     return map;
@@ -473,12 +527,161 @@ function Calendar({ demos, items }: { demos: Demo[]; items: ActionItem[] }) {
             <div key={+day} className={"cal-cell" + (inMonth ? "" : " dim")}>
               <span className={"cal-day" + (isToday ? " today" : "")}>{day.getDate()}</span>
               {chips.map((c, i) => (
-                <span key={i} className={`cal-chip ${c.cls}`} title={c.title}>{c.text}</span>
+                <span key={i} className={`cal-chip ${c.cls}` + (c.open ? " clickable" : "")}
+                  title={c.title} role={c.open ? "button" : undefined}
+                  onClick={c.open ? () => onOpen(c.open!) : undefined}>
+                  {c.text}
+                </span>
               ))}
             </div>
           );
         })}
       </div>
+    </div>
+  );
+}
+
+
+/* ---------------------------------------------------------------- editors */
+
+/** The demo, editable in a sheet: fields save on change, coverage is the
+ *  checkbox list, delivery is just the status -- same semantics as Manage. */
+function DemoEditor({ pocId, demo, requirements, canEdit, onDeleted, onSaved }: {
+  pocId: string; demo: Demo; requirements: Requirement[]; canEdit: boolean;
+  onDeleted: () => void; onSaved: () => void;
+}) {
+  const [err, setErr] = useState("");
+  const covered = new Set(demo.requirement_ids);
+  const save = (patch: Partial<Demo>) =>
+    api.updateDemo(pocId, demo.id, patch).then(onSaved)
+      .catch((e) => setErr(e instanceof Error ? e.message : "Could not save"));
+  const ro = !canEdit;
+
+  return (
+    <div className="stack">
+      {err && <div className="err">{err}</div>}
+      <div>
+        <label>Title</label>
+        <input defaultValue={demo.title} readOnly={ro}
+          onBlur={(e) => e.target.value !== demo.title && void save({ title: e.target.value })} />
+      </div>
+      <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+        <div className="grow">
+          <label>When</label>
+          <input type="datetime-local" readOnly={ro}
+            defaultValue={demo.scheduled_for ? demo.scheduled_for.slice(0, 16) : ""}
+            onChange={(e) => e.target.value &&
+              void save({ scheduled_for: new Date(e.target.value).toISOString() })} />
+        </div>
+        <div>
+          <label>Status</label>
+          <select value={demo.status} disabled={ro}
+            onChange={(e) => void save({ status: e.target.value as Demo["status"] })}>
+            <option value="scheduled">Scheduled</option>
+            <option value="delivered">Delivered</option>
+            <option value="cancelled">Cancelled</option>
+          </select>
+        </div>
+      </div>
+      {demo.status === "delivered" && demo.delivered_on && (
+        <p className="small muted" style={{ margin: 0 }}>
+          Delivered {demo.delivered_on} — covered requirements were stamped as
+          demonstrated. Confirmation is still the customer's to give.
+        </p>
+      )}
+      <div>
+        <label>Notes</label>
+        <textarea defaultValue={demo.notes} readOnly={ro}
+          onBlur={(e) => e.target.value !== demo.notes && void save({ notes: e.target.value })} />
+      </div>
+      <div>
+        <label>Covers {covered.size} requirement{covered.size === 1 ? "" : "s"}</label>
+        <div style={{ maxHeight: 220, overflowY: "auto", border: "1px solid var(--border)", borderRadius: 8, padding: "6px 10px" }}>
+          {requirements.map((r) => (
+            <label className="row small" key={r.id} style={{ gap: 8, padding: "2px 0" }}>
+              <input type="checkbox" style={{ width: "auto" }} disabled={ro}
+                checked={covered.has(r.id)}
+                onChange={(e) => {
+                  const ids = e.target.checked
+                    ? [...demo.requirement_ids, r.id]
+                    : demo.requirement_ids.filter((x) => x !== r.id);
+                  void save({ requirement_ids: ids });
+                }} />
+              <span className="grow">{r.capability}</span>
+            </label>
+          ))}
+          {requirements.length === 0 && <p className="muted small">No requirements yet.</p>}
+        </div>
+      </div>
+      {canEdit && (
+        <div>
+          <ConfirmButton className="link danger" title="Delete this demo"
+            onConfirm={() => api.deleteDemo(pocId, demo.id).then(onDeleted)}>
+            Delete this demo
+          </ConfirmButton>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The action item, editable in a sheet. Owner side is a column, not a
+ *  convention -- it is the field the end-of-engagement argument is about. */
+function ActionEditor({ pocId, item, canEdit, onDeleted, onSaved }: {
+  pocId: string; item: ActionItem; canEdit: boolean;
+  onDeleted: () => void; onSaved: () => void;
+}) {
+  const [err, setErr] = useState("");
+  const save = (patch: Partial<ActionItem>) =>
+    api.updateAction(pocId, item.id, patch).then(onSaved)
+      .catch((e) => setErr(e instanceof Error ? e.message : "Could not save"));
+  const ro = !canEdit;
+
+  return (
+    <div className="stack">
+      {err && <div className="err">{err}</div>}
+      <div>
+        <label>Title</label>
+        <input defaultValue={item.title} readOnly={ro}
+          onBlur={(e) => e.target.value !== item.title && void save({ title: e.target.value })} />
+      </div>
+      <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+        <div>
+          <label>Owed by</label>
+          <select value={item.owner_side} disabled={ro}
+            onChange={(e) => void save({ owner_side: e.target.value as ActionItem["owner_side"] })}>
+            <option value="elastic">Elastic</option>
+            <option value="customer">Customer</option>
+          </select>
+        </div>
+        <div className="grow">
+          <label>Who</label>
+          <input defaultValue={item.owner_name} placeholder="Name" readOnly={ro}
+            onBlur={(e) => e.target.value !== item.owner_name && void save({ owner_name: e.target.value })} />
+        </div>
+        <div>
+          <label>Due</label>
+          <input type="date" defaultValue={item.due_on ?? ""} readOnly={ro}
+            onChange={(e) => void save({ due_on: e.target.value || null })} />
+        </div>
+        <div>
+          <label>Status</label>
+          <select value={item.status} disabled={ro}
+            onChange={(e) => void save({ status: e.target.value as ActionItem["status"] })}>
+            <option value="open">Open</option>
+            <option value="blocked">Blocked</option>
+            <option value="done">Done</option>
+          </select>
+        </div>
+      </div>
+      {canEdit && (
+        <div>
+          <ConfirmButton className="link danger" title="Delete this action item"
+            onConfirm={() => api.deleteAction(pocId, item.id).then(onDeleted)}>
+            Delete this action item
+          </ConfirmButton>
+        </div>
+      )}
     </div>
   );
 }
