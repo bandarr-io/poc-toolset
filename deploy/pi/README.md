@@ -54,3 +54,9 @@ script path in the plist, then:
 cp deploy/pi/io.bandarr.pocd-offsite.plist ~/Library/LaunchAgents/
 launchctl bootstrap "gui/$(id -u)" ~/Library/LaunchAgents/io.bandarr.pocd-offsite.plist
 ```
+
+## Liveness alerts
+
+The Mac checks `http://nexus:8080/healthz` every 30 minutes via launchd
+(`io.bandarr.pocd-liveness.plist`) and raises a macOS notification when the
+app stops answering — once on failure, once on recovery, silence otherwise.

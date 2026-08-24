@@ -1,7 +1,10 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"errors"
+	"io"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -310,3 +313,29 @@ func publicPOC(p store.POC) map[string]any {
 // time on logins for accounts that do not exist.
 const dummyHash = "$argon2id$v=19$m=65536,t=3,p=2$YWJjZGVmZ2hpamtsbW5vcA$" +
 	"kZ7VuGZBhTIJKrPfLwMHBmcAqPKk8gLbBBHXqPZQMlA"
+
+// clientError receives browser-side crash reports and logs them. No auth --
+// crashes happen on the login page too -- so the body is size-capped and the
+// content goes nowhere but the log.
+func (a *API) clientError(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Message string `json:"message"`
+		Detail  string `json:"detail"`
+		URL     string `json:"url"`
+		UA      string `json:"ua"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&req); err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	clip := func(s string, n int) string {
+		if len(s) > n {
+			return s[:n]
+		}
+		return s
+	}
+	slog.Error("client error",
+		"message", clip(req.Message, 500), "detail", clip(req.Detail, 1500),
+		"url", clip(req.URL, 300), "ua", clip(req.UA, 200), "ip", a.clientIP(r))
+	w.WriteHeader(http.StatusNoContent)
+}
