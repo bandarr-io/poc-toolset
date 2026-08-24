@@ -72,18 +72,25 @@ export default function GuidePanel({ user: _user }: { user: User }) {
       <h2>Building an engagement</h2>
       <div className="card">
         <p style={{ marginTop: 0 }}>
-          <strong>Start from a Template when one fits; paste the customer's own
-          words into ✨ Draft from document when one doesn't.</strong> Both put a
-          reviewable plan in front of you in minutes; hand-authoring from zero is
-          the fallback, not the default.
+          <strong>Start from a Template when one fits; feed the customer's own
+          words — pasted or uploaded — into ✨ Draft from document when one
+          doesn't.</strong> Both put a reviewable plan in front of you in
+          minutes; hand-authoring from zero is the fallback, not the default.
         </p>
         <ul style={{ marginBottom: 0 }}>
-          <li><strong>Templates</strong> (rail) are shared engagement shapes — use
-            one to start a customer engagement, or save a good engagement as one.
-            Product facts travel; dates, confirmations, and internal notes never do.</li>
-          <li><strong>✨ Draft from document</strong> (Requirements tab) turns an RFP
-            section or call notes into proposed sections, requirements, and use
-            cases. Nothing lands until you tick and accept the rows.</li>
+          <li><strong>Templates</strong> (rail) are shared engagement shapes,
+            visible to every Elastic staff member. Three ship as a starting
+            point — SIEM, Observability, Enterprise Search — and any good
+            engagement can be saved as another. Product facts travel; dates,
+            confirmations, and internal notes never do.</li>
+          <li><strong>✨ Draft from document</strong> (Requirements tab) takes the
+            customer's own words — paste them, or upload the file itself: PDF,
+            Excel, Word, CSV. It proposes sections, requirements with suggested
+            priorities, and use cases; nothing lands until you tick and accept
+            the rows. It is authoring assistance, not an importer.</li>
+          <li><strong>Sections live on the Requirements tab</strong> — rename one
+            by clicking its heading, reorder with ↑ ↓, add one at the foot of the
+            table. Deleting a section deletes the requirements inside it.</li>
           <li>A young engagement shows a <strong>checklist</strong> on the
             Requirements tab that checks itself off as the pieces appear.</li>
         </ul>
@@ -101,10 +108,18 @@ export default function GuidePanel({ user: _user }: { user: User }) {
             land in it at registration), customer engineers as Customers (pinned
             to this engagement). "copy invite" gives you a ready-to-send blurb.
             More access later via the Access tab.</li>
-          <li><strong>Run.</strong> Schedule demos and tick the requirements each
-            covers — delivery stamps them demonstrated. Track blockers as action
-            items with an owner side. Attach evidence to requirements and demos:
-            drag &amp; drop, or click the panel and paste a screenshot.</li>
+          <li><strong>Schedule.</strong> One tab, four views of the same dates:
+            <em>Agenda</em> (everything in order), <em>Gantt</em> (spans, with
+            drag-to-reschedule), <em>Calendar</em> (what lands when), and
+            <em>Manage</em> (create and bulk-edit). Click any demo or action in
+            any view to edit it in place. Tie each demo to the requirements it
+            covers — marking it delivered stamps them demonstrated. Track
+            blockers as action items with an owner side; that column is what the
+            end-of-engagement argument is always about. Set a <strong>target
+            close date</strong> here and the timeline anchors to it: milestones
+            above, a countdown, and slip drawn in pink when the work projects
+            past the date. Attach evidence to requirements and demos by drag
+            &amp; drop, or click the panel and paste a screenshot.</li>
           <li><strong>Sync weekly.</strong> The Sync tab is the call agenda, worst
             first. "Copy weekly digest" pastes it into email or Slack; the
             ✨ risk brief writes the BLUF readout from the live data.</li>
@@ -112,8 +127,11 @@ export default function GuidePanel({ user: _user }: { user: User }) {
             confirms requirements themselves — their name on the record is the
             point. Every fit/priority/date change is kept in each requirement's
             History, so end-of-engagement disputes have receipts.</li>
-          <li><strong>Present.</strong> Actions → Present opens the full-screen
-            readout for QBRs — it updates live as confirmations land in the room.</li>
+          <li><strong>Share.</strong> The engagement's <strong>Actions</strong> menu
+            holds the outward-facing things: <em>Present</em> opens the
+            full-screen readout for QBRs and updates live as confirmations land
+            in the room; the <em>Weekly report</em> is the share-as-you-go PDF,
+            the <em>Final report</em> the complete engagement record.</li>
           <li><strong>Close.</strong> The closing card at the bottom of the
             scorecard walks both sides through it: you issue the final report
             (an immutable archived copy), the customer formally accepts it by
@@ -121,6 +139,18 @@ export default function GuidePanel({ user: _user }: { user: User }) {
             to Closed. Closed engagements go read-only; the record stays
             trustworthy.</li>
         </ol>
+      </div>
+
+      <h2>On a phone</h2>
+      <div className="card">
+        <p style={{ marginTop: 0, marginBottom: 0 }}>
+          <strong>The app is built for the customer to confirm from the room, on
+          their phone.</strong> Below tablet width the rail becomes a bottom tab
+          bar with a More menu, tables become tappable cards, and detail opens
+          full-screen — so a customer can open a requirement, read what was
+          shown, and confirm it while the demo is still on screen. On a laptop
+          those same panels open as centered dialogs.
+        </p>
       </div>
 
       <h2>Across engagements</h2>
