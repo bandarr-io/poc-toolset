@@ -135,7 +135,11 @@ if it fails, tenancy is broken, whatever else passes.
 - `fit`, `demonstrated`, and `customer_confirmed` are three distinct states and must
   never be collapsed into one. That conflation is the specific failure of the
   spreadsheet this replaces.
-- Do not add an import path for spreadsheets. It is an explicit non-goal.
+- Do not add a mechanical import path for spreadsheets (column-mapping,
+  round-tripping). That non-goal stands. The copilot's draft-from-document
+  upload (PDF/xlsx/docx/csv, 2026-08-23) is deliberately different: the model
+  proposes, the SA reviews and accepts every row through the normal APIs, and
+  the app remains the authoring source.
 - All database access goes through `internal/store`. Handlers never hold a `*sql.DB`.
 - Every store function that reads engagement data takes the acting `User`. If you are
   writing a query without deciding who is allowed to see the result, stop.

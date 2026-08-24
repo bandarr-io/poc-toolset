@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, type DraftProposal, type Requirement, type Section } from "./api";
 
 /**
@@ -18,22 +18,41 @@ export function DraftPanel({ pocId, sections, onAccepted }: {
   const [prop, setProp] = useState<DraftProposal | null>(null);
   const [picked, setPicked] = useState<Record<string, boolean>>({});
   const [accepting, setAccepting] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     api.aiStatus().then((s) => setEnabled(s.enabled)).catch(() => {});
   }, []);
   if (!enabled) return null;
 
+  function selectAll(p: DraftProposal) {
+    const all: Record<string, boolean> = {};
+    p.sections.forEach((s, si) => s.requirements.forEach((_, ri) => { all[`r${si}.${ri}`] = true; }));
+    (p.use_cases ?? []).forEach((_, ui) => { all[`u${ui}`] = true; });
+    setPicked(all);
+  }
+
+  async function draftFile(file: File | undefined | null) {
+    if (!file) return;
+    setBusy(true); setErr(""); setProp(null);
+    try {
+      const p = await api.aiDraftFile(pocId, file);
+      setProp(p);
+      selectAll(p);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Drafting failed");
+    } finally {
+      setBusy(false);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  }
+
   async function draft() {
     setBusy(true); setErr(""); setProp(null);
     try {
       const p = await api.aiDraft(pocId, text);
       setProp(p);
-      // Everything starts selected; unticking is the review act.
-      const all: Record<string, boolean> = {};
-      p.sections.forEach((s, si) => s.requirements.forEach((_, ri) => { all[`r${si}.${ri}`] = true; }));
-      (p.use_cases ?? []).forEach((_, ui) => { all[`u${ui}`] = true; });
-      setPicked(all);
+      selectAll(p);
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Drafting failed");
     } finally {
@@ -94,19 +113,31 @@ export function DraftPanel({ pocId, sections, onAccepted }: {
         <button onClick={() => { setOpen(false); setProp(null); }}>Close</button>
       </div>
       <p className="muted small">
-        Paste customer prose — an RFP section, discovery-call notes, a success-criteria
-        email. The copilot proposes a plan; nothing is added until you accept it.
+        Paste customer prose — or upload the document itself: PDF, Excel
+        (.xlsx/.xlsm), Word, CSV, or plain text. The copilot proposes a plan;
+        nothing is added until you accept it.
       </p>
       {err && <div className="err">{err}</div>}
       {!prop ? (
         <>
-          <textarea rows={8} style={{ width: "100%" }} value={text}
-            placeholder="Paste the source text here…"
-            onChange={(e) => setText(e.target.value)} />
-          <div className="row" style={{ marginTop: 8 }}>
-            <button className="primary" disabled={busy || text.trim().length < 40} onClick={draft}>
-              {busy ? "Drafting… (this can take up to a minute)" : "Draft"}
-            </button>
+          <div
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => { e.preventDefault(); void draftFile(e.dataTransfer.files?.[0]); }}
+          >
+            <textarea rows={8} style={{ width: "100%" }} value={text}
+              placeholder="Paste the source text here — or drop a file anywhere in this panel…"
+              onChange={(e) => setText(e.target.value)} />
+            <div className="row" style={{ marginTop: 8, flexWrap: "wrap" }}>
+              <button className="primary" disabled={busy || text.trim().length < 40} onClick={draft}>
+                {busy ? "Drafting… (this can take a minute)" : "Draft from text"}
+              </button>
+              <button disabled={busy} onClick={() => fileRef.current?.click()}>
+                {busy ? "Working…" : "Upload a document"}
+              </button>
+              <input ref={fileRef} type="file" style={{ display: "none" }}
+                accept=".pdf,.xlsx,.xlsm,.docx,.csv,.tsv,.txt,.md"
+                onChange={(e) => void draftFile(e.target.files?.[0])} />
+            </div>
           </div>
         </>
       ) : (

@@ -94,8 +94,8 @@ func (a *API) aiDraft(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadGateway, "the copilot did not answer: "+err.Error())
 		return
 	}
-	var prop DraftProposal
-	if err := json.Unmarshal([]byte(stripFences(raw)), &prop); err != nil {
+	prop, perr := parseDraft(raw)
+	if perr != nil {
 		writeErr(w, http.StatusBadGateway, "the copilot returned something unusable; try again")
 		return
 	}
@@ -250,4 +250,10 @@ func stripFences(s string) string {
 		s = strings.TrimSuffix(strings.TrimSpace(s), "```")
 	}
 	return strings.TrimSpace(s)
+}
+
+func parseDraft(raw string) (DraftProposal, error) {
+	var prop DraftProposal
+	err := json.Unmarshal([]byte(stripFences(raw)), &prop)
+	return prop, err
 }

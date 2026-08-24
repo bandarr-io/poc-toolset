@@ -496,6 +496,16 @@ export const api = {
 
   aiStatus: () => get<{ enabled: boolean }>("/api/ai/status"),
   aiDraft: (poc: string, text: string) => post<DraftProposal>(`/api/pocs/${poc}/ai/draft`, { text }),
+  aiDraftFile: async (poc: string, file: File): Promise<DraftProposal> => {
+    const fd = new FormData();
+    fd.append("file", file);
+    const res = await fetch(`/api/pocs/${poc}/ai/draft-file`, {
+      method: "POST", credentials: "same-origin", body: fd,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new ApiError(res.status, data.error ?? `request failed (${res.status})`);
+    return data as DraftProposal;
+  },
   aiBrief: (poc: string) => post<{ brief: string }>(`/api/pocs/${poc}/ai/brief`),
 
   requirementHistory: (poc: string, req: string) =>

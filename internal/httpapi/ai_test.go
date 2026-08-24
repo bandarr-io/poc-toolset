@@ -1,14 +1,19 @@
 package httpapi_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"io"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/xuri/excelize/v2"
 
 	"github.com/bandarr-io/poc-toolset/internal/auth"
 	"github.com/bandarr-io/poc-toolset/internal/blob"
@@ -27,6 +32,11 @@ type fakeAI struct {
 
 func (f *fakeAI) Complete(_ context.Context, system, user string, _ int) (string, error) {
 	f.lastSystem, f.lastUser = system, user
+	return f.reply, nil
+}
+
+func (f *fakeAI) CompleteDoc(_ context.Context, system, user string, doc []byte, mediaType string, _ int) (string, error) {
+	f.lastSystem, f.lastUser = system, user+" [doc:"+mediaType+"]"
 	return f.reply, nil
 }
 
@@ -161,4 +171,92 @@ func TestAIEndpoints(t *testing.T) {
 func strconv(s string) string {
 	b, _ := json.Marshal(s)
 	return string(b)
+}
+
+// TestAIDraftFile drives the upload path: a spreadsheet is flattened to text
+// for the model, a PDF goes through the native document path, junk types are
+// refused. The fake tags document calls so the routing is provable.
+func TestAIDraftFile(t *testing.T) {
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("TEST_DATABASE_URL not set")
+	}
+	ctx := context.Background()
+	pool, err := db.Open(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { pool.Close() })
+	if err := db.Migrate(pool); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(`TRUNCATE audit_events, sessions, poc_memberships, pocs, allowed_emails, users RESTART IDENTITY CASCADE`); err != nil {
+		t.Fatal(err)
+	}
+	st := store.New(pool)
+	fake := &fakeAI{reply: `{"sections":[{"name":"Ingest","requirements":[{"capability":"From the file","description":"","priority":"high","key_requirement":false}]}]}`}
+	api := httpapi.NewWithAI(st, config.Config{SessionTTL: time.Hour}, blob.NewMemory(), fake)
+	srv := httptest.NewServer(api.Routes())
+	t.Cleanup(srv.Close)
+
+	if _, err := pool.Exec(`INSERT INTO allowed_emails (email, role) VALUES ('a@elastic.co','elastic_admin')`); err != nil {
+		t.Fatal(err)
+	}
+	hash, _ := auth.HashPassword("correct-horse-battery-staple")
+	adm, err := st.Register(ctx, "a@elastic.co", "a@elastic.co", hash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, tokenHash, _ := auth.NewSessionToken()
+	if err := st.CreateSession(ctx, adm.ID, tokenHash, time.Now().Add(time.Hour), "", ""); err != nil {
+		t.Fatal(err)
+	}
+	poc, err := st.CreatePOC(ctx, adm, "File Corp", "file-corp")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	upload := func(name string, content []byte) (int, string) {
+		var buf bytes.Buffer
+		mw := multipart.NewWriter(&buf)
+		fw, _ := mw.CreateFormFile("file", name)
+		_, _ = fw.Write(content)
+		mw.Close()
+		req, _ := http.NewRequest("POST", srv.URL+"/api/pocs/"+poc.ID+"/ai/draft-file", &buf)
+		req.Header.Set("Content-Type", mw.FormDataContentType())
+		req.AddCookie(&http.Cookie{Name: "pocd_session", Value: token})
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(b)
+	}
+
+	// A real xlsx, built with the same library the server parses with.
+	xf := excelize.NewFile()
+	_ = xf.SetCellValue("Sheet1", "A1", "Requirement")
+	_ = xf.SetCellValue("Sheet1", "A2", "The system shall collect syslog from all field sites at 2TB/day sustained")
+	var xbuf bytes.Buffer
+	_ = xf.Write(&xbuf)
+	if code, body := upload("criteria.xlsx", xbuf.Bytes()); code != 200 {
+		t.Fatalf("xlsx: %d %s", code, body)
+	}
+	if !strings.Contains(fake.lastUser, "collect syslog") {
+		t.Fatalf("spreadsheet text did not reach the model: %q", fake.lastUser[:min(len(fake.lastUser), 200)])
+	}
+
+	// A PDF routes through the native document path (the fake tags it).
+	if code, body := upload("rfp.pdf", []byte("%PDF-1.4 fake")); code != 200 {
+		t.Fatalf("pdf: %d %s", code, body)
+	}
+	if !strings.Contains(fake.lastUser, "[doc:application/pdf]") {
+		t.Fatalf("pdf did not use the document path: %q", fake.lastUser)
+	}
+
+	// Junk is refused with a helpful message.
+	if code, body := upload("virus.exe", []byte("MZ")); code != 400 || !strings.Contains(body, "unsupported") {
+		t.Fatalf("exe: %d %s", code, body)
+	}
 }

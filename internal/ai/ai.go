@@ -5,6 +5,7 @@ package ai
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -18,6 +19,9 @@ import (
 // concurrent use.
 type Client interface {
 	Complete(ctx context.Context, system, user string, maxTokens int) (string, error)
+	// CompleteDoc sends a document (today: a PDF) alongside the prompt, so the
+	// model reads layout and scans natively instead of a lossy text dump.
+	CompleteDoc(ctx context.Context, system, user string, doc []byte, mediaType string, maxTokens int) (string, error)
 }
 
 // Bedrock calls Claude via the Bedrock runtime using the standard AWS
@@ -44,7 +48,19 @@ type anthropicRequest struct {
 
 type anthropicMessage struct {
 	Role    string `json:"role"`
-	Content string `json:"content"`
+	Content any    `json:"content"` // string, or []contentBlock with a document
+}
+
+type contentBlock struct {
+	Type   string       `json:"type"`
+	Text   string       `json:"text,omitempty"`
+	Source *blockSource `json:"source,omitempty"`
+}
+
+type blockSource struct {
+	Type      string `json:"type"`
+	MediaType string `json:"media_type"`
+	Data      string `json:"data"`
 }
 
 type anthropicResponse struct {
@@ -55,12 +71,31 @@ type anthropicResponse struct {
 }
 
 func (b *Bedrock) Complete(ctx context.Context, system, user string, maxTokens int) (string, error) {
-	body, err := json.Marshal(anthropicRequest{
+	return b.invoke(ctx, anthropicRequest{
 		AnthropicVersion: "bedrock-2023-05-31",
 		MaxTokens:        maxTokens,
 		System:           system,
 		Messages:         []anthropicMessage{{Role: "user", Content: user}},
 	})
+}
+
+func (b *Bedrock) CompleteDoc(ctx context.Context, system, user string, doc []byte, mediaType string, maxTokens int) (string, error) {
+	return b.invoke(ctx, anthropicRequest{
+		AnthropicVersion: "bedrock-2023-05-31",
+		MaxTokens:        maxTokens,
+		System:           system,
+		Messages: []anthropicMessage{{Role: "user", Content: []contentBlock{
+			{Type: "document", Source: &blockSource{
+				Type: "base64", MediaType: mediaType,
+				Data: base64.StdEncoding.EncodeToString(doc),
+			}},
+			{Type: "text", Text: user},
+		}}},
+	})
+}
+
+func (b *Bedrock) invoke(ctx context.Context, reqBody anthropicRequest) (string, error) {
+	body, err := json.Marshal(reqBody)
 	if err != nil {
 		return "", err
 	}

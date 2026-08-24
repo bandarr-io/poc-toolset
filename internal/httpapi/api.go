@@ -157,6 +157,7 @@ func (a *API) Routes() http.Handler {
 	// is restricted to Elastic staff at the store layer as well as here.
 	mux.HandleFunc("GET /api/ai/status", elastic(a.aiStatus))
 	mux.HandleFunc("POST /api/pocs/{id}/ai/draft", elastic(a.aiDraft))
+	mux.HandleFunc("POST /api/pocs/{id}/ai/draft-file", elastic(a.aiDraftFile))
 	mux.HandleFunc("POST /api/pocs/{id}/ai/brief", elastic(a.aiBrief))
 	mux.HandleFunc("GET /api/pocs/{id}/requirements/{reqID}/history", elastic(a.requirementHistory))
 	mux.HandleFunc("POST /api/pocs/{id}/clone", elastic(a.clonePOC))
