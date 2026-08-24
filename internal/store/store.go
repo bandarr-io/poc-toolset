@@ -177,12 +177,15 @@ func (s *Store) Invite(ctx context.Context, actor User, email string, role Role,
 	if !role.Valid() {
 		return Invite{}, fmt.Errorf("invalid role %q", role)
 	}
-	// A customer belongs to exactly one POC; Elastic staff are not pinned to one.
+	// A customer belongs to exactly one POC, so their invite must name it. An
+	// operator invite may name one too -- the engagement they are being brought
+	// in for -- so they land in it instead of an empty list; more come later
+	// via the Access tab. Admin invites never carry one: admins see everything.
 	if role == RoleCustomer && pocID == "" {
 		return Invite{}, fmt.Errorf("customer_user invitations require a poc_id")
 	}
-	if role != RoleCustomer && pocID != "" {
-		return Invite{}, fmt.Errorf("only customer_user invitations carry a poc_id")
+	if role == RoleAdmin && pocID != "" {
+		return Invite{}, fmt.Errorf("admin invitations do not carry a poc_id; admins see every engagement")
 	}
 
 	var poc any

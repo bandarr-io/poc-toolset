@@ -44,7 +44,7 @@ export default function AdminPanel({ pocs, selfId }: { pocs: POC[]; selfId: stri
 
   async function submitInvite(e: React.FormEvent) {
     e.preventDefault();
-    await run(() => api.invite(email.trim(), role, role === "customer_user" ? pocId : undefined));
+    await run(() => api.invite(email.trim(), role, role !== "elastic_admin" && pocId ? pocId : undefined));
     setEmail("");
   }
 
@@ -94,8 +94,12 @@ export default function AdminPanel({ pocs, selfId }: { pocs: POC[]; selfId: stri
           <option value="elastic_admin">Admin</option>
           <option value="customer_user">Customer</option>
         </select>
-        {role === "customer_user" && (
-          <select style={{ width: 220 }} value={pocId} onChange={(e) => setPocId(e.target.value)}>
+        {role !== "elastic_admin" && (
+          <select style={{ width: 220 }} value={pocId} onChange={(e) => setPocId(e.target.value)}
+            title={role === "customer_user"
+              ? "Customers are pinned to exactly one engagement"
+              : "Optional: the engagement this operator is joining for. More can be added from its Access tab."}>
+            {role === "elastic_operator" && <option value="">No engagement yet</option>}
             {pocs.map((p) => <option key={p.id} value={p.id}>{p.customer_name}</option>)}
           </select>
         )}
@@ -104,7 +108,9 @@ export default function AdminPanel({ pocs, selfId }: { pocs: POC[]; selfId: stri
         </button>
       </form>
       <p className="small muted">
-        Only allowlisted addresses can create an account. Customers are pinned to one engagement.
+        Only allowlisted addresses can create an account. Customers are pinned to
+        one engagement; operators start in the one you pick (or none) and gain
+        more from each engagement's Access tab.
       </p>
 
       {invites.length > 0 && (

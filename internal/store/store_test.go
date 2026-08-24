@@ -238,3 +238,25 @@ func TestBootstrapOnlyOnEmptyDatabase(t *testing.T) {
 		t.Fatal("bootstrap seeded an invite on a non-empty database")
 	}
 }
+
+// TestOperatorInviteWithEngagement: an operator invited for a specific
+// engagement lands in it at registration, exactly like a customer does --
+// no second trip to the Access tab. Admin invites still refuse a poc_id.
+func TestOperatorInviteWithEngagement(t *testing.T) {
+	s, ctx := testStore(t)
+	admin := newAdmin(t, s, ctx, "admin@elastic.co")
+	poc, err := s.CreatePOC(ctx, admin, "Invited Corp", "invited")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	invite(t, s, ctx, admin, "op2@elastic.co", store.RoleOperator, poc.ID)
+	op := register(t, s, ctx, "op2@elastic.co")
+	if _, err := s.GetPOC(ctx, op, poc.ID); err != nil {
+		t.Fatalf("invited operator cannot see the engagement: %v", err)
+	}
+
+	if _, err := s.Invite(ctx, admin, "boss@elastic.co", store.RoleAdmin, poc.ID, time.Time{}); err == nil {
+		t.Fatal("admin invite accepted a poc_id")
+	}
+}
