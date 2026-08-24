@@ -1,12 +1,12 @@
-import { isElastic, type User } from "./api";
+import { type User } from "./api";
 
 /**
  * The user guide, BLUF-structured: every section leads with the sentence that
  * changes what the reader does; support follows. Static by design -- when
  * behavior changes, this page changes in the same commit.
  */
-export default function GuidePanel({ user }: { user: User }) {
-  const staff = isElastic(user);
+// Staff-only: the route and rail gate this page to Elastic roles.
+export default function GuidePanel({ user: _user }: { user: User }) {
   return (
     <div style={{ maxWidth: 860 }}>
       <h1>How this tool works</h1>
@@ -69,74 +69,92 @@ export default function GuidePanel({ user }: { user: User }) {
         </p>
       </div>
 
-      {staff && (
-        <>
-          <h2>Running an engagement</h2>
-          <div className="card">
-            <ol style={{ marginTop: 0, paddingLeft: 20, lineHeight: 1.7 }}>
-              <li><strong>Create or clone.</strong> Cloning carries product facts;
-                dates, confirmations, and internal notes never travel. The Library
-                holds proven requirements and stories from past engagements.</li>
-              <li><strong>Author.</strong> Sections → requirements (fit, priority,
-                teams, Key Reqs) → use cases → links.</li>
-              <li><strong>Invite and grant access.</strong> Admin page: teammates as
-                Operators, customer engineers as Customers (pinned to this
-                engagement). Then add teammates on the Access tab — operators see
-                only engagements they are members of.</li>
-              <li><strong>Run.</strong> Schedule demos and tick the requirements each
-                covers — delivery stamps them demonstrated. Track blockers as
-                action items with an owner side. Attach evidence to requirements
-                and demos.</li>
-              <li><strong>Sync weekly.</strong> The Sync tab is the call agenda,
-                worst first: blocked, overdue, then shown-but-unconfirmed — the
-                queue that decides the engagement. "Copy weekly digest" pastes it
-                into email or Slack.</li>
-              <li><strong>Get confirmations.</strong> The customer signs in and
-                confirms requirements themselves. Their name on the record is the
-                point.</li>
-              <li><strong>Close.</strong> "Archive a copy" stores the immutable
-                report of record, then set the engagement to Closed. Archive, not
-                delete, keeps the history.</li>
-            </ol>
-          </div>
+      <h2>Building an engagement</h2>
+      <div className="card">
+        <p style={{ marginTop: 0 }}>
+          <strong>Start from a Template when one fits; paste the customer's own
+          words into ✨ Draft from document when one doesn't.</strong> Both put a
+          reviewable plan in front of you in minutes; hand-authoring from zero is
+          the fallback, not the default.
+        </p>
+        <ul style={{ marginBottom: 0 }}>
+          <li><strong>Templates</strong> (rail) are shared engagement shapes — use
+            one to start a customer engagement, or save a good engagement as one.
+            Product facts travel; dates, confirmations, and internal notes never do.</li>
+          <li><strong>✨ Draft from document</strong> (Requirements tab) turns an RFP
+            section or call notes into proposed sections, requirements, and use
+            cases. Nothing lands until you tick and accept the rows.</li>
+          <li>A young engagement shows a <strong>checklist</strong> on the
+            Requirements tab that checks itself off as the pieces appear.</li>
+        </ul>
+      </div>
 
-          <h2>Who sees what</h2>
-          <div className="card">
-            <p style={{ marginTop: 0 }}>
-              <strong>Assume the customer reads everything on the engagement
-              except Elastic-only notes.</strong> Those notes never reach them —
-              not in the app, the report, or search. Everything else does.
-            </p>
-            <ul style={{ marginBottom: 0 }}>
-              <li><strong>Operators</strong> see only engagements they are members of
-                (Access tab). <strong>Admins</strong> see everything and manage users.</li>
-              <li><strong>Customers</strong> see their one engagement: the same
-                scorecard you see, requirements, schedule, evidence. They comment
-                and confirm — nothing else.</li>
-            </ul>
-          </div>
-        </>
-      )}
+      <h2>Running an engagement</h2>
+      <div className="card">
+        <p style={{ marginTop: 0 }}>
+          The rail reads as the lifecycle: <strong>Build</strong> the content,
+          <strong> Run</strong> the engagement, <strong>Prove</strong> the outcome.
+        </p>
+        <ol style={{ marginTop: 0, paddingLeft: 20, lineHeight: 1.7 }}>
+          <li><strong>Invite and grant access.</strong> Admin page: teammates as
+            Operators (optionally naming the engagement they're joining — they
+            land in it at registration), customer engineers as Customers (pinned
+            to this engagement). "copy invite" gives you a ready-to-send blurb.
+            More access later via the Access tab.</li>
+          <li><strong>Run.</strong> Schedule demos and tick the requirements each
+            covers — delivery stamps them demonstrated. Track blockers as action
+            items with an owner side. Attach evidence to requirements and demos:
+            drag &amp; drop, or click the panel and paste a screenshot.</li>
+          <li><strong>Sync weekly.</strong> The Sync tab is the call agenda, worst
+            first. "Copy weekly digest" pastes it into email or Slack; the
+            ✨ risk brief writes the BLUF readout from the live data.</li>
+          <li><strong>Get confirmations.</strong> The customer signs in and
+            confirms requirements themselves — their name on the record is the
+            point. Every fit/priority/date change is kept in each requirement's
+            History, so end-of-engagement disputes have receipts.</li>
+          <li><strong>Present.</strong> The scorecard's Present button opens the
+            full-screen readout for QBRs — it updates live as confirmations land
+            in the room.</li>
+          <li><strong>Close.</strong> The closing card at the bottom of the
+            scorecard walks both sides through it: you issue the final report
+            (an immutable archived copy), the customer formally accepts it by
+            typed signature against that exact document, then set the engagement
+            to Closed. Closed engagements go read-only; the record stays
+            trustworthy.</li>
+        </ol>
+      </div>
 
-      {!staff && (
-        <>
-          <h2>What you can do here</h2>
-          <div className="card">
-            <p style={{ marginTop: 0 }}>
-              <strong>When something has been demonstrated to your team, confirm
-              or reject it</strong> — your confirmation, under your name and date,
-              is the engagement's real progress. Everything else here supports
-              that decision:
-            </p>
-            <ul style={{ marginBottom: 0 }}>
-              <li>The scorecard shows the same numbers the Elastic team sees.</li>
-              <li>Comment on any requirement to ask questions or record caveats.</li>
-              <li>Open evidence files attached to requirements and demos.</li>
-              <li>Download the report at any time from the scorecard.</li>
-            </ul>
-          </div>
-        </>
-      )}
+      <h2>Across engagements</h2>
+      <div className="card">
+        <p style={{ marginTop: 0 }}>
+          <strong>Insights (rail) answers what no spreadsheet process could:</strong>{" "}
+          where the fit → demonstrated → confirmed funnel narrows, which
+          capability areas keep going unconfirmed, the follow-up queue of
+          demonstrated-but-unsigned work, and how closed engagements ended.
+          The Library holds proven requirements and stories to reuse piecemeal;
+          the Access tab links the Salesforce opportunity (staff-only —{" "}
+          <code>tools/opp</code> looks up the id).
+        </p>
+      </div>
+
+      <h2>Who sees what</h2>
+      <div className="card">
+        <p style={{ marginTop: 0 }}>
+          <strong>Assume the customer reads everything on the engagement
+          except Elastic-only notes.</strong> Those notes never reach them —
+          not in the app, the report, search, or the copilot's briefs.
+        </p>
+        <ul style={{ marginBottom: 0 }}>
+          <li><strong>Operators</strong> see only engagements they are members of,
+            plus the shared surfaces: Templates, Library, Insights.</li>
+          <li><strong>Admins</strong> see everything, manage users and roles, and
+            can read the full audit log on the Admin page.</li>
+          <li><strong>Customers</strong> see their one engagement: the scorecard
+            you see, requirements, schedule, evidence. They comment, confirm,
+            and formally accept the final report — nothing else.</li>
+        </ul>
+      </div>
+
     </div>
   );
 }
