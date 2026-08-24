@@ -33,10 +33,12 @@ export default function Scorecard({ pocId, user }: { pocId: string; user: User }
     }
   }
 
+  // Hooks before any early return -- a conditional hook is React error #310.
+  const narrow = useNarrow();
+
   if (err) return <div className="err">{err}</div>;
   if (!sc) return <p className="muted">Loading…</p>;
 
-  const narrow = useNarrow();
   const t = sc.totals;
   return (
     <>

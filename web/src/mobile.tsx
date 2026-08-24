@@ -5,11 +5,15 @@ import { useEffect, useState, type ReactNode } from "react";
  * editing moves into full-screen sheets. Tracks live so rotation and window
  * resizing re-render correctly. The app supports widths down to 320px.
  */
+// ?narrow on the URL forces the phone layouts at any width -- for demos and
+// for exercising the narrow code paths from a desktop.
+const forced = new URLSearchParams(window.location.search).has("narrow");
+
 export function useNarrow(bp = 640): boolean {
-  const [narrow, setNarrow] = useState(() => window.matchMedia(`(max-width: ${bp}px)`).matches);
+  const [narrow, setNarrow] = useState(() => forced || window.matchMedia(`(max-width: ${bp}px)`).matches);
   useEffect(() => {
     const mq = window.matchMedia(`(max-width: ${bp}px)`);
-    const onChange = () => setNarrow(mq.matches);
+    const onChange = () => setNarrow(forced || mq.matches);
     mq.addEventListener("change", onChange);
     return () => mq.removeEventListener("change", onChange);
   }, [bp]);
