@@ -40,12 +40,17 @@ export function Sheet({ title, onClose, children }: {
   }, [onClose]);
 
   return (
-    <div className="sheet" role="dialog" aria-modal="true">
-      <div className="sheet-head">
-        <div className="sheet-title">{title}</div>
-        <button className="sheet-close" onClick={onClose} aria-label="Close">✕</button>
+    // On phones the panel fills the screen; on desktop the same component is
+    // a centered modal over a backdrop, and clicking the backdrop closes it.
+    <div className="sheet" role="dialog" aria-modal="true"
+      onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="sheet-panel">
+        <div className="sheet-head">
+          <div className="sheet-title">{title}</div>
+          <button className="sheet-close" onClick={onClose} aria-label="Close">✕</button>
+        </div>
+        <div className="sheet-body">{children}</div>
       </div>
-      <div className="sheet-body">{children}</div>
     </div>
   );
 }

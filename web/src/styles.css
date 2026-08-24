@@ -782,9 +782,35 @@ code {
   position: fixed;
   inset: 0;
   z-index: 60;
+  display: flex;
+}
+.sheet-panel {
   background: var(--bg);
   display: flex;
   flex-direction: column;
+  width: 100%;
+  min-height: 0;
+}
+/* Desktop: a centered modal over a dimmed backdrop. */
+@media (min-width: 641px) {
+  .sheet {
+    align-items: center;
+    justify-content: center;
+    padding: 32px 20px;
+    background: color-mix(in srgb, var(--developer-blue) 45%, transparent);
+  }
+  .sheet-panel {
+    max-width: 680px;
+    max-height: min(85vh, 780px);
+    border-radius: var(--radius-cards);
+    box-shadow: 0 24px 64px color-mix(in srgb, var(--developer-blue) 35%, transparent);
+    overflow: hidden;
+    animation: sheet-in 140ms ease-out;
+  }
+}
+@keyframes sheet-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.985); }
+  to   { opacity: 1; transform: none; }
 }
 .sheet-head {
   display: flex;
