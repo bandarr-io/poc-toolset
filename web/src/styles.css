@@ -628,6 +628,15 @@ code {
   .gantt-label { width: 150px; font-size: 12px; }
   .cal-cell { min-height: 64px; padding: 3px 4px; }
   .cal-chip { font-size: 9px; padding: 0 5px; }
+
+  /* iOS Safari zooms the page when a focused field is under 16px. */
+  input, select, textarea { font-size: 16px; }
+
+  .readout { padding: 24px 18px; gap: 18px; }
+  .readout-head h1 { font-size: 30px; }
+  .readout-verdict { font-size: 18px; padding: 12px 16px; }
+  .readout-stats { gap: 28px; }
+  .readout-stats > div > span { font-size: 36px; }
 }
 
 /* Read-only notice on a closed or archived engagement. */

@@ -407,6 +407,16 @@ function Row({
                   Customer confirmation recorded {new Date(r.confirmed_at).toLocaleString()}
                 </div>
               )}
+              {!staff && (
+                <label className="row" style={{ gap: 8, alignItems: "center" }}>
+                  <span className="small" style={{ fontWeight: 650 }}>Your confirmation</span>
+                  <Select
+                    value={r.customer_confirmation}
+                    options={["pending", "confirmed", "rejected"]}
+                    onChange={(v) => onConfirm(r.id, v as Confirmation)}
+                  />
+                </label>
+              )}
               <EvidencePanel pocId={pocId} requirementId={r.id} canEdit={staff} />
               <Comments pocId={pocId} requirementId={r.id} user={user} />
               {staff && <AddToLibrary pocId={pocId} requirementId={r.id} />}
