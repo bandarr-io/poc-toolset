@@ -20,6 +20,9 @@ Built to replace the POC spreadsheet, whose failure modes it exists to prevent:
   their typed signature against a specific checksummed document. That record is
   the product.
 
+**[Walk through the app →](docs/walkthrough.md)** — every screen explained, with
+screenshots from the fictional demo engagement.
+
 ## Feature tour
 
 The engagement navigation reads as the lifecycle — **Build** the content, **Run**
@@ -77,9 +80,12 @@ decisions. `CLAUDE.md` carries the working agreements and build history.
 
 ## Using the tool
 
-The in-app **Guide** is the user manual: the three states of a requirement, Key
-Reqs vs. priority, building and running an engagement, and who sees what. It is
-staff-only. This README stays developer-facing.
+The in-app **Guide** is the short manual for people already inside the app: the
+three states of a requirement, Key Reqs vs. priority, the lifecycle, and who
+sees what. It is staff-only.
+
+`docs/walkthrough.md` is the longer illustrated tour — what every screen is for
+and how to use it. This README stays developer-facing.
 
 ## Development
 
