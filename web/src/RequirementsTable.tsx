@@ -7,6 +7,7 @@ import {
 import Comments from "./Comments";
 import { type AuditRow } from "./api";
 import { DraftPanel } from "./DraftPanel";
+import { Sheet, useNarrow } from "./mobile";
 import EvidencePanel from "./EvidencePanel";
 
 /**
@@ -36,6 +37,8 @@ export default function RequirementsTable({
   const [fText, setFText] = useState("");
 
   const staff = isElastic(user);
+  const narrow = useNarrow();
+  const [sheetFor, setSheetFor] = useState<string | null>(null);
 
   useEffect(() => {
     api.listRequirements(pocId).then(setReqs).finally(() => setLoading(false));
@@ -121,6 +124,100 @@ export default function RequirementsTable({
     return true;
   });
   const filtered = visible.length !== reqs.length;
+
+  const sheetReq = sheetFor ? reqs.find((r) => r.id === sheetFor) : null;
+
+  if (narrow) {
+    return (
+      <>
+        {errors.new && <div className="err">{errors.new}</div>}
+        <Summary reqs={reqs} />
+        {staff && (
+          <div style={{ marginBottom: 12 }}>
+            <DraftPanel pocId={pocId} sections={sections} onAccepted={refreshAfterDraft} />
+          </div>
+        )}
+        <input placeholder="Filter by capability…" style={{ marginBottom: 12 }}
+          value={fText} onChange={(e) => setFText(e.target.value)} />
+        {sections.map((sec) => {
+          const rows = visible.filter((r) => r.section_id === sec.id);
+          if (rows.length === 0 && filtered) return null;
+          return (
+            <div key={sec.id} style={{ marginBottom: 16 }}>
+              <div className="small muted" style={{ textTransform: "uppercase", letterSpacing: 1, fontSize: 10, margin: "0 0 6px 2px" }}>
+                {sec.name} ({rows.length})
+              </div>
+              {rows.map((r) => (
+                <button key={r.id} className="rowcard" onClick={() => setSheetFor(r.id)}>
+                  <div style={{ fontWeight: 600 }}>{r.capability || "(untitled)"}</div>
+                  <div className="pills small">
+                    <span className="pill">{LABEL[r.fit] ?? r.fit}</span>
+                    {r.priority !== "unset" && <span className="pill">{LABEL[r.priority] ?? r.priority}</span>}
+                    {r.is_universal && <span className="pill warn">KEY</span>}
+                    {r.demonstrated_on && <span className="pill">shown {r.demonstrated_on.slice(5)}</span>}
+                    <ConfirmBadge c={r.customer_confirmation} />
+                  </div>
+                  {errors[r.id] && <div className="small" style={{ color: "var(--bad)" }}>{errors[r.id]}</div>}
+                </button>
+              ))}
+              {staff && (
+                <button className="link" onClick={() => addRow(sec.id)}>+ Add requirement</button>
+              )}
+            </div>
+          );
+        })}
+        {sheetReq && (
+          <Sheet title={sheetReq.capability || "Requirement"} onClose={() => setSheetFor(null)}>
+            {saving[sheetReq.id] && <div className="small muted">Saving…</div>}
+            {errors[sheetReq.id] && <div className="err">{errors[sheetReq.id]}</div>}
+            {staff && (
+              <div className="stack" style={{ marginBottom: 8 }}>
+                <div>
+                  <label>Capability</label>
+                  <input defaultValue={sheetReq.capability}
+                    onBlur={(e) => e.target.value !== sheetReq.capability && save(sheetReq.id, { capability: e.target.value })} />
+                </div>
+                <div className="row" style={{ gap: 8 }}>
+                  <div className="grow">
+                    <label>Fit</label>
+                    <Select value={sheetReq.fit} options={FIT_OPTIONS}
+                      onChange={(v) => save(sheetReq.id, { fit: v as Requirement["fit"] })} />
+                  </div>
+                  <div className="grow">
+                    <label>Priority</label>
+                    <Select value={sheetReq.priority} options={PRIORITY_OPTIONS}
+                      onChange={(v) => save(sheetReq.id, { priority: v as Requirement["priority"] })} />
+                  </div>
+                </div>
+                <div className="row" style={{ gap: 8 }}>
+                  <div className="grow">
+                    <label>Shown on</label>
+                    <input type="date" value={sheetReq.demonstrated_on ?? ""}
+                      onChange={(e) => save(sheetReq.id, { demonstrated_on: e.target.value || null })} />
+                  </div>
+                  <label className="row" style={{ gap: 6, alignItems: "center", paddingTop: 16 }}>
+                    <input type="checkbox" style={{ width: "auto" }} checked={sheetReq.is_universal}
+                      onChange={(e) => save(sheetReq.id, { is_universal: e.target.checked })} />
+                    <span className="small">Key Req</span>
+                  </label>
+                </div>
+              </div>
+            )}
+            <RequirementDetail r={sheetReq} staff={staff} pocId={pocId} user={user}
+              onSave={save} onConfirm={confirm} />
+            {staff && (
+              <div style={{ marginTop: 14 }}>
+                <ConfirmButton className="link danger" title="Delete this requirement"
+                  onConfirm={() => { setSheetFor(null); remove(sheetReq.id); }}>
+                  Delete this requirement
+                </ConfirmButton>
+              </div>
+            )}
+          </Sheet>
+        )}
+      </>
+    );
+  }
 
   return (
     <>
@@ -374,6 +471,26 @@ function Row({
         <tr>
           <td />
           <td colSpan={cols - 1}>
+            <RequirementDetail r={r} staff={staff} pocId={pocId} user={user}
+              onSave={onSave} onConfirm={onConfirm} />
+          </td>
+        </tr>
+      )}
+    </>
+  );
+}
+
+
+/** Everything below the fold for one requirement: prose, evidence, discussion,
+ *  history, and the customer's confirmation control. Shared by the desktop
+ *  expanded row and the phone sheet. */
+function RequirementDetail({ r, staff, pocId, user, onSave, onConfirm }: {
+  r: Requirement; staff: boolean; pocId: string; user: User;
+  onSave: (id: string, patch: Partial<Requirement>) => void;
+  onConfirm: (id: string, c: Confirmation) => void;
+}) {
+  const ro = !staff;
+  return (
             <div className="stack" style={{ padding: "8px 0 14px" }}>
               <Field label="Description" value={r.description} readOnly={ro}
                 onSave={(v) => onSave(r.id, { description: v })} />
@@ -422,10 +539,6 @@ function Row({
               {staff && <AddToLibrary pocId={pocId} requirementId={r.id} />}
               {staff && <History pocId={pocId} requirementId={r.id} />}
             </div>
-          </td>
-        </tr>
-      )}
-    </>
   );
 }
 

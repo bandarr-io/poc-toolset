@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useNarrow } from "./mobile";
 import { api, isElastic, LABEL, PRIORITY_OPTIONS, type ReportMeta, type Scorecard as SC, type Signoff, type User, type Verdict } from "./api";
 
 /**
@@ -35,6 +36,7 @@ export default function Scorecard({ pocId, user }: { pocId: string; user: User }
   if (err) return <div className="err">{err}</div>;
   if (!sc) return <p className="muted">Loading…</p>;
 
+  const narrow = useNarrow();
   const t = sc.totals;
   return (
     <>
@@ -104,6 +106,23 @@ export default function Scorecard({ pocId, user }: { pocId: string; user: User }
       </div>
 
       <h2>By section</h2>
+      {narrow ? (
+        <div className="card">
+          {sc.sections.map((s) => (
+            <div className="stackitem" key={s.section_id}>
+              <div className="row small" style={{ gap: 8 }}>
+                <strong className="grow">{s.name}</strong>
+                <span className="muted">{s.confirmed} / {s.total} confirmed</span>
+              </div>
+              {s.rejected > 0 && <span className="pill bad">{s.rejected} rejected</span>}
+              <div style={{ marginTop: 6 }}>
+                <Bar done={s.confirmed} shown={s.demonstrated} total={s.total} />
+              </div>
+            </div>
+          ))}
+          {sc.sections.length === 0 && <p className="muted small">No sections yet.</p>}
+        </div>
+      ) : (
       <div className="tablewrap">
         <table>
           <thead>
@@ -133,6 +152,7 @@ export default function Scorecard({ pocId, user }: { pocId: string; user: User }
           </tbody>
         </table>
       </div>
+      )}
 
       <div className="row" style={{ gap: 16, alignItems: "flex-start", flexWrap: "wrap" }}>
         <div className="grow" style={{ minWidth: 280 }}>

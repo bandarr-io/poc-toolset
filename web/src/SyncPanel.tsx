@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useNarrow } from "./mobile";
 import { api, isElastic, LABEL, type ActionItem, type ActivityEvent, type Demo, type Sync, type User } from "./api";
 
 /**
@@ -15,6 +16,7 @@ export default function SyncPanel({
   const [err, setErr] = useState("");
 
   const staff = isElastic(user);
+  const narrow = useNarrow();
 
   useEffect(() => {
     api.sync(pocId).then(setS).catch((e) => setErr(e.message));
@@ -138,6 +140,19 @@ export default function SyncPanel({
               ? "These were demonstrated to your team and are waiting on your sign-off."
               : "Demonstrated but not signed off. This is the queue that decides the engagement."}
           </p>
+          {narrow ? (
+            <div>
+              {s.awaiting_confirmation.map((r) => (
+                <div className="stackitem small" key={r.id}>
+                  <div>{r.capability}</div>
+                  <div className="row" style={{ gap: 6, marginTop: 4 }}>
+                    {r.is_universal && <span className="pill universal">decides outcome</span>}
+                    <span className="muted">shown {r.demonstrated_on ?? "—"}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
           <div className="tablewrap">
             <table>
               <thead><tr><th>Requirement</th><th style={{ width: 90 }}>Key</th><th style={{ width: 130 }}>Shown on</th></tr></thead>
@@ -152,6 +167,7 @@ export default function SyncPanel({
               </tbody>
             </table>
           </div>
+          )}
         </Group>
       )}
 
@@ -242,6 +258,23 @@ function Group({
 }
 
 function Items({ items }: { items: ActionItem[] }) {
+  const narrow = useNarrow();
+  if (narrow) {
+    return (
+      <div>
+        {items.map((it) => (
+          <div className="stackitem small" key={it.id}>
+            <div>{it.title}</div>
+            <div className="row" style={{ gap: 6, marginTop: 4 }}>
+              <span className="pill">{LABEL[it.owner_side]}</span>
+              {it.owner_name && <span className="muted">{it.owner_name}</span>}
+              {it.due_on && <span className="muted">due {it.due_on}</span>}
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  }
   return (
     <div className="tablewrap">
       <table>
@@ -264,6 +297,22 @@ function Items({ items }: { items: ActionItem[] }) {
 }
 
 function Demos({ demos }: { demos: Demo[] }) {
+  const narrow = useNarrow();
+  if (narrow) {
+    return (
+      <div>
+        {demos.map((d) => (
+          <div className="stackitem small" key={d.id}>
+            <div>{d.title}</div>
+            <div className="muted" style={{ marginTop: 2 }}>
+              {d.scheduled_for ? new Date(d.scheduled_for).toLocaleString() : d.delivered_on ?? "—"}
+              {" · "}{d.requirement_ids.length} reqs
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  }
   return (
     <div className="tablewrap">
       <table>

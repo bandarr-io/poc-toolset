@@ -736,3 +736,66 @@ code {
   color: color-mix(in srgb, var(--white) 38%, var(--developer-blue));
   padding: 10px 14px 2px;
 }
+
+/* ---------------------------------------------------------------- sheets
+   Full-screen detail views for phones. */
+.sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+}
+.sheet-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+  flex-shrink: 0;
+}
+.sheet-title { font-weight: 650; font-size: 15px; flex-grow: 1; min-width: 0; }
+.sheet-close {
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  padding: 0;
+}
+.sheet-body {
+  overflow-y: auto;
+  padding: 14px 14px 40px;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Card-list rows that replace tables on phones. */
+.rowcard {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 8px;
+  font: inherit;
+  color: var(--text);
+}
+.rowcard:active { background: var(--bg-subtle); }
+.rowcard .pills { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.stackitem {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+.stackitem:last-child { border-bottom: none; }
+
+/* The 320px floor: tighter chrome, nothing hidden. */
+@media (max-width: 400px) {
+  main { padding: 12px 8px 40px; }
+  aside.side.collapsed + .content { padding-left: 46px; }
+  .card { padding: 12px 10px; }
+  h1 { font-size: 18px; }
+  .pill { font-size: 9px; padding: 1px 7px; }
+}

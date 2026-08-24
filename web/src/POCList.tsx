@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useNarrow } from "./mobile";
 import { api, type PortfolioPOC, type User, type Verdict } from "./api";
 
 /**
@@ -37,6 +38,7 @@ export default function POCList({
     }
   }
 
+  const narrow = useNarrow();
   const hiddenCount = pocs.filter((p) => p.status !== "active").length;
   const visible = showAll ? pocs : pocs.filter((p) => p.status === "active");
 
@@ -61,6 +63,31 @@ export default function POCList({
         <p className="muted">
           {canCreate ? "No active engagements. Create one above." : "You have not been added to an engagement yet."}
         </p>
+      ) : narrow ? (
+        <div>
+          {visible.map((p) => (
+            <button key={p.id} className="rowcard"
+              style={{ opacity: p.status === "archived" ? 0.5 : 1 }}
+              onClick={() => onOpen(p.id)}>
+              <div className="row" style={{ gap: 8 }}>
+                <strong className="grow">{p.customer_name}</strong>
+                <VerdictPill v={p.verdict} />
+              </div>
+              <div className="pills small">
+                {p.total > 0 && <span className="pill">{p.confirmed} / {p.total} confirmed</span>}
+                {p.rejected > 0 && <span className="pill bad">{p.rejected} rejected</span>}
+                {p.blocked > 0 && <span className="pill bad">{p.blocked} blocked</span>}
+                {p.overdue > 0 && <span className="pill warn">{p.overdue} overdue</span>}
+                {p.status !== "active" && <span className="pill">{p.status}</span>}
+              </div>
+              {p.next_demo && (
+                <div className="small muted" style={{ marginTop: 4 }}>
+                  Next demo {new Date(p.next_demo).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+                </div>
+              )}
+            </button>
+          ))}
+        </div>
       ) : (
         <div className="tablewrap">
           <table>
