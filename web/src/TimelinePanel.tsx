@@ -71,13 +71,13 @@ export default function TimelinePanel({ pocId, user }: { pocId: string; user: Us
           {view === "gantt" && canEdit
             ? "Drag a bar or diamond to reschedule. Delivered demos and done items stay put."
             : view === "agenda" ? "Everything with a date, in order."
-            : "Demos and action items. Schedule them on the Run tab."}
+            : "Demos and action items. Create and edit them below."}
         </span>
         {poc && <TargetControl poc={poc} canEdit={canEdit} onChanged={reload} />}
       </div>
 
       {empty ? (
-        <div className="card muted">Nothing scheduled yet.</div>
+        <div className="card muted">Nothing scheduled yet. Add a demo or an action item below.</div>
       ) : view === "gantt" ? (
         <Gantt demos={demos} items={items} canEdit={canEdit} onMove={moveSpan}
           milestones={milestones(poc, reports, signoffs)}

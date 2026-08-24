@@ -72,7 +72,7 @@ export function GettingStarted({ pocId, sections, requirements }: {
       <Step ok={useCases > 0} label="Capture use cases (optional)."
         detail="The end-to-end workflows the requirements add up to." tab="usecases" />
       <Step ok={demos > 0} label="Schedule the first demo."
-        detail="Tie it to the requirements it will cover; delivering it stamps them demonstrated." tab="run" />
+        detail="Tie it to the requirements it will cover; delivering it stamps them demonstrated." tab="timeline" />
       <Step ok={customers > 0} label="Invite the customer."
         detail="From the Admin page — their invite pins them to this engagement, and they confirm what they see."
         action={() => { window.location.hash = "/admin"; }} />

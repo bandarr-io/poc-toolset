@@ -76,9 +76,8 @@ export default function POCDetail({
 
       {tab === "scorecard" && <Scorecard pocId={pocId} user={user} />}
       {tab === "sync" && <SyncPanel pocId={pocId} user={user} customerName={poc.customer_name} />}
-      {tab === "timeline" && <TimelinePanel pocId={pocId} user={user} />}
-      {tab === "run" && (
-        <RunPanel pocId={pocId} user={user} requirements={requirements} onChanged={reload} />
+      {tab === "timeline" && (
+        <SchedulePage pocId={pocId} user={user} requirements={requirements} onChanged={reload} />
       )}
       {tab === "requirements" && staff && (
         <GettingStarted pocId={pocId} sections={sections} requirements={requirements} />
@@ -325,5 +324,26 @@ function SaveAsTemplateDialog({ pocId, onClose }: { pocId: string; onClose: () =
         </form>
       )}
     </Dialog>
+  );
+}
+
+
+/**
+ * One page for the schedule: the timeline views on top, the demo and action
+ * editors below them -- the same objects, seen and edited in one place. The
+ * bump key remounts the timeline after an edit so the views stay current.
+ */
+function SchedulePage({ pocId, user, requirements, onChanged }: {
+  pocId: string; user: User; requirements: Requirement[]; onChanged: () => void;
+}) {
+  const [bump, setBump] = useState(0);
+  return (
+    <>
+      <TimelinePanel key={bump} pocId={pocId} user={user} />
+      <div style={{ marginTop: 24 }}>
+        <RunPanel pocId={pocId} user={user} requirements={requirements}
+          onChanged={() => { setBump((b) => b + 1); onChanged(); }} />
+      </div>
+    </>
   );
 }

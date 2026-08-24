@@ -32,8 +32,7 @@ const STAFF_TAB_GROUPS: [string, [Tab, string, IconName][]][] = [
     ["library", "Library", "library"],
   ]],
   ["Run", [
-    ["run", "Demos & actions", "run"],
-    ["timeline", "Timeline", "timeline"],
+    ["timeline", "Schedule", "timeline"],
     ["sync", "Sync", "sync"],
   ]],
   ["Prove", [
@@ -44,8 +43,8 @@ const STAFF_TAB_GROUPS: [string, [Tab, string, IconName][]][] = [
 const STAFF_TABS: [Tab, string, IconName][] = STAFF_TAB_GROUPS.flatMap(([, t]) => t);
 const CUSTOMER_TABS: [Tab, string, IconName][] = [
   ["scorecard", "Scorecard", "scorecard"], ["sync", "Sync", "sync"],
-  ["requirements", "Requirements", "requirements"], ["run", "Schedule", "run"],
-  ["timeline", "Timeline", "timeline"],
+  ["requirements", "Requirements", "requirements"],
+  ["timeline", "Schedule", "timeline"],
   ["usecases", "Use cases", "usecases"],
 ];
 
@@ -91,8 +90,12 @@ export default function App() {
   const pocMatch = route.match(/^\/pocs\/([0-9a-f-]{36})(?:\/([a-z]+))?$/);
   const pocId = pocMatch?.[1] ?? null;
   const rawTab = (pocMatch?.[2] as Tab | undefined) ?? "scorecard";
-  // Sections management folded into the requirements table; old links land there.
-  const tab: Tab = rawTab === ("sections" as Tab) ? "requirements" : rawTab;
+  // Folded tabs: sections lives on Requirements, demos/actions on the
+  // timeline. Old links land on the surviving page.
+  const tab: Tab =
+    rawTab === ("sections" as Tab) ? "requirements"
+    : rawTab === ("run" as Tab) ? "timeline"
+    : rawTab;
 
   // Where you left off. Written on every engagement view, consumed once at
   // startup so a fresh session resumes instead of starting at the list.
@@ -185,7 +188,7 @@ export default function App() {
           [`/pocs/${pocId}/scorecard`, "Scorecard", "scorecard", tab === "scorecard"],
           [`/pocs/${pocId}/requirements`, "Reqs", "requirements", tab === "requirements"],
           [`/pocs/${pocId}/sync`, "Sync", "sync", tab === "sync"],
-          [`/pocs/${pocId}/run`, "Demos", "run", tab === "run"],
+          [`/pocs/${pocId}/timeline`, "Schedule", "timeline", tab === "timeline"],
         ]
       : [
           ["/", "Engagements", "engagements", !["/templates", "/insights", "/admin", "/guide"].includes(route)],

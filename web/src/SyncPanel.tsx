@@ -116,7 +116,7 @@ export default function SyncPanel({
       {staff && <RiskBrief pocId={pocId} />}
       {nothing && (
         <div className="card muted">
-          Nothing outstanding. Schedule a demo or add an action item on the Run tab.
+          Nothing outstanding. Schedule a demo or add an action item on the Schedule tab.
         </div>
       )}
 
