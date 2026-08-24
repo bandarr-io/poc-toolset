@@ -362,7 +362,7 @@ func (s *Store) ListTemplates(ctx context.Context, u User) ([]TemplateRow, error
 	for rows.Next() {
 		var t TemplateRow
 		if err := rows.Scan(&t.ID, &t.CustomerName, &t.Slug, &t.Status, &t.UniversalPassFail,
-			&t.StartedOn, &t.ClosedOn, &t.CreatedAt, &t.IsTemplate,
+			&t.StartedOn, &t.ClosedOn, &t.TargetCloseOn, &t.CreatedAt, &t.IsTemplate,
 			&t.Sections, &t.Requirements, &t.UseCases); err != nil {
 			return nil, err
 		}

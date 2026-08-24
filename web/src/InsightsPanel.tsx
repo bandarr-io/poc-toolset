@@ -24,8 +24,8 @@ export function InsightsPanel() {
 
   return (
     <>
-      <h1>Insights</h1>
-      <p className="muted small" style={{ marginTop: -8 }}>
+      <h1 className="insights-title">Insights</h1>
+      <p className="muted small">
         Across the {ins.engagements === 1 ? "engagement" : "engagements"} you can
         see. Templates are excluded; every number is computed from the live rows.
       </p>
@@ -44,7 +44,7 @@ export function InsightsPanel() {
         never get confirmed.
       </p>
       <div className="card">
-        <div className="row" style={{ gap: 28, flexWrap: "wrap" }}>
+        <div className="row funnel-stats">
           <Big label="Requirements" value={ins.requirements} />
           <Big label="Elastic meets" value={ins.fit_meets} of={ins.requirements} />
           <Big label="Demonstrated" value={ins.demonstrated} of={ins.requirements} />
@@ -52,37 +52,40 @@ export function InsightsPanel() {
           {ins.rejected > 0 && <Big label="Rejected" value={ins.rejected} of={ins.requirements} bad />}
           {ins.avg_days_to_confirm > 0 && <Big label="Avg days shown→confirmed" value={ins.avg_days_to_confirm} />}
         </div>
-        <div style={{ marginTop: 14 }}>
+        <div>
           <FunnelBar label="Elastic meets" value={ins.fit_meets} of={ins.requirements} color="var(--accent)" />
           <FunnelBar label="Demonstrated" value={ins.demonstrated} of={ins.requirements} color="var(--accent)" />
           <FunnelBar label="Confirmed" value={ins.confirmed} of={ins.requirements} color="var(--ok)" />
         </div>
       </div>
 
-      <h2>The follow-up queue</h2>
-      <p className="muted small">
-        Demonstrated work still awaiting confirmation on active engagements,
-        by how long it has waited. The right-hand buckets are where technical
-        wins quietly die — chase those first.
-      </p>
-      <div className="card row" style={{ gap: 12, flexWrap: "wrap" }}>
-        <AgeBucket label="≤ 1 week" n={ins.aging_week1} tone="ok" />
-        <AgeBucket label="1–2 weeks" n={ins.aging_week2} tone="warn" />
-        <AgeBucket label="2–4 weeks" n={ins.aging_month} tone="warn" />
-        <AgeBucket label="over a month" n={ins.aging_stale} tone="bad" />
-      </div>
-
-      {ins.weekly.length > 1 && (
-        <>
-          <h2>Weekly motion</h2>
+      <div className="insight-pair">
+        <div className="insight-col">
+          <h2>The follow-up queue</h2>
           <p className="muted small">
-            Demonstrations (blue) against confirmations (teal), last 12 weeks.
-            A widening gap means engagements are showing more than customers
-            are agreeing to — the stall signal.
+            Demonstrated work still awaiting confirmation on active engagements,
+            by how long it has waited. The right-hand buckets are where technical
+            wins quietly die — chase those first.
           </p>
-          <div className="card"><WeeklyChart weeks={ins.weekly} /></div>
-        </>
-      )}
+          <div className="card row" style={{ gap: 12, flexWrap: "wrap" }}>
+            <AgeBucket label="≤ 1 week" n={ins.aging_week1} tone="ok" />
+            <AgeBucket label="1–2 weeks" n={ins.aging_week2} tone="warn" />
+            <AgeBucket label="2–4 weeks" n={ins.aging_month} tone="warn" />
+            <AgeBucket label="over a month" n={ins.aging_stale} tone="bad" />
+          </div>
+        </div>
+        {ins.weekly.length > 1 && (
+          <div className="insight-col">
+            <h2>Weekly motion</h2>
+            <p className="muted small">
+              Demonstrations (blue) against confirmations (teal), last 12 weeks.
+              A widening gap means engagements are showing more than customers
+              are agreeing to — the stall signal.
+            </p>
+            <div className="card"><WeeklyChart weeks={ins.weekly} /></div>
+          </div>
+        )}
+      </div>
 
       <h2>By customer priority</h2>
       <div className="tablewrap card" style={{ padding: 0 }}>

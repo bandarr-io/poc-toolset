@@ -18,6 +18,7 @@ export interface POC {
   universal_pass_fail: string;
   created_at: string;
   is_template: boolean;
+  target_close_on: string | null;
 }
 
 export interface Insights {
@@ -454,6 +455,9 @@ export const api = {
     post<POC>(`/api/pocs/${poc}/clone`, { customer_name, slug }),
 
   insights: () => get<Insights>("/api/insights"),
+
+  setTarget: (poc: string, target_close_on: string) =>
+    put<POC>(`/api/pocs/${poc}/target`, { target_close_on }),
 
   getOpportunity: (poc: string) =>
     get<{ id: string; name: string }>(`/api/pocs/${poc}/opportunity`),

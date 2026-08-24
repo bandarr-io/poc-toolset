@@ -26,6 +26,7 @@ export default function RequirementsTable({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState<Record<string, boolean>>({});
   const [open, setOpen] = useState<Record<string, boolean>>({});
+  const [openSec, setOpenSec] = useState<Record<string, boolean>>({});
   const focusNext = useRef<string | null>(null);
 
   // Filters are applied client-side: an engagement is tens of requirements, not
@@ -76,6 +77,7 @@ export default function RequirementsTable({
     try {
       const created = await api.createRequirement(pocId, sectionId, "New requirement");
       setReqs((rs) => [...rs, created]);
+      setOpenSec((s) => ({ ...s, [sectionId]: true }));
       focusNext.current = created.id;
     } catch (e) {
       setErr("new", e instanceof Error ? e.message : "Could not add requirement");
@@ -330,8 +332,10 @@ export default function RequirementsTable({
                   key={sec.id} sec={sec} rows={rows} cols={cols} staff={staff}
                   pocId={pocId} user={user}
                   teams={teams} errors={errors} saving={saving} open={open}
+                  expanded={filtered || !!openSec[sec.id]}
                   focusNext={focusNext}
                   onToggle={(id) => setOpen((o) => ({ ...o, [id]: !o[id] }))}
+                  onToggleSection={() => setOpenSec((s) => ({ ...s, [sec.id]: !s[sec.id] }))}
                   onSave={save} onAdd={addRow} onRemove={remove} onConfirm={confirm}
                   onRenameSection={renameSection} onMoveSection={moveSection}
                   onRemoveSection={removeSection}
@@ -409,8 +413,10 @@ function FragmentSection(props: {
   sec: Section; rows: Requirement[]; cols: number; staff: boolean; teams: Team[];
   pocId: string; user: User;
   errors: Record<string, string>; saving: Record<string, boolean>; open: Record<string, boolean>;
+  expanded: boolean;
   focusNext: React.RefObject<string | null>;
   onToggle: (id: string) => void;
+  onToggleSection: () => void;
   onSave: (id: string, patch: Partial<Requirement>) => void;
   onAdd: (sectionId: string) => void;
   onRemove: (id: string) => void;
@@ -419,32 +425,48 @@ function FragmentSection(props: {
   onMoveSection: (id: string, dir: -1 | 1) => void;
   onRemoveSection: (id: string) => void;
 }) {
-  const { sec, rows, cols, staff } = props;
+  const { sec, rows, cols, staff, expanded } = props;
+  const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   return (
     <>
-      <tr className="section-head">
+      <tr className="section-head" onClick={props.onToggleSection}>
         <td colSpan={cols}>
           {staff ? (
             <span className="row" style={{ gap: 6 }}>
-              <input className="section-name" defaultValue={sec.name}
+              <button className="link section-toggle" type="button"
+                aria-expanded={expanded}
+                title={expanded ? "Hide requirements" : "Show requirements"}
+                onClick={(e) => { e.stopPropagation(); props.onToggleSection(); }}>
+                {expanded ? "▾" : "▸"}
+              </button>
+              <input className="section-name grow" defaultValue={sec.name}
+                onClick={stop} onFocus={stop}
                 onBlur={(e) => props.onRenameSection(sec, e.target.value)} />
               <span className="muted small">({rows.length})</span>
-              <span className="grow" />
-              <button className="link" title="Move section up" onClick={() => props.onMoveSection(sec.id, -1)}>↑</button>
-              <button className="link" title="Move section down" onClick={() => props.onMoveSection(sec.id, 1)}>↓</button>
-              <ConfirmButton title="Deletes the section AND every requirement inside it"
-                armedLabel="Delete all?" className="link danger"
-                onConfirm={() => props.onRemoveSection(sec.id)}>×</ConfirmButton>
+              <button className="link" title="Move section up" onClick={(e) => { e.stopPropagation(); props.onMoveSection(sec.id, -1); }}>↑</button>
+              <button className="link" title="Move section down" onClick={(e) => { e.stopPropagation(); props.onMoveSection(sec.id, 1); }}>↓</button>
+              <span onClick={stop} onMouseDown={stop}>
+                <ConfirmButton title="Deletes the section AND every requirement inside it"
+                  armedLabel="Delete all?" className="link danger"
+                  onConfirm={() => props.onRemoveSection(sec.id)}>×</ConfirmButton>
+              </span>
             </span>
           ) : (
-            <>{sec.name} <span className="muted small">({rows.length})</span></>
+            <span className="row" style={{ gap: 6 }}>
+              <button className="link section-toggle" type="button"
+                aria-expanded={expanded}
+                title={expanded ? "Hide requirements" : "Show requirements"}>
+                {expanded ? "▾" : "▸"}
+              </button>
+              {sec.name} <span className="muted small">({rows.length})</span>
+            </span>
           )}
         </td>
       </tr>
-      {rows.map((r) => (
+      {expanded && rows.map((r) => (
         <Row key={r.id} r={r} {...props} />
       ))}
-      {staff && (
+      {expanded && staff && (
         <tr>
           <td colSpan={cols}>
             <button className="link" onClick={() => props.onAdd(sec.id)}>+ Add requirement</button>

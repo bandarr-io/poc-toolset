@@ -42,28 +42,6 @@ export default function Scorecard({ pocId, user }: { pocId: string; user: User }
   const t = sc.totals;
   return (
     <>
-      {reports.length > 0 && (
-        <div className="card">
-          <div className="small muted" style={{ textTransform: "uppercase", letterSpacing: 1, fontSize: 10, marginBottom: 8 }}>
-            Archived reports — the record of what was handed over
-          </div>
-          {reports.map((m) => (
-            <div className="row small" key={m.id} style={{ padding: "3px 0" }}>
-              <a href={`/api/pocs/${pocId}/reports/${m.id}/pdf`}>
-                {new Date(m.created_at).toLocaleString()}
-              </a>
-              <span className="muted">by {m.generated_by}</span>
-              <span className={"pill " + (m.verdict === "pass" ? "ok" : m.verdict === "fail" ? "bad" : "warn")}>
-                {LABEL[m.verdict] ?? m.verdict}
-              </span>
-              <span className="muted" style={{ fontFamily: "var(--font-mono)", fontSize: 10 }}>
-                {m.sha256.slice(0, 12)}
-              </span>
-            </div>
-          ))}
-        </div>
-      )}
-
       {signoffs.map((so) => (
         <div className="card row" key={so.id}
           style={{ borderLeft: "3px solid var(--ok)", background: "color-mix(in srgb, var(--ok) 8%, var(--bg))" }}>
@@ -76,9 +54,32 @@ export default function Scorecard({ pocId, user }: { pocId: string; user: User }
         </div>
       ))}
 
-      <VerdictBanner v={sc.universal.verdict} confirmed={sc.universal.confirmed} total={sc.universal.total} />
+      <div className="score-pair">
+        {reports.length > 0 && (
+          <div className="card">
+            <div className="small muted" style={{ textTransform: "uppercase", letterSpacing: 1, fontSize: 10, marginBottom: 8 }}>
+              Archived reports — the record of what was handed over
+            </div>
+            {reports.map((m) => (
+              <div className="row small" key={m.id} style={{ padding: "3px 0" }}>
+                <a href={`/api/pocs/${pocId}/reports/${m.id}/pdf`}>
+                  {new Date(m.created_at).toLocaleString()}
+                </a>
+                <span className="muted">by {m.generated_by}</span>
+                <span className={"pill " + (m.verdict === "pass" ? "ok" : m.verdict === "fail" ? "bad" : "warn")}>
+                  {LABEL[m.verdict] ?? m.verdict}
+                </span>
+                <span className="muted" style={{ fontFamily: "var(--font-mono)", fontSize: 10 }}>
+                  {m.sha256.slice(0, 12)}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+        <VerdictBanner v={sc.universal.verdict} confirmed={sc.universal.confirmed} total={sc.universal.total} />
+      </div>
 
-      <div className="card row" style={{ gap: 28, flexWrap: "wrap" }}>
+      <div className="card summary-stats">
         <Big label="Requirements" value={t.requirements} />
         <Big label="Elastic meets" value={t.fit_meets} of={t.requirements} />
         <Big label="Demonstrated" value={t.demonstrated} of={t.requirements} />
@@ -229,8 +230,8 @@ function VerdictBanner({ v, confirmed, total }: { v: Verdict; confirmed: number;
   };
   const c = copy[v];
   return (
-    <div className="card row" style={{ gap: 14 }}>
-      <span className={`pill ${c.cls}`} style={{ fontSize: 13, padding: "4px 12px" }}>{c.title}</span>
+    <div className="card score-verdict">
+      <span className={`pill ${c.cls}`}>{c.title}</span>
       <span className="muted">{c.body}</span>
     </div>
   );
@@ -238,11 +239,11 @@ function VerdictBanner({ v, confirmed, total }: { v: Verdict; confirmed: number;
 
 function Big({ label, value, of, bad }: { label: string; value: number; of?: number; bad?: boolean }) {
   return (
-    <div>
-      <div className="muted" style={{ fontSize: 11 }}>{label}</div>
-      <div style={{ fontSize: 22, fontWeight: 650, color: bad ? "var(--bad)" : undefined }}>
+    <div className="stat">
+      <div className="stat-label">{label}</div>
+      <div className="stat-value" style={{ color: bad ? "var(--bad)" : undefined }}>
         {value}
-        {of !== undefined && <span className="muted" style={{ fontSize: 14, fontWeight: 400 }}> / {of}</span>}
+        {of !== undefined && <span className="stat-of"> / {of}</span>}
       </div>
     </div>
   );
@@ -311,7 +312,7 @@ function SignoffCard({ pocId, user, reports, signoffs, busy, onIssue, onSigned }
 
   if (staff) {
     return (
-      <div className="card">
+      <div className="card score-close">
         <h2 style={{ marginTop: 0 }}>Closing this engagement</h2>
         <div style={stepStyle}>
           {num(1, reports.length > 0)}
@@ -351,14 +352,14 @@ function SignoffCard({ pocId, user, reports, signoffs, busy, onIssue, onSigned }
   // Customer view.
   if (!latest) {
     return (
-      <div className="card small muted">
+      <div className="card small muted score-close">
         The final engagement report has not been issued yet. When it is, you will
         review and formally accept it here.
       </div>
     );
   }
   return (
-    <form className="card" onSubmit={sign}
+    <form className="card score-close" onSubmit={sign}
       style={{ borderLeft: "3px solid var(--accent)" }}>
       <h2 style={{ marginTop: 0 }}>Formal acceptance</h2>
       <p className="small" style={{ marginTop: 0 }}>

@@ -77,3 +77,26 @@ func (a *API) search(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"hits": out})
 }
+
+// setTarget sets or clears the engagement's target close date.
+func (a *API) setTarget(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFrom(r.Context())
+	var req struct {
+		TargetCloseOn string `json:"target_close_on"`
+	}
+	if err := decode(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, errBadInput.Error())
+		return
+	}
+	p, err := a.store.SetPOCTarget(r.Context(), u, r.PathValue("id"), req.TargetCloseOn)
+	if err != nil {
+		writeStoreErr(w, err, "could not set the target date")
+		return
+	}
+	a.audit(r.Context(), store.AuditEntry{
+		ActorID: u.ID, ActorEmail: u.Email, POCID: p.ID, Action: "poc.target",
+		EntityType: "poc", EntityID: p.ID,
+		Detail: map[string]any{"target_close_on": req.TargetCloseOn}, IP: a.clientIP(r),
+	})
+	writeJSON(w, http.StatusOK, publicPOC(p))
+}

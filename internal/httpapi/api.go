@@ -103,6 +103,7 @@ func (a *API) Routes() http.Handler {
 	mux.HandleFunc("DELETE /api/pocs/{id}/logo", elastic(a.deletePOCLogo))
 	mux.HandleFunc("GET /api/pocs/{id}/opportunity", elastic(a.getOpportunity))
 	mux.HandleFunc("PUT /api/pocs/{id}/opportunity", elastic(a.setOpportunity))
+	mux.HandleFunc("PUT /api/pocs/{id}/target", elastic(a.setTarget))
 
 	mux.HandleFunc("GET /api/pocs/{id}/teams", a.requireAuth(a.listTeams))
 	mux.HandleFunc("POST /api/pocs/{id}/teams", elastic(a.createTeam))

@@ -53,7 +53,7 @@ func (s *Store) Portfolio(ctx context.Context, u User) ([]PortfolioRow, error) {
 	for rows.Next() {
 		var r PortfolioRow
 		if err := rows.Scan(&r.ID, &r.CustomerName, &r.Slug, &r.Status, &r.UniversalPassFail,
-			&r.StartedOn, &r.ClosedOn, &r.CreatedAt, &r.IsTemplate,
+			&r.StartedOn, &r.ClosedOn, &r.TargetCloseOn, &r.CreatedAt, &r.IsTemplate,
 			&r.Total, &r.Confirmed, &r.Rejected,
 			&r.UniversalTotal, &r.UniversalConfirmed, &r.UniversalRejected,
 			&r.NextDemo, &r.Blocked, &r.Overdue); err != nil {
@@ -76,6 +76,24 @@ func (s *Store) Portfolio(ctx context.Context, u User) ([]PortfolioRow, error) {
 
 // SetPOCStatus moves an engagement through its lifecycle. Closing stamps
 // closed_on; reopening clears it. Elastic staff on the engagement only.
+// SetPOCTarget sets or clears (empty date) the target close date. Planning
+// metadata like the opportunity link: staff-only via canWrite, legal on any
+// status -- retargeting after a reopen is normal.
+func (s *Store) SetPOCTarget(ctx context.Context, u User, pocID, target string) (POC, error) {
+	if err := s.canWrite(ctx, u, pocID); err != nil {
+		return POC{}, err
+	}
+	var v any
+	if target != "" {
+		v = target
+	}
+	if _, err := s.db.ExecContext(ctx,
+		`UPDATE pocs SET target_close_on = $2, updated_at = now() WHERE id = $1`, pocID, v); err != nil {
+		return POC{}, fmt.Errorf("set target: %w", err)
+	}
+	return s.GetPOC(ctx, u, pocID)
+}
+
 func (s *Store) SetPOCStatus(ctx context.Context, u User, pocID, status string) (POC, error) {
 	if err := s.canWrite(ctx, u, pocID); err != nil {
 		return POC{}, err

@@ -27,12 +27,12 @@ const visibilityPredicate = `(
 )`
 
 const pocColumns = `p.id, p.customer_name, p.slug, p.status, p.universal_pass_fail,
-                    p.started_on, p.closed_on, p.created_at, p.is_template`
+                    p.started_on, p.closed_on, p.target_close_on, p.created_at, p.is_template`
 
 func scanPOC(s interface{ Scan(...any) error }) (POC, error) {
 	var p POC
 	err := s.Scan(&p.ID, &p.CustomerName, &p.Slug, &p.Status, &p.UniversalPassFail,
-		&p.StartedOn, &p.ClosedOn, &p.CreatedAt, &p.IsTemplate)
+		&p.StartedOn, &p.ClosedOn, &p.TargetCloseOn, &p.CreatedAt, &p.IsTemplate)
 	return p, err
 }
 

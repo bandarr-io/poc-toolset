@@ -65,6 +65,7 @@ type POC struct {
 	UniversalPassFail string
 	StartedOn         sql.NullTime
 	ClosedOn          sql.NullTime
+	TargetCloseOn     sql.NullTime
 	CreatedAt         time.Time
 	IsTemplate        bool
 }

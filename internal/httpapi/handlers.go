@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"io"
@@ -306,7 +307,15 @@ func publicPOC(p store.POC) map[string]any {
 		"universal_pass_fail": p.UniversalPassFail,
 		"created_at":          p.CreatedAt,
 		"is_template":         p.IsTemplate,
+		"target_close_on":     nullDate(p.TargetCloseOn),
 	}
+}
+
+func nullDate(t sql.NullTime) any {
+	if !t.Valid {
+		return nil
+	}
+	return t.Time.Format("2006-01-02")
 }
 
 // dummyHash is a real Argon2id hash of a random value, used to spend comparable
