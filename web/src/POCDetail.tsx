@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, isElastic, type POC, type Requirement, type Section, type Team, type User } from "./api";
 import RequirementsTable from "./RequirementsTable";
+import { GettingStarted } from "./GettingStarted";
 import TeamsPanel from "./TeamsPanel";
 import SectionsPanel from "./SectionsPanel";
 import UseCasesPanel from "./UseCasesPanel";
@@ -90,6 +91,9 @@ export default function POCDetail({
       {tab === "timeline" && <TimelinePanel pocId={pocId} user={user} />}
       {tab === "run" && (
         <RunPanel pocId={pocId} user={user} requirements={requirements} onChanged={reload} />
+      )}
+      {tab === "requirements" && staff && (
+        <GettingStarted pocId={pocId} sections={sections} requirements={requirements} />
       )}
       {tab === "requirements" && (
         <RequirementsTable

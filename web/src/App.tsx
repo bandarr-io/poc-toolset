@@ -19,14 +19,29 @@ import GuidePanel from "./GuidePanel";
  * navigation and a tab can be deep-linked.
  */
 
-const STAFF_TABS: [Tab, string, IconName][] = [
-  ["scorecard", "Scorecard", "scorecard"], ["sync", "Sync", "sync"],
-  ["requirements", "Requirements", "requirements"], ["run", "Run", "run"],
-  ["timeline", "Timeline", "timeline"],
-  ["sections", "Sections", "sections"], ["teams", "Teams", "teams"],
-  ["usecases", "Use cases", "usecases"], ["library", "Library", "library"],
-  ["access", "Access", "access"],
+// Staff tabs read as the engagement lifecycle: build the content, run the
+// engagement, prove the outcome. Within Build, Requirements leads -- it is
+// the center of authoring and its empty state hands you sections, templates,
+// and the copilot; the scaffolding tabs follow.
+const STAFF_TAB_GROUPS: [string, [Tab, string, IconName][]][] = [
+  ["Build", [
+    ["requirements", "Requirements", "requirements"],
+    ["usecases", "Use cases", "usecases"],
+    ["sections", "Sections", "sections"],
+    ["teams", "Teams", "teams"],
+    ["library", "Library", "library"],
+  ]],
+  ["Run", [
+    ["run", "Demos & actions", "run"],
+    ["timeline", "Timeline", "timeline"],
+    ["sync", "Sync", "sync"],
+  ]],
+  ["Prove", [
+    ["scorecard", "Scorecard", "scorecard"],
+    ["access", "Access", "access"],
+  ]],
 ];
+const STAFF_TABS: [Tab, string, IconName][] = STAFF_TAB_GROUPS.flatMap(([, t]) => t);
 const CUSTOMER_TABS: [Tab, string, IconName][] = [
   ["scorecard", "Scorecard", "scorecard"], ["sync", "Sync", "sync"],
   ["requirements", "Requirements", "requirements"], ["run", "Schedule", "run"],
@@ -204,13 +219,28 @@ export default function App() {
                   </select>
                 </>
               )}
-              {tabs.map(([id, label, icon]) => (
-                <button key={id} aria-current={tab === id} title={label}
-                  onClick={() => navigate(`/pocs/${pocId}/${id}`)}>
-                  {icons[icon]}
-                  <span className="nav-label">{label}</span>
-                </button>
-              ))}
+              {isElastic(user) ? (
+                STAFF_TAB_GROUPS.map(([group, groupTabs]) => (
+                  <div key={group}>
+                    {!collapsed && <div className="side-sublabel">{group}</div>}
+                    {groupTabs.map(([id, label, icon]) => (
+                      <button key={id} aria-current={tab === id} title={label}
+                        onClick={() => navigate(`/pocs/${pocId}/${id}`)}>
+                        {icons[icon]}
+                        <span className="nav-label">{label}</span>
+                      </button>
+                    ))}
+                  </div>
+                ))
+              ) : (
+                tabs.map(([id, label, icon]) => (
+                  <button key={id} aria-current={tab === id} title={label}
+                    onClick={() => navigate(`/pocs/${pocId}/${id}`)}>
+                    {icons[icon]}
+                    <span className="nav-label">{label}</span>
+                  </button>
+                ))
+              )}
             </>
           )}
         </nav>

@@ -718,3 +718,12 @@ code {
 .readout-foot .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
 .readout-foot .dot.shown  { background: var(--elastic-blue); }
 .readout-foot .dot.agreed { background: var(--light-teal); }
+
+/* Lifecycle group headings inside the engagement nav. */
+.side-sublabel {
+  text-transform: uppercase;
+  letter-spacing: 1.5px;
+  font-size: 9px;
+  color: color-mix(in srgb, var(--white) 38%, var(--developer-blue));
+  padding: 10px 14px 2px;
+}
