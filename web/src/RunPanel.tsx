@@ -194,7 +194,7 @@ function DemoCard({
           <div>
             <label>Requirements this demo covers</label>
             {requirements.length === 0 && <p className="muted small">No requirements yet.</p>}
-            <div style={{ maxHeight: 260, overflowY: "auto", border: "1px solid var(--border)", borderRadius: 6, padding: 8 }}>
+            <div style={{ maxHeight: 260, overflowY: "auto", border: "1px solid var(--border)", borderRadius: "var(--radius)", padding: 8 }}>
               {requirements.map((r) => (
                 <label key={r.id} className="row" style={{ gap: 8, marginBottom: 2 }}>
                   <input type="checkbox" style={{ width: "auto" }} disabled={!staff} checked={covered.has(r.id)}

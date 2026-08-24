@@ -15,7 +15,6 @@ export default function CatalogPanel({
   const [entries, setEntries] = useState<CatalogEntry[]>([]);
   const [kind, setKind] = useState("");
   const [q, setQ] = useState("");
-  const [section, setSection] = useState("");
   const [err, setErr] = useState("");
   const [msg, setMsg] = useState("");
   const [loading, setLoading] = useState(true);
@@ -24,12 +23,11 @@ export default function CatalogPanel({
     api.listCatalog(kind).then(setEntries).catch((e) => setErr(e.message)).finally(() => setLoading(false));
 
   useEffect(() => { void reload(); }, [kind]);
-  useEffect(() => { if (sections.length && !section) setSection(sections[0].id); }, [sections, section]);
 
-  async function insert(e: CatalogEntry) {
+  async function insert(e: CatalogEntry, sectionId?: string) {
     setErr(""); setMsg("");
     try {
-      await api.insertFromCatalog(pocId, e.id, e.kind === "requirement" ? section : undefined);
+      await api.insertFromCatalog(pocId, e.id, e.kind === "requirement" ? sectionId : undefined);
       setMsg(`Added “${e.title}” to this engagement.`);
       await reload();
       onInserted();
@@ -63,11 +61,6 @@ export default function CatalogPanel({
           <option value="requirement">Requirements</option>
           <option value="use_case">Use cases</option>
         </select>
-        <select style={{ width: 260 }} value={section} onChange={(e) => setSection(e.target.value)}
-          title="Requirements are inserted into this section">
-          {sections.length === 0 && <option value="">No sections in this engagement</option>}
-          {sections.map((s) => <option key={s.id} value={s.id}>Insert into: {s.name}</option>)}
-        </select>
       </div>
 
       {visible.length === 0 ? (
@@ -77,31 +70,69 @@ export default function CatalogPanel({
         </p>
       ) : (
         visible.map((e) => (
-          <div className="card" key={e.id}>
-            <div className="row">
-              <span className="pill">{e.kind === "use_case" ? "Use case" : "Requirement"}</span>
-              <strong className="grow">{e.title}</strong>
-              {e.kind === "requirement" && e.fit !== "unknown" && (
-                <span className="pill ok">{LABEL[e.fit]}</span>
-              )}
-              {e.times_used > 0 && <span className="small muted">used {e.times_used}×</span>}
-              <button className="primary"
-                disabled={e.kind === "requirement" && !section}
-                onClick={() => insert(e)}>
-                Add to this engagement
-              </button>
-              <ConfirmButton title="Remove from the library"
-                onConfirm={() => api.deleteCatalogEntry(e.id).then(reload)}>×</ConfirmButton>
-            </div>
-            {e.description && <p className="small" style={{ marginBottom: 4 }}>{e.description}</p>}
-            {e.demo_plan && <p className="small muted" style={{ margin: 0 }}>Demo: {e.demo_plan}</p>}
-            <div className="small muted" style={{ marginTop: 6 }}>
-              Added by {e.added_by_name || "unknown"}
-              {e.section_hint && ` · usually in ${e.section_hint}`}
-            </div>
-          </div>
+          <CatalogCard key={e.id} entry={e} sections={sections}
+            onInsert={(sectionId) => insert(e, sectionId)}
+            onDelete={() => api.deleteCatalogEntry(e.id).then(reload)} />
         ))
       )}
     </>
+  );
+}
+
+function defaultSection(entry: CatalogEntry, sections: Section[]): string {
+  const hinted = sections.find((s) => s.name === entry.section_hint);
+  return hinted?.id ?? sections[0]?.id ?? "";
+}
+
+function CatalogCard({
+  entry, sections, onInsert, onDelete,
+}: {
+  entry: CatalogEntry;
+  sections: Section[];
+  onInsert: (sectionId?: string) => void;
+  onDelete: () => void;
+}) {
+  const [section, setSection] = useState(() => defaultSection(entry, sections));
+  useEffect(() => {
+    setSection((cur) => (cur && sections.some((s) => s.id === cur) ? cur : defaultSection(entry, sections)));
+  }, [entry, sections]);
+
+  const needSection = entry.kind === "requirement";
+
+  return (
+    <div className="card">
+      <div className="row" style={{ flexWrap: "wrap" }}>
+        <span className="pill">{entry.kind === "use_case" ? "Use case" : "Requirement"}</span>
+        <strong className="grow">{entry.title}</strong>
+        {entry.kind === "requirement" && entry.fit !== "unknown" && (
+          <span className="pill ok">{LABEL[entry.fit]}</span>
+        )}
+        {entry.times_used > 0 && <span className="small muted">used {entry.times_used}×</span>}
+        <ConfirmButton title="Remove from the library" onConfirm={onDelete}>×</ConfirmButton>
+      </div>
+      {entry.description && <p className="small" style={{ marginBottom: 4 }}>{entry.description}</p>}
+      {entry.demo_plan && <p className="small muted" style={{ margin: 0 }}>Demo: {entry.demo_plan}</p>}
+      <div className="small muted" style={{ marginTop: 6 }}>
+        Added by {entry.added_by_name || "unknown"}
+        {entry.section_hint && ` · usually in ${entry.section_hint}`}
+      </div>
+      <div className="row" style={{ marginTop: 12, flexWrap: "wrap" }}>
+        {needSection && (
+          <select className="grow" style={{ minWidth: 220 }}
+            value={section} onChange={(e) => setSection(e.target.value)}
+            title="Requirements are inserted into this section">
+            {sections.length === 0 && <option value="">No sections in this engagement</option>}
+            {sections.map((s) => (
+              <option key={s.id} value={s.id}>Insert into: {s.name}</option>
+            ))}
+          </select>
+        )}
+        <button className="primary" style={{ marginLeft: "auto" }}
+          disabled={needSection && !section}
+          onClick={() => onInsert(needSection ? section : undefined)}>
+          Add to this engagement
+        </button>
+      </div>
+    </div>
   );
 }

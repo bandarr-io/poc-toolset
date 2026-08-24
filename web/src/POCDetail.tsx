@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, isElastic, type POC, type Requirement, type Section, type Team, type User } from "./api";
+import { icons } from "./icons";
 import RequirementsTable from "./RequirementsTable";
 import { GettingStarted } from "./GettingStarted";
 import TeamsPanel from "./TeamsPanel";
-import SectionsPanel from "./SectionsPanel";
 import UseCasesPanel from "./UseCasesPanel";
 import Scorecard from "./Scorecard";
 import RunPanel from "./RunPanel";
@@ -58,30 +58,18 @@ export default function POCDetail({
             TEMPLATE
           </span>
         )}
+        {!poc.is_template && (
+          <span className="pill">{poc.status.replace(/^\w/, (c) => c.toUpperCase())}</span>
+        )}
         <span className="grow" />
-        {staff && !poc.is_template && (
-          <select
-            style={{ width: 120 }} value={poc.status}
-            title="Engagement lifecycle. Closing stamps the close date; reopening clears it."
-            onChange={(e) => api.setPOCStatus(pocId, e.target.value).then(reload)}
-          >
-            <option value="active">Active</option>
-            <option value="closed">Closed</option>
-            <option value="archived">Archived</option>
-          </select>
-        )}
-        {staff && (
-          <CloneButton pocId={pocId} onCloned={onOpenPOC}
-            label={poc.is_template ? "Start engagement from template" : "Clone for a new customer"} />
-        )}
-        {staff && !poc.is_template && <SaveAsTemplateButton pocId={pocId} />}
+        <EngagementMenu poc={poc} user={user} onCloned={onOpenPOC} onReload={reload} />
       </div>
 
       {poc.status !== "active" && !poc.is_template && (
         <div className="locknote">
           This engagement is {poc.status} and read-only. Comments and
           confirmations are frozen with it{staff
-            ? "; set the status back to Active to make changes."
+            ? "; use Actions to set the status back to Active."
             : "."}
         </div>
       )}
@@ -98,12 +86,8 @@ export default function POCDetail({
       {tab === "requirements" && (
         <RequirementsTable
           pocId={pocId} user={user} teams={teams} sections={sections}
-          onNeedSections={() => { window.location.hash = `/pocs/${pocId}/sections`; }}
           onStructureChanged={reload}
         />
-      )}
-      {tab === "sections" && staff && (
-        <SectionsPanel pocId={pocId} sections={sections} onChange={reload} />
       )}
       {tab === "teams" && staff && (
         <TeamsPanel pocId={pocId} teams={teams} onChange={reload} />
@@ -122,19 +106,140 @@ export default function POCDetail({
   );
 }
 
+const STATUS_OPTIONS: { value: string; label: string }[] = [
+  { value: "active", label: "Active" },
+  { value: "closed", label: "Closed" },
+  { value: "archived", label: "Archived" },
+];
+
+function EngagementMenu({
+  poc, user, onCloned, onReload,
+}: {
+  poc: POC; user: User; onCloned: (id: string) => void; onReload: () => Promise<void>;
+}) {
+  const staff = isElastic(user);
+  const [open, setOpen] = useState(false);
+  const [dialog, setDialog] = useState<null | "clone" | "template">(null);
+  const wrap = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDoc = (e: MouseEvent) => {
+      if (!wrap.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", onDoc);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDoc);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  function closeThen(fn: () => void) {
+    setOpen(false);
+    fn();
+  }
+
+  return (
+    <div className="menu" ref={wrap}>
+      <button className="menu-trigger" aria-expanded={open} aria-haspopup="menu"
+        onClick={() => setOpen((v) => !v)}>
+        {icons.more}
+        <span>Actions</span>
+      </button>
+      {open && (
+        <div className="menu-panel" role="menu">
+          <div className="menu-label">Share</div>
+          {staff && (
+            <button role="menuitem"
+              title="Full-screen scorecard for QBRs and readouts. Updates live; Esc exits."
+              onClick={() => closeThen(() => { window.location.hash = `/pocs/${poc.id}/readout`; })}>
+              Present
+            </button>
+          )}
+          <a role="menuitem" href={`/api/pocs/${poc.id}/report.pdf`}
+            onClick={() => setOpen(false)}>
+            Weekly report (PDF)
+          </a>
+          <a role="menuitem" href={`/api/pocs/${poc.id}/report.pdf?final=1`}
+            title="The complete engagement record: full chronology, all discussion, completed work included"
+            onClick={() => setOpen(false)}>
+            Final report (PDF)
+          </a>
+          {staff && (
+            <>
+              <div className="menu-sep" />
+              <div className="menu-label">This engagement</div>
+              <button role="menuitem"
+                onClick={() => closeThen(() => setDialog("clone"))}>
+                {poc.is_template ? "Start engagement from template" : "Clone for a new customer"}
+              </button>
+              {!poc.is_template && (
+                <button role="menuitem"
+                  onClick={() => closeThen(() => setDialog("template"))}>
+                  Save as template
+                </button>
+              )}
+            </>
+          )}
+          {staff && !poc.is_template && (
+            <>
+              <div className="menu-sep" />
+              <div className="menu-label">Status</div>
+              {STATUS_OPTIONS.map((opt) => (
+                <button key={opt.value} role="menuitemradio" aria-checked={poc.status === opt.value}
+                  title="Closing stamps the close date; reopening clears it."
+                  onClick={() => {
+                    setOpen(false);
+                    if (opt.value !== poc.status) void api.setPOCStatus(poc.id, opt.value).then(onReload);
+                  }}>
+                  {poc.status === opt.value ? "✓ " : ""}{opt.label}
+                </button>
+              ))}
+            </>
+          )}
+        </div>
+      )}
+      {dialog === "clone" && (
+        <CloneDialog pocId={poc.id} onCloned={onCloned} onClose={() => setDialog(null)}
+          label={poc.is_template ? "Start engagement from template" : "Clone for a new customer"} />
+      )}
+      {dialog === "template" && (
+        <SaveAsTemplateDialog pocId={poc.id} onClose={() => setDialog(null)} />
+      )}
+    </div>
+  );
+}
+
+function Dialog({ title, children, onClose }: {
+  title: string; children: ReactNode; onClose: () => void;
+}) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div className="dialog-scrim" onClick={onClose}>
+      <div className="dialog card" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={title}>
+        <h2 style={{ marginTop: 0 }}>{title}</h2>
+        {children}
+      </div>
+    </div>
+  );
+}
+
 /**
  * Cloning starts the next engagement from this one's shape. Product facts travel;
  * dates, confirmations, and internal notes do not -- see ClonePOC in the store.
  */
-function CloneButton({ pocId, onCloned, label }: {
-  pocId: string; onCloned: (id: string) => void; label?: string;
+function CloneDialog({ pocId, onCloned, onClose, label }: {
+  pocId: string; onCloned: (id: string) => void; onClose: () => void; label: string;
 }) {
-  const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
-
-  if (!open) return <button onClick={() => setOpen(true)}>{label ?? "Clone for a new customer"}</button>;
 
   async function clone(e: React.FormEvent) {
     e.preventDefault();
@@ -143,41 +248,41 @@ function CloneButton({ pocId, onCloned, label }: {
     const slug = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
     try {
       const p = await api.clonePOC(pocId, name.trim(), slug);
-      setOpen(false);
-      setName("");
       onCloned(p.id);
     } catch (x) {
       setErr(x instanceof Error ? x.message : "Could not clone");
-    } finally {
       setBusy(false);
     }
   }
 
   return (
-    <form className="row" onSubmit={clone}>
-      {err && <span className="small" style={{ color: "var(--bad)" }}>{err}</span>}
-      <input autoFocus placeholder="New customer name" style={{ width: 220 }}
-        value={name} onChange={(e) => setName(e.target.value)} />
-      <button className="primary" disabled={busy || !name.trim()}>
-        {busy ? "Cloning…" : "Clone"}
-      </button>
-      <button type="button" onClick={() => setOpen(false)}>Cancel</button>
-    </form>
+    <Dialog title={label} onClose={onClose}>
+      <form className="stack" onSubmit={clone}>
+        {err && <div className="err">{err}</div>}
+        <div>
+          <label>New customer name</label>
+          <input autoFocus placeholder="e.g. Booz Allen Hamilton"
+            value={name} onChange={(e) => setName(e.target.value)} />
+        </div>
+        <div className="row">
+          <span className="grow" />
+          <button type="button" onClick={onClose}>Cancel</button>
+          <button className="primary" disabled={busy || !name.trim()}>
+            {busy ? "Cloning…" : "Clone"}
+          </button>
+        </div>
+      </form>
+    </Dialog>
   );
 }
 
-
 /** Promotes this engagement's shape into a shared template (clone semantics:
  *  no dates, no confirmations, no internal notes travel). */
-function SaveAsTemplateButton({ pocId }: { pocId: string }) {
-  const [open, setOpen] = useState(false);
+function SaveAsTemplateDialog({ pocId, onClose }: { pocId: string; onClose: () => void }) {
   const [name, setName] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
-
-  if (done) return <span className="small muted">Saved to Templates ✓</span>;
-  if (!open) return <button onClick={() => setOpen(true)}>Save as template</button>;
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -193,14 +298,32 @@ function SaveAsTemplateButton({ pocId }: { pocId: string }) {
   }
 
   return (
-    <form className="row" onSubmit={save}>
-      {err && <span className="small" style={{ color: "var(--bad)" }}>{err}</span>}
-      <input autoFocus placeholder="Template name, e.g. SIEM POC" style={{ width: 200 }}
-        value={name} onChange={(e) => setName(e.target.value)} />
-      <button className="primary" disabled={busy || !name.trim()}>
-        {busy ? "Saving…" : "Save"}
-      </button>
-      <button type="button" onClick={() => setOpen(false)}>Cancel</button>
-    </form>
+    <Dialog title="Save as template" onClose={onClose}>
+      {done ? (
+        <div className="stack">
+          <p className="muted" style={{ margin: 0 }}>Saved. It is on the Templates page for every Elastic staff member.</p>
+          <div className="row">
+            <span className="grow" />
+            <button className="primary" type="button" onClick={onClose}>Done</button>
+          </div>
+        </div>
+      ) : (
+        <form className="stack" onSubmit={save}>
+          {err && <div className="err">{err}</div>}
+          <div>
+            <label>Template name</label>
+            <input autoFocus placeholder="e.g. SIEM POC"
+              value={name} onChange={(e) => setName(e.target.value)} />
+          </div>
+          <div className="row">
+            <span className="grow" />
+            <button type="button" onClick={onClose}>Cancel</button>
+            <button className="primary" disabled={busy || !name.trim()}>
+              {busy ? "Saving…" : "Save"}
+            </button>
+          </div>
+        </form>
+      )}
+    </Dialog>
   );
 }

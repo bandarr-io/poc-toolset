@@ -264,7 +264,7 @@ function UseCaseCard({
                     onChange={(e) => setFilter(e.target.value)}
                     style={{ marginBottom: 8 }} />
                 )}
-                <div style={{ maxHeight: 280, overflowY: "auto", border: "1px solid var(--border)", borderRadius: 10, padding: 10 }}>
+                <div style={{ maxHeight: 280, overflowY: "auto", border: "1px solid var(--border)", borderRadius: "var(--radius)", padding: 10 }}>
                   {sections.map((sec) => {
                     const rows = requirements.filter((r) =>
                       r.section_id === sec.id &&

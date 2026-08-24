@@ -38,7 +38,7 @@ export function TemplatesPanel({ onOpen, onUse }: {
         <div className="card">
           <p className="muted">
             No templates yet. Create one from scratch, or open an engagement
-            whose shape is worth repeating and choose “Save as template.”
+            whose shape is worth repeating and choose Actions → Save as template.
           </p>
         </div>
       ) : narrow ? (

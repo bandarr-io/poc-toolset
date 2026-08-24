@@ -194,8 +194,8 @@ function FunnelBar({ label, value, of, color }: { label: string; value: number; 
   return (
     <div className="row small" style={{ alignItems: "center", padding: "2px 0" }}>
       <span className="muted" style={{ width: 110, flexShrink: 0 }}>{label}</span>
-      <div style={{ flexGrow: 1, height: 12, background: "var(--bg-subtle)", borderRadius: 6, overflow: "hidden" }}>
-        <div style={{ width: `${w}%`, height: "100%", background: color, borderRadius: 6, transition: "width 400ms ease" }} />
+      <div style={{ flexGrow: 1, height: 12, background: "var(--bg-subtle)", borderRadius: "var(--radius)", overflow: "hidden" }}>
+        <div style={{ width: `${w}%`, height: "100%", background: color, borderRadius: "var(--radius)", transition: "width 400ms ease" }} />
       </div>
       <span style={{ width: 40, textAlign: "right" }}>{value}</span>
     </div>
@@ -206,7 +206,7 @@ function AgeBucket({ label, n, tone }: { label: string; n: number; tone: "ok" | 
   const dim = n === 0;
   return (
     <div style={{
-      padding: "10px 16px", borderRadius: 8, minWidth: 110,
+      padding: "10px 16px", borderRadius: "var(--radius)", minWidth: 110,
       background: dim ? "var(--bg-subtle)" : `color-mix(in srgb, var(--${tone}) 12%, var(--bg))`,
       border: `1px solid ${dim ? "var(--border)" : `color-mix(in srgb, var(--${tone}) 40%, var(--bg))`}`,
     }}>

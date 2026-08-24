@@ -16,10 +16,10 @@ import EvidencePanel from "./EvidencePanel";
  * every row tall. Edits save on change for controls and on blur for text.
  */
 export default function RequirementsTable({
-  pocId, user, teams, sections, onNeedSections, onStructureChanged,
+  pocId, user, teams, sections, onStructureChanged,
 }: {
   pocId: string; user: User; teams: Team[]; sections: Section[];
-  onNeedSections: () => void; onStructureChanged?: () => void;
+  onStructureChanged?: () => void;
 }) {
   const [reqs, setReqs] = useState<Requirement[]>([]);
   const [loading, setLoading] = useState(true);
@@ -99,14 +99,58 @@ export default function RequirementsTable({
     onStructureChanged?.();
   };
 
+  // Section management lives here now -- sections are the grouping of this
+  // table, not a separate concern. Reorder rewrites every position from the
+  // new array order, so duplicate positions can never accumulate.
+  async function addSection(name: string) {
+    try {
+      await api.createSection(pocId, name.trim(), sections.length);
+      onStructureChanged?.();
+    } catch (e) {
+      setErr("new", e instanceof Error ? e.message : "Could not add section");
+    }
+  }
+  async function moveSection(id: string, dir: -1 | 1) {
+    const idx = sections.findIndex((x) => x.id === id);
+    const j = idx + dir;
+    if (idx < 0 || j < 0 || j >= sections.length) return;
+    const order = [...sections];
+    [order[idx], order[j]] = [order[j], order[idx]];
+    await Promise.all(order.map((sec, i) =>
+      api.updateSection(pocId, sec.id, { name: sec.name, position: i })));
+    onStructureChanged?.();
+  }
+  async function renameSection(sec: Section, name: string) {
+    if (!name.trim() || name === sec.name) return;
+    await api.updateSection(pocId, sec.id, { name: name.trim(), position: sec.position });
+    onStructureChanged?.();
+  }
+  async function removeSection(id: string) {
+    await api.deleteSection(pocId, id);
+    void api.listRequirements(pocId).then(setReqs);
+    onStructureChanged?.();
+  }
+
   if (sections.length === 0) {
     return (
       <div className="card">
         <p>Requirements live inside sections, and this engagement has none yet.</p>
-        <div className="row">
-          {staff && <button className="primary" onClick={onNeedSections}>Add a section</button>}
-          {staff && <DraftPanel pocId={pocId} sections={sections} onAccepted={refreshAfterDraft} />}
-        </div>
+        {staff && (
+          <div className="stack">
+            <div className="row" style={{ flexWrap: "wrap" }}>
+              <button className="primary" onClick={() => {
+                void (async () => {
+                  for (const [i, n] of SUGGESTED_SECTIONS.entries()) await api.createSection(pocId, n, i);
+                  onStructureChanged?.();
+                })();
+              }}>
+                Add the eight standard sections
+              </button>
+              <DraftPanel pocId={pocId} sections={sections} onAccepted={refreshAfterDraft} />
+            </div>
+            <AddSection onAdd={addSection} />
+          </div>
+        )}
       </div>
     );
   }
@@ -166,6 +210,7 @@ export default function RequirementsTable({
             </div>
           );
         })}
+        {staff && <AddSection onAdd={addSection} />}
         {sheetReq && (
           <Sheet title={sheetReq.capability || "Requirement"} onClose={() => setSheetFor(null)}>
             {saving[sheetReq.id] && <div className="small muted">Saving…</div>}
@@ -243,7 +288,7 @@ export default function RequirementsTable({
             <option key={p} value={p}>{LABEL[p]}</option>
           ))}
         </select>
-        <select style={{ width: 150 }} value={fConfirm} onChange={(e) => setFConfirm(e.target.value)}>
+        <select style={{ width: 220 }} value={fConfirm} onChange={(e) => setFConfirm(e.target.value)}>
           <option value="">Any confirmation</option>
           {["pending", "confirmed", "rejected"].map((c) => (
             <option key={c} value={c}>{LABEL[c]}</option>
@@ -271,7 +316,7 @@ export default function RequirementsTable({
               <th style={{ width: 120 }}>Priority</th>
               <th style={{ width: 130 }}>Teams</th>
               <th style={{ width: 76 }} title="Key requirements decide the engagement's pass/fail verdict">Key Req</th>
-              <th style={{ width: 110 }}>Customer</th>
+              <th style={{ width: 130 }}>Customer</th>
               {staff && <th style={{ width: 40 }} />}
             </tr>
           </thead>
@@ -288,13 +333,42 @@ export default function RequirementsTable({
                   focusNext={focusNext}
                   onToggle={(id) => setOpen((o) => ({ ...o, [id]: !o[id] }))}
                   onSave={save} onAdd={addRow} onRemove={remove} onConfirm={confirm}
+                  onRenameSection={renameSection} onMoveSection={moveSection}
+                  onRemoveSection={removeSection}
                 />
               );
             })}
+            {staff && (
+              <tr>
+                <td colSpan={cols}>
+                  <AddSection onAdd={addSection} />
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>
     </>
+  );
+}
+
+const SUGGESTED_SECTIONS = [
+  "Data Ingestion & Integration", "Search & Investigation", "Observability & Monitoring",
+  "Visualization & Dashboards", "Alerting & Incident Mgmt", "Security Operations (SIEM)",
+  "AI & Advanced Analytics", "Platform Governance & Scale",
+];
+
+/** Inline section creation -- sections are managed where they live now, on
+ *  this table, not on a separate tab. */
+function AddSection({ onAdd }: { onAdd: (name: string) => void }) {
+  const [name, setName] = useState("");
+  return (
+    <form className="row" style={{ gap: 8 }}
+      onSubmit={(e) => { e.preventDefault(); if (name.trim()) { onAdd(name); setName(""); } }}>
+      <input placeholder="New section name…" style={{ maxWidth: 280 }}
+        value={name} onChange={(e) => setName(e.target.value)} />
+      <button className="link" disabled={!name.trim()}>+ Add section</button>
+    </form>
   );
 }
 
@@ -310,7 +384,7 @@ function Summary({ reqs }: { reqs: Requirement[] }) {
   const universalConfirmed = universal.filter((r) => r.customer_confirmation === "confirmed").length;
 
   return (
-    <div className="card row small" style={{ gap: 24, flexWrap: "wrap" }}>
+    <div className="card summary-stats">
       <Stat label="Requirements" value={`${total}`} />
       <Stat label="Elastic meets" value={`${meets} / ${total}`} />
       <Stat label="Demonstrated" value={`${shown} / ${total}`} />
@@ -324,9 +398,9 @@ function Summary({ reqs }: { reqs: Requirement[] }) {
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div>
-      <div className="muted" style={{ fontSize: 11 }}>{label}</div>
-      <div style={{ fontSize: 16, fontWeight: 650 }}>{value}</div>
+    <div className="stat">
+      <div className="stat-label">{label}</div>
+      <div className="stat-value">{value}</div>
     </div>
   );
 }
@@ -341,13 +415,30 @@ function FragmentSection(props: {
   onAdd: (sectionId: string) => void;
   onRemove: (id: string) => void;
   onConfirm: (id: string, c: Confirmation) => void;
+  onRenameSection: (sec: Section, name: string) => void;
+  onMoveSection: (id: string, dir: -1 | 1) => void;
+  onRemoveSection: (id: string) => void;
 }) {
   const { sec, rows, cols, staff } = props;
   return (
     <>
       <tr className="section-head">
         <td colSpan={cols}>
-          {sec.name} <span className="muted small">({rows.length})</span>
+          {staff ? (
+            <span className="row" style={{ gap: 6 }}>
+              <input className="section-name" defaultValue={sec.name}
+                onBlur={(e) => props.onRenameSection(sec, e.target.value)} />
+              <span className="muted small">({rows.length})</span>
+              <span className="grow" />
+              <button className="link" title="Move section up" onClick={() => props.onMoveSection(sec.id, -1)}>↑</button>
+              <button className="link" title="Move section down" onClick={() => props.onMoveSection(sec.id, 1)}>↓</button>
+              <ConfirmButton title="Deletes the section AND every requirement inside it"
+                armedLabel="Delete all?" className="link danger"
+                onConfirm={() => props.onRemoveSection(sec.id)}>×</ConfirmButton>
+            </span>
+          ) : (
+            <>{sec.name} <span className="muted small">({rows.length})</span></>
+          )}
         </td>
       </tr>
       {rows.map((r) => (
@@ -492,17 +583,29 @@ function RequirementDetail({ r, staff, pocId, user, onSave, onConfirm }: {
   const ro = !staff;
   return (
             <div className="stack" style={{ padding: "8px 0 14px" }}>
-              <Field label="Description" value={r.description} readOnly={ro}
-                onSave={(v) => onSave(r.id, { description: v })} />
-              <Field label="Demo plan — what we would show" value={r.demo_plan} readOnly={ro}
-                onSave={(v) => onSave(r.id, { demo_plan: v })} />
+              <div className="audience customer">
+                <div className="audience-tag">
+                  <span className="pill ok">Customer-visible</span>
+                  <span>On the report and in the customer's view</span>
+                </div>
+                <Field label="Description" value={r.description} readOnly={ro}
+                  onSave={(v) => onSave(r.id, { description: v })} />
+                <Field label="Demo plan — what we would show" value={r.demo_plan} readOnly={ro}
+                  onSave={(v) => onSave(r.id, { demo_plan: v })} />
+              </div>
               {/* Absent from the payload entirely for customers, so this never renders for them. */}
               {r.elastic_only_notes !== undefined && (
-                <Field
-                  label="Elastic-only notes — never shown to the customer"
-                  value={r.elastic_only_notes} readOnly={ro}
-                  onSave={(v) => onSave(r.id, { elastic_only_notes: v })}
-                />
+                <div className="audience staff">
+                  <div className="audience-tag">
+                    <span className="pill">Elastic only</span>
+                    <span>Never shown to the customer, never in the PDF</span>
+                  </div>
+                  <Field
+                    label="Internal notes"
+                    value={r.elastic_only_notes} readOnly={ro}
+                    onSave={(v) => onSave(r.id, { elastic_only_notes: v })}
+                  />
+                </div>
               )}
               {staff && (
                 <label className="row" style={{ gap: 6 }}>
@@ -577,7 +680,7 @@ function Select({
 
 function ConfirmBadge({ c }: { c: Confirmation }) {
   const cls = c === "confirmed" ? "ok" : c === "rejected" ? "bad" : "warn";
-  return <span className={`pill ${cls}`}>{LABEL[c]}</span>;
+  return <span className={`pill status ${cls}`}>{LABEL[c]}</span>;
 }
 
 /**

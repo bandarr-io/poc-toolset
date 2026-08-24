@@ -38,6 +38,9 @@ export default function Comments({
   return (
     <div>
       <label>Discussion{comments.length > 0 && ` (${comments.length})`}</label>
+      <p className="small muted" style={{ margin: "0 0 8px" }}>
+        Visible to everyone on this engagement, including the customer.
+      </p>
       {err && <div className="err">{err}</div>}
 
       {comments.map((c) => (

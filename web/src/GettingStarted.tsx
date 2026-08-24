@@ -64,7 +64,7 @@ export function GettingStarted({ pocId, sections, requirements }: {
         Checks itself off as the engagement takes shape, then gets out of the way.
       </p>
       <Step ok={sections.length > 0} label="Structure the scorecard."
-        detail="Sections group requirements by capability area — or skip ahead: a Template or ✨ Draft from document creates them for you." tab="sections" />
+        detail="Sections group requirements by capability area — add them right on the Requirements tab, or skip ahead: a Template or ✨ Draft from document creates them for you." tab="requirements" />
       <Step ok={hasReqs} label="Add the requirements."
         detail="What the customer needs proven, one testable row each." tab="requirements" />
       <Step ok={hasKey} label="Mark the Key Reqs."

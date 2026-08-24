@@ -28,7 +28,6 @@ const STAFF_TAB_GROUPS: [string, [Tab, string, IconName][]][] = [
   ["Build", [
     ["requirements", "Requirements", "requirements"],
     ["usecases", "Use cases", "usecases"],
-    ["sections", "Sections", "sections"],
     ["teams", "Teams", "teams"],
     ["library", "Library", "library"],
   ]],
@@ -91,7 +90,9 @@ export default function App() {
 
   const pocMatch = route.match(/^\/pocs\/([0-9a-f-]{36})(?:\/([a-z]+))?$/);
   const pocId = pocMatch?.[1] ?? null;
-  const tab = (pocMatch?.[2] as Tab | undefined) ?? "scorecard";
+  const rawTab = (pocMatch?.[2] as Tab | undefined) ?? "scorecard";
+  // Sections management folded into the requirements table; old links land there.
+  const tab: Tab = rawTab === ("sections" as Tab) ? "requirements" : rawTab;
 
   // Where you left off. Written on every engagement view, consumed once at
   // startup so a fresh session resumes instead of starting at the list.

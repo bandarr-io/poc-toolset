@@ -42,26 +42,6 @@ export default function Scorecard({ pocId, user }: { pocId: string; user: User }
   const t = sc.totals;
   return (
     <>
-      <div className="row" style={{ marginBottom: 12 }}>
-        <span className="grow" />
-        {/* A plain link, not fetch(): the browser handles the download and the
-            Content-Disposition filename, and the session cookie rides along. */}
-        {isElastic(user) && (
-          <button onClick={() => { window.location.hash = `/pocs/${pocId}/readout`; }}
-            title="Full-screen scorecard for QBRs and readouts. Updates live; Esc exits.">
-            Present
-          </button>
-        )}
-        <a className="button-link" href={`/api/pocs/${pocId}/report.pdf`}>
-          Report (PDF)
-        </a>
-        <a className="button-link" href={`/api/pocs/${pocId}/report.pdf?final=1`}
-          title="The complete engagement record: full chronology, all discussion, completed work included">
-          Final report (PDF)
-        </a>
-      </div>
-
-
       {reports.length > 0 && (
         <div className="card">
           <div className="small muted" style={{ textTransform: "uppercase", letterSpacing: 1, fontSize: 10, marginBottom: 8 }}>
@@ -125,31 +105,46 @@ export default function Scorecard({ pocId, user }: { pocId: string; user: User }
           {sc.sections.length === 0 && <p className="muted small">No sections yet.</p>}
         </div>
       ) : (
-      <div className="tablewrap">
+      <div className="tablewrap metrics">
         <table>
+          <colgroup>
+            <col className="col-section" />
+            <col className="col-num" />
+            <col className="col-num" />
+            <col className="col-num" />
+            <col className="col-num" />
+            <col className="col-num" />
+            <col className="col-progress" />
+          </colgroup>
           <thead>
             <tr>
-              <th>Section</th><th style={{ width: 70 }}>Total</th>
-              <th style={{ width: 110 }}>Meets</th><th style={{ width: 110 }}>Shown</th>
-              <th style={{ width: 110 }}>Confirmed</th><th style={{ width: 200 }}>Progress</th>
+              <th>Section</th>
+              <th className="num">Total</th>
+              <th className="num">Meets</th>
+              <th className="num">Shown</th>
+              <th className="num">Confirmed</th>
+              <th className="num">Rejected</th>
+              <th>Progress</th>
             </tr>
           </thead>
           <tbody>
             {sc.sections.map((s) => (
               <tr key={s.section_id}>
                 <td>{s.name}</td>
-                <td>{s.total}</td>
-                <td>{fraction(s.fit_meets, s.total)}</td>
-                <td>{fraction(s.demonstrated, s.total)}</td>
-                <td>
-                  {fraction(s.confirmed, s.total)}
-                  {s.rejected > 0 && <span className="pill bad" style={{ marginLeft: 6 }}>{s.rejected} rejected</span>}
+                <td className="num">{s.total}</td>
+                <td className="num">{fraction(s.fit_meets, s.total)}</td>
+                <td className="num">{fraction(s.demonstrated, s.total)}</td>
+                <td className="num">{fraction(s.confirmed, s.total)}</td>
+                <td className="num">
+                  {s.rejected > 0
+                    ? <span style={{ color: "var(--bad)" }}>{fraction(s.rejected, s.total)}</span>
+                    : <span className="muted">—</span>}
                 </td>
-                <td><Bar done={s.confirmed} shown={s.demonstrated} total={s.total} /></td>
+                <td className="progress"><Bar done={s.confirmed} shown={s.demonstrated} total={s.total} /></td>
               </tr>
             ))}
             {sc.sections.length === 0 && (
-              <tr><td colSpan={6} className="muted">No sections yet.</td></tr>
+              <tr><td colSpan={7} className="muted">No sections yet.</td></tr>
             )}
           </tbody>
         </table>
@@ -263,7 +258,7 @@ function Bar({ done, shown, total }: { done: number; shown: number; total: numbe
   if (total === 0) return <span className="muted">—</span>;
   const pct = (n: number) => `${Math.round((n / total) * 100)}%`;
   return (
-    <div style={{ height: 8, background: "var(--bg-subtle)", borderRadius: 999, overflow: "hidden", border: "1px solid var(--border)" }}>
+    <div style={{ height: 8, background: "var(--bg-subtle)", borderRadius: "var(--radius)", overflow: "hidden", border: "1px solid var(--border)" }}>
       <div style={{ width: pct(Math.max(shown, done)), height: "100%", background: "var(--border-strong)" }}>
         <div style={{ width: total ? `${(done / Math.max(shown, done, 1)) * 100}%` : 0, height: "100%", background: "var(--ok)" }} />
       </div>

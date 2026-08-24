@@ -112,9 +112,8 @@ export default function GuidePanel({ user: _user }: { user: User }) {
             confirms requirements themselves — their name on the record is the
             point. Every fit/priority/date change is kept in each requirement's
             History, so end-of-engagement disputes have receipts.</li>
-          <li><strong>Present.</strong> The scorecard's Present button opens the
-            full-screen readout for QBRs — it updates live as confirmations land
-            in the room.</li>
+          <li><strong>Present.</strong> Actions → Present opens the full-screen
+            readout for QBRs — it updates live as confirmations land in the room.</li>
           <li><strong>Close.</strong> The closing card at the bottom of the
             scorecard walks both sides through it: you issue the final report
             (an immutable archived copy), the customer formally accepts it by
