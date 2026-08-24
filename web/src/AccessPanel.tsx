@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api, LABEL, type PocMember, type User } from "./api";
+import { api, LABEL, rolePillClass, type PocMember, type User } from "./api";
 import ConfirmButton from "./ConfirmButton";
 
 /**
@@ -71,7 +71,7 @@ export default function AccessPanel({
         <table style={{ minWidth: 0 }}>
           <thead>
             <tr>
-              <th>Person</th><th style={{ width: 110 }}>Role</th>
+              <th>Person</th><th style={{ width: 124 }}>Role</th>
               <th style={{ width: 150 }}>Added</th><th style={{ width: 90 }} />
             </tr>
           </thead>
@@ -82,7 +82,7 @@ export default function AccessPanel({
                   {m.display_name || m.email}
                   {m.display_name && <span className="muted small"> · {m.email}</span>}
                 </td>
-                <td><span className="pill">{LABEL[m.role]}</span></td>
+                <td><span className={rolePillClass(m.role)}>{LABEL[m.role]}</span></td>
                 <td className="muted small">{new Date(m.added_at).toLocaleDateString()}</td>
                 <td>
                   <ConfirmButton title="Revoke this person's access to the engagement"
@@ -141,10 +141,10 @@ function OpportunityCard({ pocId }: { pocId: string }) {
 
   return (
     <div className="card" style={{ marginTop: 24 }}>
-      <h2>Salesforce opportunity</h2>
+      <strong>Salesforce opportunity</strong>
       {err && <div className="err">{err}</div>}
       {!editing && opp.id ? (
-        <div className="row">
+        <div className="row" style={{ marginTop: 10 }}>
           <span className="grow">
             <a href={`https://elastic.lightning.force.com/lightning/r/Opportunity/${opp.id}/view`}
               target="_blank" rel="noreferrer">
@@ -157,14 +157,14 @@ function OpportunityCard({ pocId }: { pocId: string }) {
             .then((o) => setOpp(o)).catch((x) => setErr(String(x))); }}>Unlink</button>
         </div>
       ) : !editing ? (
-        <div className="row">
-          <span className="muted grow">
+        <div className="row" style={{ marginTop: 10 }}>
+          <span className="muted small grow">
             Not linked. Look it up with <code>tools/opp &lt;customer&gt;</code>, then paste it here.
           </span>
           <button onClick={() => setEditing(true)}>Link opportunity</button>
         </div>
       ) : (
-        <form className="row" onSubmit={save}>
+        <form className="row" style={{ marginTop: 10 }} onSubmit={save}>
           <input placeholder="Opportunity ID (006…)" style={{ width: 200 }}
             value={id} onChange={(e) => setId(e.target.value)} autoFocus />
           <input placeholder="Opportunity name" className="grow"
@@ -246,6 +246,7 @@ function DangerZone({
   const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [copied, setCopied] = useState(false);
 
   async function destroy() {
     setBusy(true);
@@ -274,6 +275,15 @@ function DangerZone({
         <input style={{ maxWidth: 320 }} value={typed}
           placeholder={`Type "${customerName}" to confirm`}
           onChange={(e) => setTyped(e.target.value)} />
+        <button type="button" className="square" title="Copy the engagement name"
+          onClick={() => {
+            void navigator.clipboard.writeText(customerName).then(() => {
+              setCopied(true);
+              window.setTimeout(() => setCopied(false), 1500);
+            });
+          }}>
+          {copied ? "Copied" : "Copy"}
+        </button>
         <button className="danger" disabled={busy || typed !== customerName} onClick={destroy}>
           {busy ? "Deleting…" : "Delete permanently"}
         </button>

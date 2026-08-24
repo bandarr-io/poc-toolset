@@ -115,6 +115,12 @@ export const LABEL: Record<string, string> = {
   elastic_admin: "Admin", elastic_operator: "Operator", customer_user: "Customer",
 };
 
+export function rolePillClass(role: Role | string): string {
+  if (role === "elastic_admin") return "pill role role-admin";
+  if (role === "elastic_operator") return "pill role role-operator";
+  return "pill role role-customer";
+}
+
 
 export interface SectionScore {
   section_id: string;

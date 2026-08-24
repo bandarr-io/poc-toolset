@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, LABEL, type AdminUser, type OpenInvite, type POC, type Role } from "./api";
+import { api, LABEL, rolePillClass, type AdminUser, type OpenInvite, type POC, type Role } from "./api";
 import { AuditSection } from "./AuditPanel";
 
 /**
@@ -125,7 +125,7 @@ export default function AdminPanel({ pocs, selfId }: { pocs: POC[]; selfId: stri
                 {invites.map((inv) => (
                   <tr key={inv.id}>
                     <td>{inv.email}</td>
-                    <td><span className="pill">{LABEL[inv.role]}</span></td>
+                    <td><span className={rolePillClass(inv.role)}>{LABEL[inv.role]}</span></td>
                     <td className="muted">{pocName(inv.poc_id)}</td>
                     <td>
                       <div className="row" style={{ gap: 6, justifyContent: "flex-end" }}>
@@ -147,8 +147,8 @@ export default function AdminPanel({ pocs, selfId }: { pocs: POC[]; selfId: stri
         <table style={{ minWidth: 0 }}>
           <thead>
             <tr>
-              <th>Email</th><th>Name</th><th style={{ width: 100 }}>Role</th>
-              <th style={{ width: 150 }}>Last sign-in</th><th style={{ width: 100 }}>Status</th>
+              <th>Email</th><th>Name</th><th style={{ width: 124 }}>Role</th>
+              <th style={{ width: 210 }}>Last sign-in</th><th style={{ width: 112 }}>Status</th>
               <th style={{ width: 200 }} />
             </tr>
           </thead>
@@ -159,7 +159,7 @@ export default function AdminPanel({ pocs, selfId }: { pocs: POC[]; selfId: stri
                 <td className="muted">{u.display_name || "—"}</td>
                 <td>
                   {u.id === selfId ? (
-                    <span className="pill" title="You cannot change your own role; ask another admin">
+                    <span className={rolePillClass(u.role)} title="You cannot change your own role; ask another admin">
                       {LABEL[u.role]}
                     </span>
                   ) : (
@@ -174,11 +174,11 @@ export default function AdminPanel({ pocs, selfId }: { pocs: POC[]; selfId: stri
                     </select>
                   )}
                 </td>
-                <td className="muted small">
+                <td className="muted small" style={{ whiteSpace: "nowrap" }}>
                   {u.last_login_at ? new Date(u.last_login_at).toLocaleString() : "never"}
                 </td>
                 <td>
-                  <span className={"pill " + (u.status === "active" ? "ok" : "bad")}>{u.status}</span>
+                  <span className={"pill status " + (u.status === "active" ? "ok" : "bad")}>{u.status}</span>
                 </td>
                 <td>
                   <div className="row" style={{ gap: 6, justifyContent: "flex-end" }}>

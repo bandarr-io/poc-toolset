@@ -76,8 +76,10 @@ export default function TimelinePanel({ pocId, user, requirements, onChanged }: 
         </div>
         <span className="small muted grow">
           {view === "gantt" && canEdit
-            ? "Drag to reschedule; click to edit. Delivered demos and done items stay put."
-            : view === "agenda" ? "Everything with a date, in order. Click an item to edit."
+            ? "Blue is now, yellow is the agreed close. The last unfinished date is the forecast — pink means it pushes past the target. Drag to reschedule."
+            : view === "gantt" ? "Blue is now, yellow is the agreed close. Pink is slip past that date."
+            : view === "agenda" ? "Past, now, and what’s ahead. Click an item to edit."
+            : view === "calendar" ? "Today is Now; the yellow day is the target close. Click an item to edit."
             : view === "manage" ? "Create demos and action items; edit everything inline."
             : "Click a day's item to edit it."}
         </span>
@@ -102,7 +104,10 @@ export default function TimelinePanel({ pocId, user, requirements, onChanged }: 
           target={poc?.target_close_on ? fromISO(poc.target_close_on) : null}
           onOpen={setEdit} />
       ) : (
-        <Calendar demos={demos} items={items} onOpen={setEdit} />
+        <Calendar demos={demos} items={items}
+          milestones={milestones(poc, reports, signoffs)}
+          target={poc?.target_close_on ? fromISO(poc.target_close_on) : null}
+          onOpen={setEdit} />
       )}
 
       {edit && (() => {
@@ -144,6 +149,13 @@ function actionClass(a: ActionItem, today: Date): string {
   if (a.status === "blocked") return "bad";
   if (a.due_on && fromISO(a.due_on) < today) return "bad";
   return "neutral";
+}
+
+function countdown(target: Date, today: Date): { text: string; cls: string; days: number } {
+  const days = Math.round((target.getTime() - today.getTime()) / DAY);
+  if (days < 0) return { text: `${-days}d past`, cls: "bad", days };
+  if (days === 0) return { text: "Today", cls: "warn", days };
+  return { text: `${days}d left`, cls: days <= 7 ? "warn" : "ok", days };
 }
 
 /* ------------------------------------------------------------- milestones */
@@ -196,53 +208,87 @@ function TargetControl({ poc, canEdit, onChanged }: {
 
 /* ---------------------------------------------------------------- agenda */
 
-/** Chronological list of everything dated -- the phone-first view. */
+/** Chronological list of everything dated -- the phone-first view. Events
+ *  read as a story: past recedes, a Now break, the target close as the
+ *  destination both sides steered toward. Status pills stay short. */
 function Agenda({ demos, items, milestones: mils, target, onOpen }: {
   demos: Demo[]; items: ActionItem[]; milestones: Milestone[]; target: Date | null;
   onOpen: (ref: OpenRef) => void;
 }) {
   const today = startOfDay(new Date());
-  interface Entry { when: Date; label: string; sub: string; cls: string; open?: OpenRef }
+  type Kind = "milestone" | "demo" | "action" | "target";
+  interface Entry {
+    when: Date; kind: Kind; label: string; detail: string;
+    status?: { text: string; cls: string }; mark?: string; open?: OpenRef;
+  }
   const entries: Entry[] = [];
-  for (const m of mils) entries.push({ when: m.when, label: m.label, sub: "milestone", cls: "" });
+  for (const m of mils) {
+    entries.push({ when: m.when, kind: "milestone", label: m.label, detail: "" });
+  }
   for (const d of demos) {
     const when = d.status === "delivered" && d.delivered_on ? fromISO(d.delivered_on)
       : d.scheduled_for ? startOfDay(new Date(d.scheduled_for)) : null;
     if (!when) continue;
+    const status = d.status === "delivered" ? { text: "Delivered", cls: "ok" }
+      : d.status === "cancelled" ? { text: "Cancelled", cls: "" }
+      : undefined;
     entries.push({
-      when, label: d.title,
-      sub: `demo · ${d.status}${d.requirement_ids.length ? ` · covers ${d.requirement_ids.length} reqs` : ""}`,
-      cls: d.status === "delivered" ? "ok" : "",
+      when, kind: "demo", label: d.title,
+      detail: d.requirement_ids.length
+        ? `${d.requirement_ids.length} requirement${d.requirement_ids.length === 1 ? "" : "s"}`
+        : "",
+      status, mark: d.status === "delivered" ? "ok" : "",
       open: { kind: "demo", id: d.id },
     });
   }
   for (const a of items) {
     if (!a.due_on) continue;
     const due = fromISO(a.due_on);
+    const overdue = a.status !== "done" && due < today;
+    const status = a.status === "done" ? { text: "Done", cls: "ok" }
+      : a.status === "blocked" ? { text: "Blocked", cls: "bad" }
+      : overdue ? { text: "Overdue", cls: "bad" }
+      : undefined;
+    const who = a.owner_side === "customer" ? "Customer" : "Elastic";
     entries.push({
-      when: due, label: a.title,
-      sub: `action · ${a.owner_side} side` + (a.status === "done" ? " · done" : due < today ? " · OVERDUE" : ""),
-      cls: a.status === "done" ? "ok" : a.status === "blocked" || due < today ? "bad" : "",
+      when: due, kind: "action", label: a.title,
+      detail: a.owner_name ? `${who} · ${a.owner_name}` : who,
+      status, mark: status?.cls ?? "",
       open: { kind: "action", id: a.id },
     });
   }
-  if (target) entries.push({ when: target, label: "Target close", sub: "the date both sides agreed to steer toward", cls: "warn" });
+  if (target) {
+    entries.push({
+      when: target, kind: "target", label: "Target close",
+      detail: "The date both sides agreed to steer toward.",
+      status: countdown(target, today),
+    });
+  }
   entries.sort((a, b) => a.when.getTime() - b.when.getTime());
   const firstUpcoming = entries.findIndex((e) => e.when >= today);
 
   return (
-    <div className="card">
+    <div className="card agenda">
       {entries.map((e, i) => (
-        <div className="stackitem" key={i}
-          style={i === firstUpcoming ? { borderTop: "2px solid var(--accent)" } : undefined}>
-          <div className="row small" style={{ gap: 8, alignItems: "baseline", cursor: e.open ? "pointer" : undefined }}
+        <div key={i}>
+          {i === firstUpcoming && <div className="agenda-now">Now</div>}
+          <div
+            className={"agenda-event" + (e.kind === "target" ? " target" : "") + (e.when < today && e.kind !== "target" ? " past" : "")}
+            style={{ cursor: e.open ? "pointer" : undefined }}
             onClick={e.open ? () => onOpen(e.open!) : undefined}
-            role={e.open ? "button" : undefined}>
-            <span className="muted" style={{ whiteSpace: "nowrap", minWidth: 74 }}>
+            role={e.open ? "button" : undefined}
+          >
+            <span className="agenda-when">
               {e.when.toLocaleDateString(undefined, { month: "short", day: "numeric" })}
             </span>
-            <span className="grow">{e.open ? <a onClick={(ev) => ev.preventDefault()} href="#">{e.label}</a> : e.label}</span>
-            <span className={e.cls ? `pill ${e.cls}` : "muted small"}>{e.sub}</span>
+            <span className={`kind-mark ${e.kind}${e.mark ? " " + e.mark : ""}`} />
+            <span className="agenda-body">
+              <span className="agenda-title">
+                {e.open ? <a onClick={(ev) => ev.preventDefault()} href="#">{e.label}</a> : e.label}
+              </span>
+              {e.detail && <span className="muted small">{e.detail}</span>}
+            </span>
+            {e.status && <span className={e.status.cls ? `pill ${e.status.cls}` : "pill"}>{e.status.text}</span>}
           </div>
         </div>
       ))}
@@ -276,6 +322,62 @@ interface DragState {
   days: number;
 }
 
+/** Unfinished work with a date. Without predecessor links this is the honest
+ *  critical path: the latest of these dates is what currently governs close. */
+function onThePath(s: Span): boolean {
+  if (s.kind === "demo") return s.demo?.status === "scheduled";
+  if (s.kind === "action") return s.item?.status !== "done" && !!s.item?.due_on;
+  return false;
+}
+
+function GanttTrack({
+  ticks, pct, today, target, forecast, labeled,
+}: {
+  ticks: Date[]; pct: (d: Date) => number; today: Date;
+  target: Date | null; forecast: Date | null; labeled?: boolean;
+}) {
+  const same = (a: Date | null, b: Date | null) => !!a && !!b && a.getTime() === b.getTime();
+  const slip = !!(target && forecast && forecast > target);
+  const showForecast = !!forecast && !same(forecast, target) && !same(forecast, today);
+  const pin = (d: Date) => Math.max(0, Math.min(pct(d), 99.2));
+  return (
+    <>
+      {ticks.map((t) => labeled ? (
+        <span key={+t} className="gantt-tick-label" style={{ left: `${pct(t)}%` }}>
+          {t.toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+        </span>
+      ) : (
+        <span key={+t} className="gantt-tick" style={{ left: `${pct(t)}%` }} />
+      ))}
+      {target && today < target && (
+        <span className="gantt-steer" style={{
+          left: `${pin(today)}%`,
+          width: `${Math.max(pin(target) - pin(today), 0)}%`,
+        }} />
+      )}
+      {slip && (
+        <span className="gantt-slip" style={{
+          left: `${pin(target!)}%`,
+          width: `${Math.max(pin(forecast!) - pin(target!), 0)}%`,
+        }} />
+      )}
+      <span className="gantt-today" style={{ left: `${pin(today)}%` }}>
+        {labeled && <span className="gantt-flag now">Now</span>}
+      </span>
+      {target && (
+        <span className="gantt-target" style={{ left: `${pin(target)}%` }}>
+          {labeled && <span className="gantt-flag target">Target</span>}
+        </span>
+      )}
+      {showForecast && (
+        <span className={"gantt-forecast" + (slip ? " slip" : "")} style={{ left: `${pin(forecast!)}%` }}>
+          {labeled && <span className="gantt-flag forecast">{slip ? "Pushes" : "Lands"}</span>}
+        </span>
+      )}
+    </>
+  );
+}
+
 function Gantt({
   demos, items, canEdit, onMove, milestones: mils, target, onOpen,
 }: {
@@ -303,8 +405,13 @@ function Gantt({
       out.push({
         label: d.title, kind: "demo", start: when, end: when, point: true,
         cls: demoClass(d),
-        note: (d.status === "delivered" ? "delivered" : d.status) +
-          (d.requirement_ids.length ? ` · ${d.requirement_ids.length} reqs` : ""),
+        note: (() => {
+          const n = d.requirement_ids.length;
+          const req = n ? `${n} req${n === 1 ? "" : "s"}` : "";
+          if (d.status === "delivered") return req ? `Delivered · ${req}` : "Delivered";
+          if (d.status === "cancelled") return "Cancelled";
+          return req;
+        })(),
         draggable: d.status === "scheduled",
         demo: d,
       });
@@ -318,9 +425,11 @@ function Gantt({
       out.push({
         label: a.title, kind: "action", start, end: end < start ? start : end, point: false,
         cls: actionClass(a, today),
-        note: a.status === "done" ? "done"
-          : due ? (due < today ? "overdue" : `due ${iso(due)}`)
-          : "no due date — drag to set one",
+        note: a.status === "done" ? "Done"
+          : a.status === "blocked" ? "Blocked"
+          : due && due < today ? "Overdue"
+          : due ? `Due ${due.toLocaleDateString(undefined, { month: "short", day: "numeric" })}`
+          : "No due date",
         dashed: !due && a.status !== "done",
         draggable: a.status !== "done",
         item: a,
@@ -334,9 +443,13 @@ function Gantt({
 
   if (spans.length === 0) return <div className="card muted">Nothing has dates yet.</div>;
 
-  const extra = target ? [target.getTime()] : [];
-  const min = new Date(Math.min(...spans.map((s) => s.start.getTime()), today.getTime(), ...extra) - 3 * DAY);
-  const max = new Date(Math.max(...spans.map((s) => s.end.getTime()), today.getTime(), ...extra) + 4 * DAY);
+  const staticForecast = spans.reduce<Date | null>((latest, s) => {
+    if (!onThePath(s)) return latest;
+    return !latest || s.end > latest ? s.end : latest;
+  }, null);
+  const extra = [today.getTime(), ...(target ? [target.getTime()] : []), ...(staticForecast ? [staticForecast.getTime()] : [])];
+  const min = new Date(Math.min(...spans.map((s) => s.start.getTime()), ...extra) - 3 * DAY);
+  const max = new Date(Math.max(...spans.map((s) => s.end.getTime()), ...extra) + 4 * DAY);
   const total = max.getTime() - min.getTime();
   const pct = (d: Date) => ((d.getTime() - min.getTime()) / total) * 100;
 
@@ -377,12 +490,48 @@ function Gantt({
     else if (sp.item) onOpen({ kind: "action", id: sp.item.id });
   }
 
-  const shift = (i: number) => (drag && drag.idx === i ? drag.days * dayPct : 0);
+  const shiftDays = (i: number) => (drag && drag.idx === i ? drag.days : 0);
+  const shift = (i: number) => shiftDays(i) * dayPct;
+  const liveEnd = (s: Span, i: number) => new Date(s.end.getTime() + shiftDays(i) * DAY);
+  const forecast = spans.reduce<Date | null>((latest, s, i) => {
+    if (!onThePath(s)) return latest;
+    const end = liveEnd(s, i);
+    return !latest || end > latest ? end : latest;
+  }, null);
+  const slipDays = target && forecast && forecast > target
+    ? Math.round((forecast.getTime() - target.getTime()) / DAY) : 0;
+  const slackDays = target && forecast && forecast < target
+    ? Math.round((target.getTime() - forecast.getTime()) / DAY) : 0;
+  const governs = (s: Span, i: number) =>
+    !!forecast && onThePath(s) && liveEnd(s, i).getTime() === forecast.getTime();
+
   const liveNote = (s: Span, i: number) => {
-    if (!drag || drag.idx !== i || drag.days === 0) return s.note;
-    const target = new Date(s.end.getTime() + drag.days * DAY);
-    return `→ ${iso(target)}`;
+    if (drag && drag.idx === i && drag.days !== 0) {
+      const end = liveEnd(s, i);
+      const push = target && end > target
+        ? ` · pushes ${Math.round((end.getTime() - target.getTime()) / DAY)}d`
+        : "";
+      return `→ ${iso(end)}${push}`;
+    }
+    if (governs(s, i)) return slipDays > 0 ? `Pushes ${slipDays}d` : "Governs close";
+    return s.note;
   };
+
+  const close = target ? countdown(target, today) : null;
+  const mark = (s: Span) => {
+    const tone = (s.kind === "demo" && s.cls === "ok") || s.kind === "action"
+      ? s.cls === "ok" || s.cls === "bad" ? " " + s.cls : ""
+      : "";
+    return `kind-mark ${s.kind}${tone}`;
+  };
+  const recedes = (s: Span) =>
+    (s.kind === "milestone" && s.start < today)
+    || (s.kind === "demo" && (s.cls === "ok" || s.cls === "muted"))
+    || (s.kind === "action" && s.cls === "ok");
+  const closeNote = !forecast || !target ? (close?.text ?? "")
+    : slipDays > 0 ? `Pushes ${slipDays}d past`
+    : slackDays > 0 ? `${slackDays}d slack`
+    : "Lands on target";
 
   return (
     <div className="card" style={{ padding: 0, overflow: "hidden" }}>
@@ -390,37 +539,30 @@ function Gantt({
         <div className="gantt-label small muted" style={{ textTransform: "uppercase", letterSpacing: 1, fontSize: 10 }}>
           Item
         </div>
-        <div className="gantt-track" style={{ height: 26 }}>
-          {ticks.map((t) => (
-            <span key={+t} className="gantt-tick-label" style={{ left: `${pct(t)}%` }}>
-              {t.toLocaleDateString(undefined, { month: "short", day: "numeric" })}
-            </span>
-          ))}
+        <div className="gantt-track gantt-axis">
+          <GanttTrack ticks={ticks} pct={pct} today={today} target={target} forecast={forecast} labeled />
         </div>
       </div>
 
       {spans.map((s, i) => (
-        <div className="gantt-row" key={i}>
+        <div className={"gantt-row"
+          + (recedes(s) && !governs(s, i) ? " past" : "")
+          + (governs(s, i) ? (slipDays > 0 ? " critical slipping" : " critical") : "")} key={i}>
           <div className="gantt-label" title={s.label}>
-            <span className="small muted" style={{ marginRight: 8 }}>
-              {s.kind === "milestone" ? "★" : s.kind === "demo" ? "◇" : "—"}
-            </span>
-            {s.label}
+            <span className={mark(s)} />
+            <span className="gantt-label-text">{s.label}</span>
           </div>
           <div className="gantt-track">
-            {ticks.map((t) => (
-              <span key={+t} className="gantt-tick" style={{ left: `${pct(t)}%` }} />
-            ))}
-            <span className="gantt-today" style={{ left: `${pct(today)}%` }} />
-            {target && <span className="gantt-target" style={{ left: `${pct(target)}%` }} />}
+            <GanttTrack ticks={ticks} pct={pct} today={today} target={target} forecast={forecast} />
             {s.point ? (
               <span
-                className={`gantt-point ${s.cls}` +
+                className={`gantt-point ${s.kind} ${s.cls}` +
+                  (governs(s, i) ? (slipDays > 0 ? " critical slipping" : " critical") : "") +
                   (s.demo || s.item ? " clickable" : "") +
                   (canEdit && s.draggable ? " draggable" : "") +
                   (drag?.idx === i ? " dragging" : "")}
                 style={{ left: `${pct(s.start) + shift(i)}%` }}
-                title={`${s.label} — ${s.note}`}
+                title={`${s.label} — ${liveNote(s, i)}`}
                 onPointerDown={(e) => down(e, i)}
                 onPointerMove={(e) => move(e, i)}
                 onPointerUp={() => up(i)}
@@ -428,6 +570,7 @@ function Gantt({
             ) : (
               <span
                 className={`gantt-bar ${s.cls}${s.dashed ? " dashed" : ""}` +
+                  (governs(s, i) ? (slipDays > 0 ? " critical slipping" : " critical") : "") +
                   (s.demo || s.item ? " clickable" : "") +
                   (canEdit && s.draggable ? " draggable" : "") +
                   (drag?.idx === i ? " dragging" : "")}
@@ -435,19 +578,46 @@ function Gantt({
                   left: `${pct(s.start)}%`,
                   width: `${Math.max(pct(s.end) - pct(s.start) + shift(i), 0.8)}%`,
                 }}
-                title={`${s.label} — ${s.note}`}
+                title={`${s.label} — ${liveNote(s, i)}`}
                 onPointerDown={(e) => down(e, i)}
                 onPointerMove={(e) => move(e, i)}
                 onPointerUp={() => up(i)}
               />
             )}
-            <span className="gantt-note small muted"
-              style={{ left: `${Math.min(pct(s.end) + shift(i) + 1, 88)}%` }}>
+            <span className={"gantt-note small" + (governs(s, i) && slipDays > 0 ? "" : " muted")}
+              style={{
+                left: `${Math.min(pct(s.end) + shift(i) + 1, 88)}%`,
+                color: governs(s, i) && slipDays > 0 ? "var(--bad)" : undefined,
+              }}>
               {liveNote(s, i)}
             </span>
           </div>
         </div>
       ))}
+
+      {target && close && (
+        <div className={"gantt-row target" + (slipDays > 0 ? " slipped" : "")}>
+          <div className="gantt-label">
+            <span className="kind-mark target" />
+            <span className="gantt-label-text">Target close</span>
+          </div>
+          <div className="gantt-track">
+            <GanttTrack ticks={ticks} pct={pct} today={today} target={target} forecast={forecast} />
+            <span className="gantt-point target" style={{ left: `${pct(target)}%` }} />
+            {forecast && forecast.getTime() !== target.getTime() && (
+              <span className={"gantt-point forecast" + (slipDays > 0 ? " slip" : "")}
+                style={{ left: `${pct(forecast)}%` }} />
+            )}
+            <span className="gantt-note small"
+              style={{
+                left: `${Math.min(pct(slipDays > 0 && forecast ? forecast : target) + 1.5, 88)}%`,
+                color: slipDays > 0 ? "var(--bad)" : undefined,
+              }}>
+              {closeNote}
+            </span>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -456,14 +626,20 @@ function Gantt({
 
 interface Chip {
   text: string;
+  kind: "milestone" | "demo" | "action" | "target";
   cls: string;
   title: string;
   open?: OpenRef;
 }
 
-function Calendar({ demos, items, onOpen }: { demos: Demo[]; items: ActionItem[]; onOpen: (ref: OpenRef) => void }) {
+function Calendar({ demos, items, milestones: mils, target, onOpen }: {
+  demos: Demo[]; items: ActionItem[]; milestones: Milestone[]; target: Date | null;
+  onOpen: (ref: OpenRef) => void;
+}) {
   const today = startOfDay(new Date());
   const [month, setMonth] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1));
+  const close = target ? countdown(target, today) : null;
+  const targetKey = target ? iso(target) : null;
 
   const byDay = useMemo(() => {
     const map = new Map<string, Chip[]>();
@@ -471,32 +647,49 @@ function Calendar({ demos, items, onOpen }: { demos: Demo[]; items: ActionItem[]
       if (!map.has(key)) map.set(key, []);
       map.get(key)!.push(chip);
     };
+    for (const m of mils) {
+      add(iso(m.when), {
+        text: m.label, kind: "milestone", cls: "milestone",
+        title: m.label,
+      });
+    }
     for (const d of demos) {
       if (d.status === "delivered" && d.delivered_on) {
-        add(d.delivered_on, { text: d.title, cls: "ok", title: `${d.title} — delivered`, open: { kind: "demo", id: d.id } });
+        add(d.delivered_on, {
+          text: d.title, kind: "demo", cls: "ok",
+          title: `${d.title} — Delivered`,
+          open: { kind: "demo", id: d.id },
+        });
       } else if (d.scheduled_for) {
         const t = new Date(d.scheduled_for);
         add(iso(t), {
           text: `${t.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })} ${d.title}`,
+          kind: "demo",
           cls: d.status === "cancelled" ? "muted" : "violet",
-          title: `${d.title} — ${d.status}`,
+          title: `${d.title} — ${d.status === "cancelled" ? "Cancelled" : "Scheduled"}`,
           open: { kind: "demo", id: d.id },
         });
       }
     }
     for (const a of items) {
       if (!a.due_on) continue;
+      const cls = actionClass(a, today);
       add(a.due_on, {
-        text: a.title,
-        cls: actionClass(a, today),
-        title: `${a.title} — ${a.status}, due ${a.due_on} (${a.owner_side})`,
+        text: a.title, kind: "action", cls,
+        title: `${a.title} — ${cls === "ok" ? "Done" : cls === "bad" && a.status === "blocked" ? "Blocked" : cls === "bad" ? "Overdue" : a.owner_side}`,
         open: { kind: "action", id: a.id },
       });
     }
+    if (target && targetKey && close) {
+      add(targetKey, {
+        text: `Target close · ${close.text}`,
+        kind: "target", cls: "target",
+        title: "The date both sides agreed to steer toward.",
+      });
+    }
     return map;
-  }, [demos, items, today]);
+  }, [demos, items, mils, today, target, targetKey, close]);
 
-  // Six weeks starting the Sunday on or before the 1st.
   const gridStart = new Date(month);
   gridStart.setDate(1 - gridStart.getDay());
   const cells = Array.from({ length: 42 }, (_, i) => new Date(gridStart.getTime() + i * DAY));
@@ -522,14 +715,25 @@ function Calendar({ demos, items, onOpen }: { demos: Demo[]; items: ActionItem[]
         {cells.map((day) => {
           const inMonth = day.getMonth() === month.getMonth();
           const isToday = day.getTime() === today.getTime();
+          const isTarget = !!target && day.getTime() === target.getTime();
           const chips = byDay.get(iso(day)) ?? [];
+          const cls = "cal-cell"
+            + (inMonth ? "" : " dim")
+            + (isToday ? " now" : "")
+            + (isTarget ? " target" : "")
+            + (inMonth && day < today && !isTarget ? " past" : "");
           return (
-            <div key={+day} className={"cal-cell" + (inMonth ? "" : " dim")}>
-              <span className={"cal-day" + (isToday ? " today" : "")}>{day.getDate()}</span>
+            <div key={+day} className={cls}>
+              <div className="cal-dayrow">
+                <span className={"cal-day" + (isToday ? " today" : "")}>{day.getDate()}</span>
+                {isToday && <span className="cal-flag now">Now</span>}
+                {isTarget && <span className="cal-flag target">Target</span>}
+              </div>
               {chips.map((c, i) => (
-                <span key={i} className={`cal-chip ${c.cls}` + (c.open ? " clickable" : "")}
+                <span key={i} className={`cal-chip ${c.kind} ${c.cls}` + (c.open ? " clickable" : "")}
                   title={c.title} role={c.open ? "button" : undefined}
                   onClick={c.open ? () => onOpen(c.open!) : undefined}>
+                  <span className={`kind-mark ${c.kind}${c.cls === "ok" || c.cls === "bad" ? " " + c.cls : ""}`} />
                   {c.text}
                 </span>
               ))}
