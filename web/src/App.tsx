@@ -11,6 +11,7 @@ import SearchBox from "./SearchBox";
 import { TemplatesPanel } from "./TemplatesPanel";
 import { InsightsPanel } from "./InsightsPanel";
 import { ReadoutPanel } from "./ReadoutPanel";
+import { Sheet, useNarrow } from "./mobile";
 import GuidePanel from "./GuidePanel";
 
 /**
@@ -53,6 +54,8 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [route, navigate] = useHashRoute();
+  const narrow = useNarrow();
+  const [moreOpen, setMoreOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(() => {
     try {
       const saved = localStorage.getItem("side-collapsed");
@@ -146,6 +149,126 @@ export default function App() {
 
   if (pocId && tab === ("readout" as Tab)) {
     return <ReadoutPanel pocId={pocId} onExit={() => navigate(`/pocs/${pocId}/scorecard`)} />;
+  }
+
+  const body =
+    route === "/guide" && isElastic(user) ? (
+      <GuidePanel user={user} />
+    ) : route === "/insights" && isElastic(user) ? (
+      <InsightsPanel />
+    ) : route === "/templates" && isElastic(user) ? (
+      <TemplatesPanel
+        onOpen={(id) => navigate(`/pocs/${id}/requirements`)}
+        onUse={(id) => navigate(`/pocs/${id}/requirements`)}
+      />
+    ) : route === "/admin" && user.role === "elastic_admin" ? (
+      <AdminPanel pocs={pocs} selfId={user.id} />
+    ) : pocId ? (
+      <POCDetail
+        pocId={pocId} user={user} tab={tab}
+        onOpenPOC={(id) => navigate(`/pocs/${id}/scorecard`)}
+      />
+    ) : (
+      <POCList user={user} canCreate={isElastic(user)}
+        onOpen={(id) => navigate(`/pocs/${id}/scorecard`)}
+        onCreated={(id) => navigate(`/pocs/${id}/requirements`)} />
+    );
+
+  if (narrow) {
+    // Phone chrome: slim top bar, content, and a bottom tab bar with the
+    // essentials -- everything else lives in the More sheet. The side rail
+    // does not render at all on phones.
+    const inPOC = !!pocId;
+    const primary: [string, string, IconName, boolean][] = inPOC
+      ? [
+          [`/pocs/${pocId}/scorecard`, "Scorecard", "scorecard", tab === "scorecard"],
+          [`/pocs/${pocId}/requirements`, "Reqs", "requirements", tab === "requirements"],
+          [`/pocs/${pocId}/sync`, "Sync", "sync", tab === "sync"],
+          [`/pocs/${pocId}/run`, "Demos", "run", tab === "run"],
+        ]
+      : [
+          ["/", "Engagements", "engagements", !["/templates", "/insights", "/admin", "/guide"].includes(route)],
+          ...(isElastic(user)
+            ? ([["/templates", "Templates", "templates", route === "/templates"],
+                ["/insights", "Insights", "insights", route === "/insights"]] as [string, string, IconName, boolean][])
+            : []),
+        ];
+    const go = (to: string) => { setMoreOpen(false); navigate(to); };
+    return (
+      <div className="mshell">
+        <header className="mbar">
+          <img src="/touchstone-mark.png" alt="" className="mbar-mark"
+            onClick={() => go("/")} />
+          <span className="mbar-title">{currentPOC?.customer_name ?? "Touchstone"}</span>
+        </header>
+        <main className="mmain">{body}</main>
+        <nav className="tabbar">
+          {primary.map(([to, label, icon, active]) => (
+            <button key={to} aria-current={active} onClick={() => go(to)}>
+              {icons[icon]}
+              <span>{label}</span>
+            </button>
+          ))}
+          <button aria-current={moreOpen} onClick={() => setMoreOpen(true)}>
+            {icons.more}
+            <span>More</span>
+          </button>
+        </nav>
+        {moreOpen && (
+          <Sheet title="Menu" onClose={() => setMoreOpen(false)}>
+            <SearchBox onOpen={(id, t) => { setMoreOpen(false); navigate(`/pocs/${id}/${t}`); }} />
+            {inPOC && (
+              <>
+                <div className="msheet-label">Engagement</div>
+                <select className="side-switch" style={{ marginBottom: 10 }} value={pocId!}
+                  onChange={(e) => go(`/pocs/${e.target.value}/${tab}`)}>
+                  {!pocs.some((p) => p.id === pocId) && (
+                    <option value={pocId!}>{currentPOC?.customer_name ?? "Current"}</option>
+                  )}
+                  {pocs.map((p) => <option key={p.id} value={p.id}>{p.customer_name}</option>)}
+                </select>
+                {(isElastic(user) ? STAFF_TAB_GROUPS : ([["", tabs]] as typeof STAFF_TAB_GROUPS)).map(([group, groupTabs]) => (
+                  <div key={group}>
+                    {group && <div className="msheet-label">{group}</div>}
+                    <div className="msheet-grid">
+                      {groupTabs.map(([id, label, icon]) => (
+                        <button key={id} aria-current={tab === id}
+                          onClick={() => go(`/pocs/${pocId}/${id}`)}>
+                          {icons[icon]}
+                          <span>{label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </>
+            )}
+            <div className="msheet-label">Touchstone</div>
+            <div className="msheet-grid">
+              <button onClick={() => go("/")}>{icons.engagements}<span>Engagements</span></button>
+              {isElastic(user) && (
+                <button onClick={() => go("/templates")}>{icons.templates}<span>Templates</span></button>
+              )}
+              {isElastic(user) && (
+                <button onClick={() => go("/insights")}>{icons.insights}<span>Insights</span></button>
+              )}
+              {user.role === "elastic_admin" && (
+                <button onClick={() => go("/admin")}>{icons.admin}<span>Admin</span></button>
+              )}
+              {isElastic(user) && (
+                <button onClick={() => go("/guide")}>{icons.guide}<span>Guide</span></button>
+              )}
+            </div>
+            <div className="row" style={{ marginTop: 18 }}>
+              <span className="small muted grow">
+                {user.display_name || user.email} · {LABEL[user.role]}
+              </span>
+              <button onClick={async () => { await api.logout(); setUser(null); }}>Sign out</button>
+            </div>
+          </Sheet>
+        )}
+      </div>
+    );
   }
 
   return (
@@ -257,29 +380,7 @@ export default function App() {
       </aside>
 
       <div className="content">
-        <main>
-          {route === "/guide" && isElastic(user) ? (
-            <GuidePanel user={user} />
-          ) : route === "/insights" && isElastic(user) ? (
-            <InsightsPanel />
-          ) : route === "/templates" && isElastic(user) ? (
-            <TemplatesPanel
-              onOpen={(id) => navigate(`/pocs/${id}/requirements`)}
-              onUse={(id) => navigate(`/pocs/${id}/requirements`)}
-            />
-          ) : route === "/admin" && user.role === "elastic_admin" ? (
-            <AdminPanel pocs={pocs} selfId={user.id} />
-          ) : pocId ? (
-            <POCDetail
-              pocId={pocId} user={user} tab={tab}
-              onOpenPOC={(id) => navigate(`/pocs/${id}/scorecard`)}
-            />
-          ) : (
-            <POCList user={user} canCreate={isElastic(user)}
-              onOpen={(id) => navigate(`/pocs/${id}/scorecard`)}
-              onCreated={(id) => navigate(`/pocs/${id}/requirements`)} />
-          )}
-        </main>
+        <main>{body}</main>
       </div>
     </div>
   );

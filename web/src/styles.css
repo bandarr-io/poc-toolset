@@ -799,3 +799,100 @@ code {
   h1 { font-size: 18px; }
   .pill { font-size: 9px; padding: 1px 7px; }
 }
+
+/* ---------------------------------------------------------------- phone chrome
+   Top bar + bottom tab bar replace the rail entirely below the phone
+   breakpoint. Developer Blue like the rail; active gets the Light Teal accent. */
+.mshell {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+.mbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  padding-top: calc(10px + env(safe-area-inset-top));
+  background: var(--developer-blue);
+  color: var(--white);
+  position: sticky;
+  top: 0;
+  z-index: 45;
+}
+.mbar-mark { width: 26px; height: 26px; border-radius: 6px; }
+.mbar-title {
+  font-weight: 650;
+  font-size: 15px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mmain {
+  flex-grow: 1;
+  padding: 14px 12px calc(76px + env(safe-area-inset-bottom));
+}
+.tabbar {
+  position: fixed;
+  left: 0; right: 0; bottom: 0;
+  z-index: 45;
+  display: flex;
+  background: var(--developer-blue);
+  padding-bottom: env(safe-area-inset-bottom);
+  border-top: 1px solid color-mix(in srgb, var(--white) 12%, var(--developer-blue));
+}
+.tabbar button {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 9px 2px 7px;
+  background: none;
+  border: none;
+  border-radius: 0;
+  color: color-mix(in srgb, var(--white) 62%, var(--developer-blue));
+  font-size: 10px;
+}
+.tabbar button[aria-current="true"] { color: var(--light-teal); }
+.tabbar button svg { width: 20px; height: 20px; }
+
+/* The More sheet's nav grid. */
+.msheet-label {
+  text-transform: uppercase;
+  letter-spacing: 1.5px;
+  font-size: 10px;
+  color: var(--text-dim);
+  margin: 14px 0 6px;
+}
+.msheet-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px;
+}
+.msheet-grid button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 6px;
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  font-size: 12px;
+}
+.msheet-grid button[aria-current="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* Rail-styled controls (search, engagement switcher) adopt light styling when
+   they appear inside a sheet. */
+.sheet .searchbox input,
+.sheet .side-switch {
+  background: var(--bg-raised);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+}
+.sheet .searchbox input::placeholder { color: var(--text-dim); }

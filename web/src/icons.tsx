@@ -95,6 +95,13 @@ export const icons = {
       <path d="M4.5 13.5V9" /><path d="M8 13.5V5" /><path d="M11.5 13.5V7.5" />
     </svg>
   ),
+  more: (
+    <svg {...base}>
+      <circle cx="3.5" cy="8" r="1.2" fill="currentColor" stroke="none" />
+      <circle cx="8" cy="8" r="1.2" fill="currentColor" stroke="none" />
+      <circle cx="12.5" cy="8" r="1.2" fill="currentColor" stroke="none" />
+    </svg>
+  ),
   admin: (
     <svg {...base}>
       <circle cx="8" cy="5.5" r="2.4" />
