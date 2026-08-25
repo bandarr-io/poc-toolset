@@ -32,7 +32,7 @@ export function AuditSection({ pocs }: { pocs: POC[] }) {
       </p>
       {err && <div className="err">{err}</div>}
       <div className="row" style={{ marginBottom: 10 }}>
-        <input placeholder="Filter by action or email, e.g. auth.login or @leidos" style={{ width: 320 }}
+        <input className="grow" placeholder="Filter by action or email, e.g. auth.login or @leidos"
           value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
       <div className="tablewrap card" style={{ padding: 0 }}>

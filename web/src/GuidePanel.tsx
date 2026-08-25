@@ -90,7 +90,10 @@ export default function GuidePanel({ user: _user }: { user: User }) {
             the rows. It is authoring assistance, not an importer.</li>
           <li><strong>Sections live on the Requirements tab</strong> — rename one
             by clicking its heading, reorder with ↑ ↓, add one at the foot of the
-            table. Deleting a section deletes the requirements inside it.</li>
+            table. Requirements reorder the same way inside a section. Click a
+            column heading to sort within each section — again to reverse, a
+            third time to return to the authored order. Deleting a
+            section deletes the requirements inside it.</li>
           <li>A young engagement shows a <strong>checklist</strong> on the
             Requirements tab that checks itself off as the pieces appear.</li>
         </ul>

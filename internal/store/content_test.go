@@ -447,3 +447,54 @@ func TestSearchScoping(t *testing.T) {
 		}
 	})
 }
+
+func TestRequirementOrderWithinSection(t *testing.T) {
+	s, ctx, _, op, _, poc := setupPOC(t)
+	sec, err := s.CreateSection(ctx, op, poc.ID, store.Section{Name: "Search"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := s.CreateSection(ctx, op, poc.ID, store.Section{Name: "Other"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, name := range []string{"Alpha", "Bravo", "Charlie"} {
+		r, err := s.CreateRequirement(ctx, op, poc.ID, sec.ID, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, r.ID)
+	}
+	if _, err := s.CreateRequirement(ctx, op, poc.ID, other.ID, "Stay put"); err != nil {
+		t.Fatal(err)
+	}
+
+	// Bravo first, then Alpha, then Charlie — the other section is untouched.
+	for i, id := range []string{ids[1], ids[0], ids[2]} {
+		pos := i
+		if _, err := s.UpdateRequirement(ctx, op, poc.ID, id, store.RequirementInput{Position: &pos}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	list, err := s.ListRequirements(ctx, op, poc.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var inSec, inOther []string
+	for _, r := range list {
+		switch r.SectionID {
+		case sec.ID:
+			inSec = append(inSec, r.Capability)
+		case other.ID:
+			inOther = append(inOther, r.Capability)
+		}
+	}
+	if len(inSec) != 3 || inSec[0] != "Bravo" || inSec[1] != "Alpha" || inSec[2] != "Charlie" {
+		t.Fatalf("section order: %v", inSec)
+	}
+	if len(inOther) != 1 || inOther[0] != "Stay put" {
+		t.Fatalf("other section moved: %v", inOther)
+	}
+}

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import ConfirmButton from "./ConfirmButton";
 import {
   api, ApiError, DEMO_OPTIONS, FIT_OPTIONS, isElastic, LABEL, PRIORITY_OPTIONS,
@@ -9,6 +10,69 @@ import { type AuditRow } from "./api";
 import { DraftPanel } from "./DraftPanel";
 import { Sheet, useNarrow } from "./mobile";
 import EvidencePanel from "./EvidencePanel";
+
+type SortCol =
+  | "capability" | "fit" | "demonstrable" | "demonstrated_on"
+  | "priority" | "teams" | "is_universal" | "customer_confirmation";
+
+type SortState = { col: SortCol | null; dir: "asc" | "desc" };
+
+const SORT_COLUMNS: { col: SortCol; label: string }[] = [
+  { col: "capability", label: "Capability" },
+  { col: "fit", label: "Fit" },
+  { col: "demonstrable", label: "Demo" },
+  { col: "demonstrated_on", label: "Shown on" },
+  { col: "priority", label: "Priority" },
+  { col: "teams", label: "Teams" },
+  { col: "is_universal", label: "Key Req" },
+  { col: "customer_confirmation", label: "Customer" },
+];
+
+const FIT_RANK: Record<string, number> = { unknown: 0, no: 1, partial: 2, meets: 3 };
+const DEMO_RANK: Record<string, number> = { unknown: 0, no: 1, yes: 2 };
+const PRIO_RANK: Record<string, number> = Object.fromEntries(
+  PRIORITY_OPTIONS.map((p, i) => [p, i]),
+);
+const CONFIRM_RANK: Record<string, number> = { rejected: 0, pending: 1, confirmed: 2 };
+
+function defaultDir(col: SortCol): "asc" | "desc" {
+  return col === "capability" || col === "teams" ? "asc" : "desc";
+}
+
+function sortRows(rows: Requirement[], sort: SortState): Requirement[] {
+  if (!sort.col) return rows;
+  const col = sort.col;
+  const dir = sort.dir === "asc" ? 1 : -1;
+  return [...rows].sort((a, b) => {
+    if (col === "demonstrated_on") {
+      const ae = !a.demonstrated_on;
+      const be = !b.demonstrated_on;
+      if (ae !== be) return ae ? 1 : -1;
+      if (!a.demonstrated_on || !b.demonstrated_on) return a.position - b.position;
+      const cmp = a.demonstrated_on.localeCompare(b.demonstrated_on);
+      return cmp ? cmp * dir : a.position - b.position;
+    }
+    const av = sortKey(a, col);
+    const bv = sortKey(b, col);
+    const cmp = typeof av === "number" && typeof bv === "number"
+      ? av - bv
+      : String(av).localeCompare(String(bv));
+    return cmp ? cmp * dir : a.position - b.position;
+  });
+}
+
+function sortKey(r: Requirement, col: SortCol): string | number {
+  switch (col) {
+    case "capability": return r.capability.toLowerCase();
+    case "fit": return FIT_RANK[r.fit] ?? 0;
+    case "demonstrable": return DEMO_RANK[r.demonstrable] ?? 0;
+    case "demonstrated_on": return r.demonstrated_on ?? "";
+    case "priority": return PRIO_RANK[r.priority] ?? 0;
+    case "teams": return r.team_codes.join(",").toLowerCase();
+    case "is_universal": return r.is_universal ? 1 : 0;
+    case "customer_confirmation": return CONFIRM_RANK[r.customer_confirmation] ?? 0;
+  }
+}
 
 /**
  * The data-entry surface. Fast fields (fit, priority, teams, flags) sit inline in
@@ -36,6 +100,7 @@ export default function RequirementsTable({
   const [fPriority, setFPriority] = useState("");
   const [fConfirm, setFConfirm] = useState("");
   const [fText, setFText] = useState("");
+  const [sort, setSort] = useState<SortState>({ col: null, dir: "asc" });
 
   const staff = isElastic(user);
   const narrow = useNarrow();
@@ -122,6 +187,41 @@ export default function RequirementsTable({
       api.updateSection(pocId, sec.id, { name: sec.name, position: i })));
     onStructureChanged?.();
   }
+
+  // Reorder rewrites every position in the section from the new array order,
+  // matching how sections themselves move — duplicate positions cannot accumulate.
+  async function moveRequirement(id: string, dir: -1 | 1) {
+    const current = reqs.find((x) => x.id === id);
+    if (!current) return;
+    const group = reqs.filter((x) => x.section_id === current.section_id);
+    const idx = group.findIndex((x) => x.id === id);
+    const j = idx + dir;
+    if (idx < 0 || j < 0 || j >= group.length) return;
+    const order = [...group];
+    [order[idx], order[j]] = [order[j], order[idx]];
+    const positioned = order.map((x, i) => ({ ...x, position: i }));
+    setReqs((rs) => {
+      let placed = false;
+      const out: Requirement[] = [];
+      for (const x of rs) {
+        if (x.section_id !== current.section_id) out.push(x);
+        else if (!placed) {
+          out.push(...positioned);
+          placed = true;
+        }
+      }
+      return out;
+    });
+    try {
+      const updated = await Promise.all(positioned.map((x) =>
+        api.updateRequirement(pocId, x.id, { position: x.position })));
+      const byId = new Map(updated.map((u) => [u.id, u]));
+      setReqs((rs) => rs.map((x) => byId.get(x.id) ?? x));
+    } catch (e) {
+      setErr(id, e instanceof Error ? e.message : "Could not reorder");
+      void api.listRequirements(pocId).then(setReqs);
+    }
+  }
   async function renameSection(sec: Section, name: string) {
     if (!name.trim() || name === sec.name) return;
     await api.updateSection(pocId, sec.id, { name: name.trim(), position: sec.position });
@@ -170,6 +270,15 @@ export default function RequirementsTable({
     return true;
   });
   const filtered = visible.length !== reqs.length;
+  const sorting = sort.col !== null;
+
+  function toggleSort(col: SortCol) {
+    setSort((s) => {
+      if (s.col !== col) return { col, dir: defaultDir(col) };
+      if (s.dir === defaultDir(col)) return { col, dir: s.dir === "asc" ? "desc" : "asc" };
+      return { col: null, dir: "asc" };
+    });
+  }
 
   const sheetReq = sheetFor ? reqs.find((r) => r.id === sheetFor) : null;
 
@@ -185,8 +294,26 @@ export default function RequirementsTable({
         )}
         <input placeholder="Filter by capability…" style={{ marginBottom: 12 }}
           value={fText} onChange={(e) => setFText(e.target.value)} />
+        <div className="row" style={{ gap: 8, marginBottom: 12, flexWrap: "wrap" }}>
+          <select value={sort.col ?? ""} style={{ width: 180 }}
+            onChange={(e) => {
+              const col = e.target.value as SortCol | "";
+              setSort(col ? { col, dir: defaultDir(col) } : { col: null, dir: "asc" });
+            }}>
+            <option value="">Section order</option>
+            {SORT_COLUMNS.map((c) => (
+              <option key={c.col} value={c.col}>{c.label}</option>
+            ))}
+          </select>
+          {sort.col && (
+            <button type="button" className="link"
+              onClick={() => setSort((s) => ({ ...s, dir: s.dir === "asc" ? "desc" : "asc" }))}>
+              {sort.dir === "desc" ? "↓" : "↑"}
+            </button>
+          )}
+        </div>
         {sections.map((sec) => {
-          const rows = visible.filter((r) => r.section_id === sec.id);
+          const rows = sortRows(visible.filter((r) => r.section_id === sec.id), sort);
           if (rows.length === 0 && filtered) return null;
           return (
             <div key={sec.id} style={{ marginBottom: 16 }}>
@@ -194,17 +321,27 @@ export default function RequirementsTable({
                 {sec.name} ({rows.length})
               </div>
               {rows.map((r) => (
-                <button key={r.id} className="rowcard" onClick={() => setSheetFor(r.id)}>
-                  <div style={{ fontWeight: 600 }}>{r.capability || "(untitled)"}</div>
-                  <div className="pills small">
-                    <span className="pill">{LABEL[r.fit] ?? r.fit}</span>
-                    {r.priority !== "unset" && <span className="pill">{LABEL[r.priority] ?? r.priority}</span>}
-                    {r.is_universal && <span className="pill warn">KEY</span>}
-                    {r.demonstrated_on && <span className="pill">shown {r.demonstrated_on.slice(5)}</span>}
-                    <ConfirmBadge c={r.customer_confirmation} />
-                  </div>
-                  {errors[r.id] && <div className="small" style={{ color: "var(--bad)" }}>{errors[r.id]}</div>}
-                </button>
+                <div key={r.id} className="row" style={{ alignItems: "stretch", gap: 4, marginBottom: 6 }}>
+                  <button className="rowcard grow" onClick={() => setSheetFor(r.id)}>
+                    <div style={{ fontWeight: 600 }}>{r.capability || "(untitled)"}</div>
+                    <div className="pills small">
+                      <span className="pill">{LABEL[r.fit] ?? r.fit}</span>
+                      {r.priority !== "unset" && <span className="pill">{LABEL[r.priority] ?? r.priority}</span>}
+                      {r.is_universal && <span className="pill warn">KEY</span>}
+                      {r.demonstrated_on && <span className="pill">shown {r.demonstrated_on.slice(5)}</span>}
+                      <ConfirmBadge c={r.customer_confirmation} />
+                    </div>
+                    {errors[r.id] && <div className="small" style={{ color: "var(--bad)" }}>{errors[r.id]}</div>}
+                  </button>
+                  {staff && (
+                    <span style={{ display: "flex", flexDirection: "column", justifyContent: "center" }}>
+                      <button type="button" className="link" title={filtered ? "Clear filters to reorder" : sorting ? "Return to section order to reorder" : "Move up"}
+                        disabled={filtered || sorting} onClick={() => moveRequirement(r.id, -1)}>↑</button>
+                      <button type="button" className="link" title={filtered ? "Clear filters to reorder" : sorting ? "Return to section order to reorder" : "Move down"}
+                        disabled={filtered || sorting} onClick={() => moveRequirement(r.id, 1)}>↓</button>
+                    </span>
+                  )}
+                </div>
               ))}
               {staff && (
                 <button className="link" onClick={() => addRow(sec.id)}>+ Add requirement</button>
@@ -235,6 +372,11 @@ export default function RequirementsTable({
                     <Select value={sheetReq.priority} options={PRIORITY_OPTIONS}
                       onChange={(v) => save(sheetReq.id, { priority: v as Requirement["priority"] })} />
                   </div>
+                </div>
+                <div>
+                  <label>Teams</label>
+                  <TeamSelect teams={teams} value={sheetReq.team_codes}
+                    onChange={(codes) => save(sheetReq.id, { team_codes: codes })} />
                 </div>
                 <div className="row" style={{ gap: 8 }}>
                   <div className="grow">
@@ -296,6 +438,16 @@ export default function RequirementsTable({
             <option key={c} value={c}>{LABEL[c]}</option>
           ))}
         </select>
+        {sorting && (
+          <>
+            <span className="small muted">
+              Sorted by {SORT_COLUMNS.find((c) => c.col === sort.col)?.label} {sort.dir === "desc" ? "↓" : "↑"}
+            </span>
+            <button className="link" onClick={() => setSort({ col: null, dir: "asc" })}>
+              Section order
+            </button>
+          </>
+        )}
         {filtered && (
           <>
             <span className="small muted">{visible.length} of {reqs.length}</span>
@@ -311,20 +463,21 @@ export default function RequirementsTable({
           <thead>
             <tr>
               <th style={{ width: 28 }} />
-              <th>Capability</th>
-              <th style={{ width: 92 }}>Fit</th>
-              <th style={{ width: 92 }}>Demo</th>
-              <th style={{ width: 130 }}>Shown on</th>
-              <th style={{ width: 120 }}>Priority</th>
-              <th style={{ width: 130 }}>Teams</th>
-              <th style={{ width: 76 }} title="Key requirements decide the engagement's pass/fail verdict">Key Req</th>
-              <th style={{ width: 130 }}>Customer</th>
-              {staff && <th style={{ width: 40 }} />}
+              <SortTh col="capability" sort={sort} onSort={toggleSort}>Capability</SortTh>
+              <SortTh col="fit" sort={sort} onSort={toggleSort} width={92}>Fit</SortTh>
+              <SortTh col="demonstrable" sort={sort} onSort={toggleSort} width={92}>Demo</SortTh>
+              <SortTh col="demonstrated_on" sort={sort} onSort={toggleSort} width={130}>Shown on</SortTh>
+              <SortTh col="priority" sort={sort} onSort={toggleSort} width={120}>Priority</SortTh>
+              <SortTh col="teams" sort={sort} onSort={toggleSort} width={130}>Teams</SortTh>
+              <SortTh col="is_universal" sort={sort} onSort={toggleSort} width={76}
+                title="Key requirements decide the engagement's pass/fail verdict">Key Req</SortTh>
+              <SortTh col="customer_confirmation" sort={sort} onSort={toggleSort} width={130}>Customer</SortTh>
+              {staff && <th style={{ width: 88 }} />}
             </tr>
           </thead>
           <tbody>
             {sections.map((sec) => {
-              const rows = visible.filter((r) => r.section_id === sec.id);
+              const rows = sortRows(visible.filter((r) => r.section_id === sec.id), sort);
               // While filtering, a section with no matches is noise.
               if (filtered && rows.length === 0) return null;
               return (
@@ -339,6 +492,8 @@ export default function RequirementsTable({
                   onSave={save} onAdd={addRow} onRemove={remove} onConfirm={confirm}
                   onRenameSection={renameSection} onMoveSection={moveSection}
                   onRemoveSection={removeSection}
+                  canReorder={!filtered && !sorting}
+                  onMoveRequirement={moveRequirement}
                 />
               );
             })}
@@ -361,6 +516,24 @@ const SUGGESTED_SECTIONS = [
   "Visualization & Dashboards", "Alerting & Incident Mgmt", "Security Operations (SIEM)",
   "AI & Advanced Analytics", "Platform Governance & Scale",
 ];
+
+function SortTh({
+  col, sort, onSort, width, title, children,
+}: {
+  col: SortCol; sort: SortState; onSort: (c: SortCol) => void;
+  width?: number; title?: string; children: React.ReactNode;
+}) {
+  const active = sort.col === col;
+  const aria = !active ? "none" : sort.dir === "asc" ? "ascending" : "descending";
+  return (
+    <th style={width ? { width } : undefined} title={title} aria-sort={aria}>
+      <button type="button" className="th-sort" onClick={() => onSort(col)}>
+        {children}
+        {active ? (sort.dir === "asc" ? " ↑" : " ↓") : ""}
+      </button>
+    </th>
+  );
+}
 
 /** Inline section creation -- sections are managed where they live now, on
  *  this table, not on a separate tab. */
@@ -424,6 +597,8 @@ function FragmentSection(props: {
   onRenameSection: (sec: Section, name: string) => void;
   onMoveSection: (id: string, dir: -1 | 1) => void;
   onRemoveSection: (id: string) => void;
+  canReorder: boolean;
+  onMoveRequirement: (id: string, dir: -1 | 1) => void;
 }) {
   const { sec, rows, cols, staff, expanded } = props;
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
@@ -479,7 +654,7 @@ function FragmentSection(props: {
 
 function Row({
   r, staff, teams, errors, saving, open, focusNext, onToggle, onSave, onRemove, onConfirm, cols,
-  pocId, user,
+  pocId, user, canReorder, onMoveRequirement,
 }: {
   r: Requirement; staff: boolean; teams: Team[]; cols: number; pocId: string; user: User;
   errors: Record<string, string>; saving: Record<string, boolean>; open: Record<string, boolean>;
@@ -488,13 +663,13 @@ function Row({
   onSave: (id: string, patch: Partial<Requirement>) => void;
   onRemove: (id: string) => void;
   onConfirm: (id: string, c: Confirmation) => void;
+  canReorder: boolean;
+  onMoveRequirement: (id: string, dir: -1 | 1) => void;
 }) {
   const [cap, setCap] = useState(r.capability);
-  const [teamText, setTeamText] = useState(r.team_codes.join(", "));
   const capRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => setCap(r.capability), [r.capability]);
-  useEffect(() => setTeamText(r.team_codes.join(", ")), [r.team_codes]);
 
   // A freshly added row gets focus and its placeholder text selected, so typing
   // replaces it immediately.
@@ -540,15 +715,10 @@ function Row({
             onChange={(v) => onSave(r.id, { priority: v as Requirement["priority"] })} />
         </td>
         <td>
-          <input
-            value={teamText} readOnly={ro} placeholder={teams.map((t) => t.code).slice(0, 3).join(", ")}
-            title="Comma-separated team codes"
-            onChange={(e) => setTeamText(e.target.value)}
-            onBlur={() => {
-              const codes = teamText.split(",").map((s) => s.trim()).filter(Boolean);
+          <TeamSelect teams={teams} value={r.team_codes} disabled={ro}
+            onChange={(codes) => {
               if (codes.join(",") !== r.team_codes.join(",")) onSave(r.id, { team_codes: codes });
-            }}
-          />
+            }} />
         </td>
         <td style={{ textAlign: "center" }}>
           <input type="checkbox" style={{ width: "auto" }} checked={r.is_universal} disabled={ro}
@@ -575,7 +745,13 @@ function Row({
             {saving[r.id] ? (
               <span className="saving">…</span>
             ) : (
-              <ConfirmButton title="Delete this requirement" onConfirm={() => onRemove(r.id)}>×</ConfirmButton>
+              <span className="row" style={{ gap: 2, justifyContent: "flex-end" }}>
+                <button type="button" className="link" title={canReorder ? "Move up" : "Clear filters or column sort to reorder"}
+                  disabled={!canReorder} onClick={() => onMoveRequirement(r.id, -1)}>↑</button>
+                <button type="button" className="link" title={canReorder ? "Move down" : "Clear filters or column sort to reorder"}
+                  disabled={!canReorder} onClick={() => onMoveRequirement(r.id, 1)}>↓</button>
+                <ConfirmButton title="Delete this requirement" onConfirm={() => onRemove(r.id)}>×</ConfirmButton>
+              </span>
             )}
           </td>
         )}
@@ -697,6 +873,122 @@ function Select({
         <option key={o} value={o}>{LABEL[o] ?? o}</option>
       ))}
     </select>
+  );
+}
+
+function sameCodes(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every((c, i) => c === b[i]);
+}
+
+/** Checkbox dropdown of this engagement's teams. Saves on each toggle.
+ *  The panel is portaled so `.tablewrap`'s overflow does not clip it. */
+function TeamSelect({
+  teams, value, disabled, onChange,
+}: {
+  teams: Team[];
+  value: string[];
+  disabled?: boolean;
+  onChange: (codes: string[]) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState({ top: 0, left: 0, width: 220 });
+
+  const place = useCallback(() => {
+    const el = triggerRef.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const width = Math.max(r.width, 220);
+    let left = r.left;
+    if (left + width > window.innerWidth - 8) left = Math.max(8, window.innerWidth - width - 8);
+    let top = r.bottom + 4;
+    const ph = panelRef.current?.offsetHeight ?? 0;
+    if (ph && top + ph > window.innerHeight - 8 && r.top - 4 - ph > 8) {
+      top = r.top - 4 - ph;
+    }
+    setPos({ top, left, width });
+  }, []);
+
+  useLayoutEffect(() => {
+    if (open) place();
+  }, [open, place, teams.length]);
+
+  useEffect(() => {
+    if (!open) return;
+    function onDoc(e: MouseEvent) {
+      const t = e.target as Node;
+      if (triggerRef.current?.contains(t) || panelRef.current?.contains(t)) return;
+      setOpen(false);
+    }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setOpen(false);
+    }
+    document.addEventListener("mousedown", onDoc);
+    document.addEventListener("keydown", onKey);
+    window.addEventListener("scroll", place, true);
+    window.addEventListener("resize", place);
+    return () => {
+      document.removeEventListener("mousedown", onDoc);
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("scroll", place, true);
+      window.removeEventListener("resize", place);
+    };
+  }, [open, place]);
+
+  const summary = value.join(", ");
+  if (disabled) {
+    return (
+      <span className="team-select-readonly" title={summary || undefined}>
+        {summary || "—"}
+      </span>
+    );
+  }
+
+  function toggle(code: string) {
+    const next = new Set(value);
+    if (next.has(code)) next.delete(code);
+    else next.add(code);
+    const ordered = teams.map((t) => t.code).filter((c) => next.has(c));
+    if (!sameCodes(ordered, value)) onChange(ordered);
+  }
+
+  return (
+    <div className="team-select">
+      <button
+        ref={triggerRef} type="button" className={"team-select-trigger" + (value.length ? "" : " empty")}
+        aria-haspopup="listbox" aria-expanded={open}
+        aria-label={summary ? `Teams: ${summary}` : "Teams"}
+        title={summary || "Select teams"}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <span>{summary || "Select…"}</span>
+        <span className="muted" aria-hidden>▾</span>
+      </button>
+      {open && createPortal(
+        <div
+          ref={panelRef} className="team-select-panel" role="listbox" aria-multiselectable="true"
+          style={{ top: pos.top, left: pos.left, width: pos.width }}
+        >
+          {teams.length === 0 ? (
+            <div className="small muted" style={{ padding: "8px 10px" }}>
+              Add teams on the Teams tab.
+            </div>
+          ) : teams.map((t) => {
+            const on = value.includes(t.code);
+            return (
+              <label key={t.id} className="row team-select-option">
+                <input type="checkbox" style={{ width: "auto" }} checked={on}
+                  onChange={() => toggle(t.code)} />
+                <span style={{ fontWeight: 600 }}>{t.code}</span>
+                {t.name && t.name !== t.code && <span className="muted">{t.name}</span>}
+              </label>
+            );
+          })}
+        </div>,
+        document.body,
+      )}
+    </div>
   );
 }
 

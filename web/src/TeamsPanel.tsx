@@ -25,8 +25,8 @@ export default function TeamsPanel({
     <>
       {err && <div className="err">{err}</div>}
       <p className="small muted">
-        Teams belong to this engagement. Codes are what you type in the Teams column
-        on a requirement, so keep them short.
+        Teams belong to this engagement. Codes appear in the Teams picker on a
+        requirement, so keep them short.
       </p>
 
       <form className="card row" onSubmit={add}>
