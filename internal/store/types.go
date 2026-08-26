@@ -53,6 +53,9 @@ type User struct {
 	Status      string
 	LastLoginAt sql.NullTime
 	CreatedAt   time.Time
+	// DigestOptOut silences the scheduled weekly mail for this person. It
+	// changes nothing about what they can see or do.
+	DigestOptOut bool
 }
 
 func (u User) IsAdmin() bool { return u.Role == RoleAdmin }

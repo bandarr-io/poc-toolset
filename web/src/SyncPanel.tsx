@@ -111,6 +111,7 @@ export default function SyncPanel({
             {copied ? "Copied" : "Copy weekly digest"}
           </button>
           {staff && <EmailDigestButton pocId={pocId} />}
+          {staff && <DigestPref user={user} />}
         </div>
       )}
 
@@ -417,5 +418,30 @@ function EmailDigestButton({ pocId }: { pocId: string }) {
       {state === "sending" ? "Sending…" : state === "sent" ? "Sent to your inbox" :
        state === "err" ? "Could not send" : "Email it to me"}
     </button>
+  );
+}
+
+
+/** The weekly-mail switch. Personal: it silences the scheduled digest for the
+ *  signed-in person only, and changes nothing about what they can see. */
+function DigestPref({ user }: { user: User }) {
+  const [optOut, setOptOut] = useState(!!user.digest_opt_out);
+  const [busy, setBusy] = useState(false);
+  return (
+    <label className="row small" style={{ gap: 6, alignItems: "center" }}
+      title="The Monday morning digest of your active engagements">
+      <input type="checkbox" style={{ width: "auto" }} checked={!optOut} disabled={busy}
+        onChange={async (e) => {
+          const want = !e.target.checked;
+          setBusy(true);
+          try {
+            await api.setDigestPref(want);
+            setOptOut(want);
+          } finally {
+            setBusy(false);
+          }
+        }} />
+      <span className="muted">Weekly digest email</span>
+    </label>
   );
 }

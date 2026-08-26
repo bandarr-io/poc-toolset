@@ -133,11 +133,11 @@ func (s *Store) AddMember(ctx context.Context, actor User, pocID, userID string)
 
 // ---------------------------------------------------------------- users
 
-const userColumns = `u.id, u.email, u.display_name, u.role, u.status, u.last_login_at, u.created_at`
+const userColumns = `u.id, u.email, u.display_name, u.role, u.status, u.last_login_at, u.created_at, u.digest_opt_out`
 
 func scanUser(s interface{ Scan(...any) error }) (User, error) {
 	var u User
-	err := s.Scan(&u.ID, &u.Email, &u.DisplayName, &u.Role, &u.Status, &u.LastLoginAt, &u.CreatedAt)
+	err := s.Scan(&u.ID, &u.Email, &u.DisplayName, &u.Role, &u.Status, &u.LastLoginAt, &u.CreatedAt, &u.DigestOptOut)
 	return u, err
 }
 
@@ -146,7 +146,7 @@ func (s *Store) GetUserByEmail(ctx context.Context, email string) (User, string,
 	var hash sql.NullString
 	err := s.db.QueryRowContext(ctx,
 		`SELECT `+userColumns+`, u.password_hash FROM users u WHERE lower(u.email) = lower($1)`, email).
-		Scan(&u.ID, &u.Email, &u.DisplayName, &u.Role, &u.Status, &u.LastLoginAt, &u.CreatedAt, &hash)
+		Scan(&u.ID, &u.Email, &u.DisplayName, &u.Role, &u.Status, &u.LastLoginAt, &u.CreatedAt, &u.DigestOptOut, &hash)
 	if err == sql.ErrNoRows {
 		return User{}, "", ErrNotFound
 	}

@@ -156,6 +156,7 @@ func (a *API) digestFor(ctx context.Context, u store.User, poc store.POC) (subje
 	section("Coming up", demoLines)
 
 	fmt.Fprintf(&b, "\n%s/#/pocs/%s/sync\n", a.appURL(), poc.ID)
+	b.WriteString("\nTo stop these, turn off the weekly digest on any engagement's Sync tab.\n")
 	return subject, b.String(), true
 }
 
@@ -262,3 +263,25 @@ func deliverable(email string) bool {
 
 // Deliverable exposes the bounce guard to tests.
 func Deliverable(email string) bool { return deliverable(email) }
+
+// setDigestPref lets a person silence their own weekly mail.
+func (a *API) setDigestPref(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFrom(r.Context())
+	var req struct {
+		OptOut bool `json:"opt_out"`
+	}
+	if err := decode(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, errBadInput.Error())
+		return
+	}
+	if err := a.store.SetDigestOptOut(r.Context(), u, req.OptOut); err != nil {
+		writeStoreErr(w, err, "could not save the preference")
+		return
+	}
+	a.audit(r.Context(), store.AuditEntry{
+		ActorID: u.ID, ActorEmail: u.Email, Action: "user.digest_pref",
+		EntityType: "user", EntityID: u.ID,
+		Detail: map[string]any{"opt_out": req.OptOut}, IP: a.clientIP(r),
+	})
+	writeJSON(w, http.StatusOK, map[string]bool{"opt_out": req.OptOut})
+}

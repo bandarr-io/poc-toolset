@@ -260,3 +260,44 @@ func TestOperatorInviteWithEngagement(t *testing.T) {
 		t.Fatal("admin invite accepted a poc_id")
 	}
 }
+
+// TestDigestOptOut: opting out silences the scheduled mail for that person
+// and nobody else, and changes nothing about their access.
+func TestDigestOptOut(t *testing.T) {
+	s, ctx := testStore(t)
+	admin := newAdmin(t, s, ctx, "admin@elastic.co")
+	invite(t, s, ctx, admin, "op@elastic.co", store.RoleOperator, "")
+	op := register(t, s, ctx, "op@elastic.co")
+
+	before, err := s.AllStaffForDigest(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(before) != 2 {
+		t.Fatalf("expected both staff on the list, got %d", len(before))
+	}
+
+	if err := s.SetDigestOptOut(ctx, op, true); err != nil {
+		t.Fatal(err)
+	}
+	after, err := s.AllStaffForDigest(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(after) != 1 || after[0].Email != "admin@elastic.co" {
+		t.Fatalf("opt-out not honoured: %+v", after)
+	}
+
+	// Access is untouched: the opted-out operator still works normally.
+	if _, err := s.CreatePOC(ctx, op, "Still Works", "still-works"); err != nil {
+		t.Fatalf("opt-out affected access: %v", err)
+	}
+
+	// And it reverses.
+	if err := s.SetDigestOptOut(ctx, op, false); err != nil {
+		t.Fatal(err)
+	}
+	if back, _ := s.AllStaffForDigest(ctx); len(back) != 2 {
+		t.Fatalf("opt-in did not restore: %+v", back)
+	}
+}

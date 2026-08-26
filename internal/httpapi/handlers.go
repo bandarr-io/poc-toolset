@@ -305,10 +305,11 @@ func (a *API) invite(w http.ResponseWriter, r *http.Request) {
 // publicUser is what leaves the server. Password hashes never appear here.
 func publicUser(u store.User) map[string]any {
 	return map[string]any{
-		"id":           u.ID,
-		"email":        u.Email,
-		"display_name": u.DisplayName,
-		"role":         u.Role,
+		"id":             u.ID,
+		"email":          u.Email,
+		"display_name":   u.DisplayName,
+		"role":           u.Role,
+		"digest_opt_out": u.DigestOptOut,
 	}
 }
 

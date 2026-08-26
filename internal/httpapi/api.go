@@ -76,6 +76,7 @@ func (a *API) Routes() http.Handler {
 	mux.HandleFunc("POST /api/auth/register", a.register)
 	mux.HandleFunc("POST /api/auth/login", a.login)
 	mux.HandleFunc("POST /api/auth/logout", a.requireAuth(a.logout))
+	mux.HandleFunc("PUT /api/me/digest", a.requireAuth(a.setDigestPref))
 	mux.HandleFunc("GET /api/auth/me", a.requireAuth(a.me))
 
 	mux.HandleFunc("GET /api/pocs", a.requireAuth(a.listPOCs))

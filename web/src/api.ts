@@ -8,6 +8,7 @@ export interface User {
   email: string;
   display_name: string;
   role: Role;
+  digest_opt_out?: boolean;
 }
 
 export interface POC {
@@ -503,6 +504,9 @@ export const api = {
 
   portfolio: () => get<{ pocs: PortfolioPOC[] }>("/api/portfolio").then((r) => r.pocs ?? []),
   setPOCStatus: (id: string, status: string) => patch<POC>(`/api/pocs/${id}`, { status }),
+
+  setDigestPref: (opt_out: boolean) =>
+    put<{ opt_out: boolean }>("/api/me/digest", { opt_out }),
 
   sendDigestNow: (poc: string) =>
     post<{ sent_to: string }>(`/api/pocs/${poc}/digest/send`),

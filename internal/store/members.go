@@ -203,7 +203,8 @@ func (s *Store) ClearPOCLogo(ctx context.Context, u User, pocID string) error {
 func (s *Store) AllStaffForDigest(ctx context.Context) ([]User, error) {
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT `+userColumns+` FROM users u
-		  WHERE u.status = 'active' AND u.role IN ('elastic_admin', 'elastic_operator')
+		  WHERE u.status = 'active' AND NOT u.digest_opt_out
+		    AND u.role IN ('elastic_admin', 'elastic_operator')
 		  ORDER BY u.email`)
 	if err != nil {
 		return nil, fmt.Errorf("staff for digest: %w", err)
@@ -218,4 +219,14 @@ func (s *Store) AllStaffForDigest(ctx context.Context) ([]User, error) {
 		out = append(out, u)
 	}
 	return out, rows.Err()
+}
+
+// SetDigestOptOut changes the caller's own weekly-mail preference. Anyone may
+// set their own; nobody sets anyone else's.
+func (s *Store) SetDigestOptOut(ctx context.Context, u User, optOut bool) error {
+	if _, err := s.db.ExecContext(ctx,
+		`UPDATE users SET digest_opt_out = $2 WHERE id = $1`, u.ID, optOut); err != nil {
+		return fmt.Errorf("set digest preference: %w", err)
+	}
+	return nil
 }
