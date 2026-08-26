@@ -15,6 +15,7 @@ import (
 	"github.com/bandarr-io/poc-toolset/internal/auth"
 	"github.com/bandarr-io/poc-toolset/internal/blob"
 	"github.com/bandarr-io/poc-toolset/internal/config"
+	"github.com/bandarr-io/poc-toolset/internal/mail"
 	"github.com/bandarr-io/poc-toolset/internal/store"
 	"github.com/bandarr-io/poc-toolset/internal/webui"
 )
@@ -27,6 +28,7 @@ type API struct {
 	limiter *auth.Limiter
 	blob    blob.Store // nil when object storage is not configured
 	ai      ai.Client  // nil when the copilot is not configured
+	mail    mail.Sender
 }
 
 func New(s *store.Store, cfg config.Config, bs blob.Store) *API {
@@ -40,8 +42,16 @@ func NewWithAI(s *store.Store, cfg config.Config, bs blob.Store, aic ai.Client) 
 		limiter: auth.NewLimiter(10, 15*time.Minute),
 		blob:    bs,
 		ai:      aic,
+		mail: mail.New(mail.Config{
+			Host: cfg.SMTPHost, Port: cfg.SMTPPort,
+			Username: cfg.SMTPUsername, Password: cfg.SMTPPassword,
+			From: cfg.SMTPFrom, FromName: cfg.SMTPFromName,
+		}),
 	}
 }
+
+// SetMailer replaces the sender. Tests use it to substitute a recorder.
+func (a *API) SetMailer(s mail.Sender) { a.mail = s }
 
 type ctxKey int
 
@@ -82,6 +92,7 @@ func (a *API) Routes() http.Handler {
 	mux.HandleFunc("POST /api/users/{userID}/reset", a.requireRole(a.createReset, store.RoleAdmin))
 	mux.HandleFunc("GET /api/audit", a.requireRole(a.listAudit, store.RoleAdmin))
 	// Unauthenticated by nature: the token is the credential.
+	mux.HandleFunc("POST /api/auth/forgot", a.forgotPassword)
 	mux.HandleFunc("POST /api/auth/reset", a.consumeReset)
 	mux.HandleFunc("POST /api/auth/password", a.requireAuth(a.changePassword))
 
@@ -153,6 +164,7 @@ func (a *API) Routes() http.Handler {
 	mux.HandleFunc("DELETE /api/pocs/{id}/action-items/{itemID}", elastic(a.deleteAction))
 
 	mux.HandleFunc("GET /api/pocs/{id}/sync", a.requireAuth(a.weeklySync))
+	mux.HandleFunc("POST /api/pocs/{id}/digest/send", elastic(a.sendDigestNow))
 
 	// Reuse. The catalog is not POC-scoped -- it is the shared library -- so it
 	// is restricted to Elastic staff at the store layer as well as here.

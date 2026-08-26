@@ -120,6 +120,11 @@ working on them, and for demoing the mobile experience on a projector.
 | `BLOB_BUCKET` | `evidence` | Bucket name |
 | `BLOB_USE_SSL` | `false` | TLS to the object store |
 | `BEDROCK_MODEL_ID` | *(unset)* | Enables the AI copilot, e.g. `us.anthropic.claude-sonnet-5`; AWS credentials come from the standard chain |
+| `SMTP_HOST` | *(unset)* | Enables outbound email; unset means messages are logged, not sent |
+| `SMTP_PORT` | `587` | STARTTLS submission port |
+| `SMTP_USERNAME` / `SMTP_PASSWORD` | *(unset)* | SMTP auth (a Gmail/Workspace app password works) |
+| `SMTP_FROM` | *(unset)* | Visible From address; required alongside the host |
+| `SMTP_FROM_NAME` | `Touchstone` | Display name on outbound mail |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | *(unset)* | Enables Google Workspace sign-in |
 | `PUBLIC_URL` | *(unset)* | External base URL, required for SSO callbacks |
 
@@ -158,8 +163,6 @@ alerts, client crash reporting), the AI copilot, and a phone-first UI.
 
 Not built yet, in rough priority order:
 
-- **Email**: notifications, self-service password reset, and the scheduled weekly
-  digest all wait on an SMTP account.
 - **Slack**: an ambient channel pulse when requirements are confirmed or work
   goes blocked.
 - **Deeper Salesforce integration**: today the opportunity is a link; pushing

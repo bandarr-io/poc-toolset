@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNarrow } from "./mobile";
-import { api, isElastic, LABEL, type ActionItem, type ActivityEvent, type Demo, type Sync, type User } from "./api";
+import { api, ApiError, isElastic, LABEL, type ActionItem, type ActivityEvent, type Demo, type Sync, type User } from "./api";
 
 /**
  * The weekly sync view: what is due, overdue, or waiting on somebody. Ordered by
@@ -110,6 +110,7 @@ export default function SyncPanel({
             title="Copies this view as markdown, ready to paste into the sync email or Slack">
             {copied ? "Copied" : "Copy weekly digest"}
           </button>
+          {staff && <EmailDigestButton pocId={pocId} />}
         </div>
       )}
 
@@ -389,5 +390,32 @@ function RiskBrief({ pocId }: { pocId: string }) {
         </p>
       )}
     </div>
+  );
+}
+
+
+/** Sends this engagement's digest to the signed-in staff member -- the way to
+ *  see what Monday's scheduled mail will look like. Hidden when the server has
+ *  no SMTP configured, which the endpoint reports as 503. */
+function EmailDigestButton({ pocId }: { pocId: string }) {
+  const [state, setState] = useState<"idle" | "sending" | "sent" | "off" | "err">("idle");
+  if (state === "off") return null;
+  return (
+    <button
+      disabled={state === "sending"}
+      title="Emails you this digest now, so you can see what the weekly mail will look like"
+      onClick={async () => {
+        setState("sending");
+        try {
+          await api.sendDigestNow(pocId);
+          setState("sent");
+          window.setTimeout(() => setState("idle"), 4000);
+        } catch (e) {
+          setState(e instanceof ApiError && e.status === 503 ? "off" : "err");
+        }
+      }}>
+      {state === "sending" ? "Sending…" : state === "sent" ? "Sent to your inbox" :
+       state === "err" ? "Could not send" : "Email it to me"}
+    </button>
   );
 }

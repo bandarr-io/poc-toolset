@@ -276,6 +276,20 @@ func (a *API) invite(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	// Best effort, after the invite exists: the allowlist entry is the real
+	// grant, the email is only a convenience.
+	var engagement string
+	if req.POCID != "" {
+		if p, err := a.store.GetPOC(r.Context(), u, req.POCID); err == nil {
+			engagement = p.CustomerName
+		}
+	}
+	inviter := u.DisplayName
+	if inviter == "" {
+		inviter = u.Email
+	}
+	a.sendAsync(a.inviteEmail(inv.Email, store.Role(req.Role), inviter, engagement), "invite")
+
 	a.audit(r.Context(), store.AuditEntry{
 		ActorID: u.ID, ActorEmail: u.Email, POCID: req.POCID, Action: "invite.create",
 		EntityType: "allowed_email", EntityID: inv.ID,

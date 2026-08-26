@@ -62,6 +62,14 @@ services:
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       PUBLIC_URL: ${PUBLIC_URL:-}
       # Evidence object storage (S3 API via the minio service above).
+      # Outbound email. Absent/empty means email is disabled: the app runs
+      # identically, messages are logged rather than delivered.
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_FROM_NAME: ${SMTP_FROM_NAME:-Touchstone}
       # AI copilot (Bedrock). Absent/empty means the feature does not exist.
       BEDROCK_MODEL_ID: ${BEDROCK_MODEL_ID:-}
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}

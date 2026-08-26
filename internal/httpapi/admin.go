@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/bandarr-io/poc-toolset/internal/auth"
@@ -232,4 +233,51 @@ func (a *API) listAudit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"events": events})
+}
+
+// forgotPassword is the self-service door: it emails a one-time link to the
+// address if an active account owns it. The response never varies, so this
+// cannot be used to discover which addresses have accounts. Rate-limited by
+// IP, and a no-op when email is not configured -- there would be no way to
+// deliver the link.
+func (a *API) forgotPassword(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Email string `json:"email"`
+	}
+	if err := decode(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, errBadInput.Error())
+		return
+	}
+	if !a.limiter.Allow("forgot|" + a.clientIP(r)) {
+		writeErr(w, http.StatusTooManyRequests, "too many attempts; wait a few minutes")
+		return
+	}
+	// The same answer in every case: found, not found, disabled, mail off.
+	answer := func() {
+		writeJSON(w, http.StatusOK, map[string]string{
+			"status": "If an account exists for that address, a reset link is on its way.",
+		})
+	}
+	email := strings.TrimSpace(req.Email)
+	if email == "" || a.mail == nil || !a.mail.Enabled() {
+		answer()
+		return
+	}
+
+	token, hash, err := auth.NewSessionToken()
+	if err != nil {
+		answer()
+		return
+	}
+	u, ok, err := a.store.CreateSelfServiceReset(r.Context(), email, hash, 24*time.Hour)
+	if err != nil || !ok {
+		answer()
+		return
+	}
+	a.sendAsync(a.resetEmail(u.Email, a.appURL()+"/#/reset/"+token), "password reset")
+	a.audit(r.Context(), store.AuditEntry{
+		ActorID: u.ID, ActorEmail: u.Email, Action: "user.reset_self_service",
+		EntityType: "user", EntityID: u.ID, IP: a.clientIP(r),
+	})
+	answer()
 }

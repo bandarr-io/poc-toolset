@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -144,6 +145,32 @@ func (s *Store) RevokeInvite(ctx context.Context, u User, inviteID string) error
 
 // CreatePasswordReset mints a one-time reset token for a user. The caller hands
 // the resulting link to the person out of band; only the hash is stored.
+// CreateSelfServiceReset mints a reset for whoever owns an address, with no
+// acting admin. It reports whether an active account existed, but callers must
+// answer the user identically either way -- the endpoint must not become an
+// account-existence oracle.
+func (s *Store) CreateSelfServiceReset(ctx context.Context, email string, tokenHash []byte, ttl time.Duration) (User, bool, error) {
+	u, _, err := s.GetUserByEmail(ctx, email)
+	if errors.Is(err, ErrNotFound) {
+		return User{}, false, nil
+	}
+	if err != nil {
+		return User{}, false, err
+	}
+	if u.Status != "active" {
+		return User{}, false, nil
+	}
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM password_resets WHERE user_id = $1`, u.ID); err != nil {
+		return User{}, false, fmt.Errorf("clear old resets: %w", err)
+	}
+	if _, err := s.db.ExecContext(ctx,
+		`INSERT INTO password_resets (token_hash, user_id, expires_at) VALUES ($1, $2, $3)`,
+		tokenHash, u.ID, time.Now().Add(ttl)); err != nil {
+		return User{}, false, fmt.Errorf("create reset: %w", err)
+	}
+	return u, true, nil
+}
+
 func (s *Store) CreatePasswordReset(ctx context.Context, actor User, userID string, tokenHash []byte, ttl time.Duration) error {
 	if !actor.IsAdmin() {
 		return ErrNotAllowed

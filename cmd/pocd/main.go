@@ -109,6 +109,11 @@ func run() error {
 		}
 	}()
 
+	// The weekly digest. Runs in-process on a ticker rather than as a cron
+	// entry so the deployment stays one container; the guard makes a restart
+	// storm harmless.
+	go weeklyDigest(ctx, api)
+
 	// Platforms send SIGTERM on every deploy and restart. Shut down cleanly.
 	select {
 	case err := <-errCh:
@@ -134,6 +139,34 @@ func purgeSessions(ctx context.Context, st *store.Store) {
 			} else if n > 0 {
 				slog.Info("purged expired sessions", "count", n)
 			}
+		}
+	}
+}
+
+// weeklyDigest fires once on the configured weekday and hour, in the server's
+// local time. It checks every fifteen minutes and remembers the last date it
+// sent, so restarts, clock drift, and a slow send cannot produce a second
+// mailing on the same day.
+func weeklyDigest(ctx context.Context, api *httpapi.API) {
+	const sendWeekday = time.Monday
+	const sendHour = 8
+
+	var lastSent string // YYYY-MM-DD
+	t := time.NewTicker(15 * time.Minute)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			now := time.Now()
+			today := now.Format("2006-01-02")
+			if now.Weekday() != sendWeekday || now.Hour() != sendHour || lastSent == today {
+				continue
+			}
+			lastSent = today
+			slog.Info("weekly digest starting")
+			api.SendWeeklyDigests(ctx)
 		}
 	}
 }

@@ -504,6 +504,11 @@ export const api = {
   portfolio: () => get<{ pocs: PortfolioPOC[] }>("/api/portfolio").then((r) => r.pocs ?? []),
   setPOCStatus: (id: string, status: string) => patch<POC>(`/api/pocs/${id}`, { status }),
 
+  sendDigestNow: (poc: string) =>
+    post<{ sent_to: string }>(`/api/pocs/${poc}/digest/send`),
+  forgotPassword: (email: string) =>
+    post<{ status: string }>("/api/auth/forgot", { email }),
+
   aiStatus: () => get<{ enabled: boolean }>("/api/ai/status"),
   aiDraft: (poc: string, text: string) => post<DraftProposal>(`/api/pocs/${poc}/ai/draft`, { text }),
   aiDraftFile: async (poc: string, file: File): Promise<DraftProposal> => {

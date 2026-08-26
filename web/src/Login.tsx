@@ -7,6 +7,7 @@ import { api } from "./api";
  */
 export default function Login({ onSignedIn }: { onSignedIn: () => void }) {
   const [mode, setMode] = useState<"login" | "register">("login");
+  const [forgot, setForgot] = useState<"idle" | "sending" | "sent">("idle");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
@@ -96,6 +97,20 @@ export default function Login({ onSignedIn }: { onSignedIn: () => void }) {
         >
           {mode === "login" ? "I was invited — create my account" : "I already have an account"}
         </button>
+        {mode === "login" && (
+          <button type="button" className="link" disabled={forgot === "sending"}
+            onClick={async () => {
+              if (!email.trim()) { setErr("Enter your email address first, then choose Forgot password."); return; }
+              setErr(""); setForgot("sending");
+              try {
+                await api.forgotPassword(email.trim());
+              } catch { /* the endpoint answers the same either way */ }
+              setForgot("sent");
+            }}>
+            {forgot === "sent" ? "If that address has an account, a reset link is on its way."
+              : forgot === "sending" ? "Sending…" : "Forgot password?"}
+          </button>
+        )}
       </form>
     </div>
   );

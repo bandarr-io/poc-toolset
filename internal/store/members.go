@@ -196,3 +196,26 @@ func (s *Store) ClearPOCLogo(ctx context.Context, u User, pocID string) error {
 		`UPDATE pocs SET logo = NULL, logo_type = '' WHERE id = $1`, pocID)
 	return err
 }
+
+// AllStaffForDigest lists active Elastic accounts, for the scheduled weekly
+// mail. No acting user: this runs on a timer, not on someone's behalf. Each
+// recipient's own visibility is applied afterwards by ListPOCs.
+func (s *Store) AllStaffForDigest(ctx context.Context) ([]User, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT `+userColumns+` FROM users u
+		  WHERE u.status = 'active' AND u.role IN ('elastic_admin', 'elastic_operator')
+		  ORDER BY u.email`)
+	if err != nil {
+		return nil, fmt.Errorf("staff for digest: %w", err)
+	}
+	defer rows.Close()
+	var out []User
+	for rows.Next() {
+		u, err := scanUser(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, u)
+	}
+	return out, rows.Err()
+}
