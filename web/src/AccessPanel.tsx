@@ -71,7 +71,8 @@ export default function AccessPanel({
         <table style={{ minWidth: 0 }}>
           <thead>
             <tr>
-              <th>Person</th><th style={{ width: 124 }}>Role</th>
+              <th>Person</th><th style={{ width: 124 }}>Account</th>
+              <th style={{ width: 148 }}>On this engagement</th>
               <th style={{ width: 150 }}>Added</th><th style={{ width: 90 }} />
             </tr>
           </thead>
@@ -83,6 +84,32 @@ export default function AccessPanel({
                   {m.display_name && <span className="muted small"> · {m.email}</span>}
                 </td>
                 <td><span className={rolePillClass(m.role)}>{LABEL[m.role]}</span></td>
+                <td>
+                  <select
+                    value={m.engagement_role} style={{ width: 132 }}
+                    title={m.role === "customer_user"
+                      ? "Signatories confirm requirements and accept the final report. Viewers read and comment."
+                      : m.role === "elastic_viewer"
+                        ? "Read-only staff can only observe"
+                        : "Owners manage the engagement itself; contributors edit its content; observers read only."}
+                    onChange={(e) => run(() => api.setMemberRole(pocId, m.user_id, e.target.value))}
+                  >
+                    {m.role === "customer_user" ? (
+                      <>
+                        <option value="signatory">Signatory</option>
+                        <option value="viewer">Viewer</option>
+                      </>
+                    ) : m.role === "elastic_viewer" ? (
+                      <option value="observer">Observer</option>
+                    ) : (
+                      <>
+                        <option value="owner">Owner</option>
+                        <option value="contributor">Contributor</option>
+                        <option value="observer">Observer</option>
+                      </>
+                    )}
+                  </select>
+                </td>
                 <td className="muted small">{new Date(m.added_at).toLocaleDateString()}</td>
                 <td>
                   <ConfirmButton title="Revoke this person's access to the engagement"

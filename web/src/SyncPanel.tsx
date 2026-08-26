@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNarrow } from "./mobile";
-import { api, ApiError, isElastic, LABEL, type ActionItem, type ActivityEvent, type Demo, type Sync, type User } from "./api";
+import { api, ApiError, canAuthor, LABEL, type ActionItem, type ActivityEvent, type Demo, type Sync, type User } from "./api";
 
 /**
  * The weekly sync view: what is due, overdue, or waiting on somebody. Ordered by
@@ -15,7 +15,7 @@ export default function SyncPanel({
   const [copied, setCopied] = useState(false);
   const [err, setErr] = useState("");
 
-  const staff = isElastic(user);
+  const staff = canAuthor(user);
   const narrow = useNarrow();
 
   useEffect(() => {

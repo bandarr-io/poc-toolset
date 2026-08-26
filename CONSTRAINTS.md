@@ -70,6 +70,20 @@ Settled during planning. Changing any of these is a re-plan, not a refactor.
   evidence objects the SQL cascade cannot reach. The audit trail survives.
 - Engagement membership is managed on the Access tab. The last Elastic member of
   an engagement cannot be removed; customers get membership from their invite only.
+- Access has two layers and both are enforced in the store. The global role
+  says what kind of account it is (`elastic_admin`, `elastic_operator`,
+  `elastic_viewer`, `customer_user`); the membership role says what that person
+  may do on one engagement (`owner`, `contributor`, `observer` for staff;
+  `signatory`, `viewer` for customers). `canWrite` requires an authoring global
+  role AND an editing membership; `canAdminister` (membership, lifecycle, logo,
+  opportunity link) requires owner or global admin. Do not add a write path
+  that checks only `IsElastic` -- that name now includes read-only staff.
+- A customer role must never carry an editing membership, and a staff role must
+  never carry `signatory`. `checkMembershipRole` is the single place that rule
+  lives.
+- The last owner of an engagement cannot be demoted, enforced inside the UPDATE
+  so concurrent demotions cannot race past it -- the same shape as the
+  last-admin guard.
 - Sign-off is the customer's act alone: `SignReport` refuses Elastic roles, the
   row references one archived report of the same POC, and the table is
   insert-only -- no update or delete path exists in the store. Signing stays

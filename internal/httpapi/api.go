@@ -100,20 +100,29 @@ func (a *API) Routes() http.Handler {
 	// Content. Reads are open to anyone who can see the POC -- the store scopes
 	// them and PublicRequirement drops Elastic-only notes for customers. Writes
 	// are Elastic staff only, with one exception: recording a confirmation.
+	// elastic gates the authoring surfaces: admins and operators. Read-only
+	// staff are excluded here and let through by staffRead below.
 	elastic := func(h http.HandlerFunc) http.HandlerFunc {
 		return a.requireRole(h, store.RoleAdmin, store.RoleOperator)
+	}
+	// staffRead gates the read-only staff surfaces -- the shared pages and
+	// anything an observer or a leadership viewer legitimately looks at. The
+	// store still decides what each of them may see.
+	staffRead := func(h http.HandlerFunc) http.HandlerFunc {
+		return a.requireRole(h, store.RoleAdmin, store.RoleOperator, store.RoleViewer)
 	}
 
 	mux.HandleFunc("PATCH /api/pocs/{id}", elastic(a.patchPOC))
 	mux.HandleFunc("DELETE /api/pocs/{id}", a.requireRole(a.deletePOC, store.RoleAdmin))
-	mux.HandleFunc("GET /api/pocs/{id}/members", elastic(a.listMembers))
+	mux.HandleFunc("GET /api/pocs/{id}/members", staffRead(a.listMembers))
 	mux.HandleFunc("POST /api/pocs/{id}/members", elastic(a.addMember))
+	mux.HandleFunc("PUT /api/pocs/{id}/members/{userID}/role", elastic(a.setMemberRole))
 	mux.HandleFunc("DELETE /api/pocs/{id}/members/{userID}", elastic(a.removeMember))
 	mux.HandleFunc("GET /api/staff", elastic(a.staffDirectory))
 	mux.HandleFunc("POST /api/pocs/{id}/logo", elastic(a.uploadPOCLogo))
 	mux.HandleFunc("GET /api/pocs/{id}/logo", a.requireAuth(a.getPOCLogo))
 	mux.HandleFunc("DELETE /api/pocs/{id}/logo", elastic(a.deletePOCLogo))
-	mux.HandleFunc("GET /api/pocs/{id}/opportunity", elastic(a.getOpportunity))
+	mux.HandleFunc("GET /api/pocs/{id}/opportunity", staffRead(a.getOpportunity))
 	mux.HandleFunc("PUT /api/pocs/{id}/opportunity", elastic(a.setOpportunity))
 	mux.HandleFunc("PUT /api/pocs/{id}/target", elastic(a.setTarget))
 
@@ -144,7 +153,7 @@ func (a *API) Routes() http.Handler {
 	// The scorecard is readable by anyone on the engagement -- the customer sees
 	// the same numbers the Elastic team does.
 	mux.HandleFunc("GET /api/pocs/{id}/scorecard", a.requireAuth(a.scorecard))
-	mux.HandleFunc("GET /api/pocs/{id}/activity", elastic(a.activity))
+	mux.HandleFunc("GET /api/pocs/{id}/activity", staffRead(a.activity))
 
 	// Comments: customers may post, which with confirmation is the whole of what
 	// they can write.
@@ -173,13 +182,13 @@ func (a *API) Routes() http.Handler {
 	mux.HandleFunc("POST /api/pocs/{id}/ai/draft", elastic(a.aiDraft))
 	mux.HandleFunc("POST /api/pocs/{id}/ai/draft-file", elastic(a.aiDraftFile))
 	mux.HandleFunc("POST /api/pocs/{id}/ai/brief", elastic(a.aiBrief))
-	mux.HandleFunc("GET /api/pocs/{id}/requirements/{reqID}/history", elastic(a.requirementHistory))
+	mux.HandleFunc("GET /api/pocs/{id}/requirements/{reqID}/history", staffRead(a.requirementHistory))
 	mux.HandleFunc("POST /api/pocs/{id}/clone", elastic(a.clonePOC))
-	mux.HandleFunc("GET /api/insights", elastic(a.insights))
-	mux.HandleFunc("GET /api/templates", elastic(a.listTemplates))
+	mux.HandleFunc("GET /api/insights", staffRead(a.insights))
+	mux.HandleFunc("GET /api/templates", staffRead(a.listTemplates))
 	mux.HandleFunc("POST /api/templates", elastic(a.createTemplate))
 	mux.HandleFunc("POST /api/pocs/{id}/save-as-template", elastic(a.saveAsTemplate))
-	mux.HandleFunc("GET /api/catalog", elastic(a.listCatalog))
+	mux.HandleFunc("GET /api/catalog", staffRead(a.listCatalog))
 	mux.HandleFunc("DELETE /api/catalog/{entryID}", elastic(a.deleteCatalogEntry))
 	mux.HandleFunc("POST /api/pocs/{id}/catalog-add", elastic(a.addToCatalog))
 	mux.HandleFunc("POST /api/pocs/{id}/catalog-insert", elastic(a.insertFromCatalog))

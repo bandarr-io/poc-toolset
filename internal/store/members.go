@@ -15,16 +15,24 @@ type Member struct {
 	DisplayName string
 	Role        Role
 	AddedAt     time.Time
+	// EngagementRole is this person's role on this engagement, which is
+	// separate from their global role.
+	EngagementRole MembershipRole
 }
 
 // ListMembers shows who can see an engagement. Staff only: the access list is
 // an administrative surface, not part of the customer's view.
 func (s *Store) ListMembers(ctx context.Context, u User, pocID string) ([]Member, error) {
-	if err := s.canWrite(ctx, u, pocID); err != nil {
+	// Any staff member who can see the engagement may see who else is on it,
+	// including read-only observers. Changing it is canAdminister's business.
+	if err := s.canRead(ctx, u, pocID); err != nil {
 		return nil, err
 	}
+	if !u.Role.IsElastic() {
+		return nil, ErrNotAllowed
+	}
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT m.user_id, usr.email, usr.display_name, usr.role, m.created_at
+		SELECT m.user_id, usr.email, usr.display_name, usr.role, m.created_at, m.role
 		  FROM poc_memberships m
 		  JOIN users usr ON usr.id = m.user_id
 		 WHERE m.poc_id = $1
@@ -37,7 +45,7 @@ func (s *Store) ListMembers(ctx context.Context, u User, pocID string) ([]Member
 	out := []Member{}
 	for rows.Next() {
 		var m Member
-		if err := rows.Scan(&m.UserID, &m.Email, &m.DisplayName, &m.Role, &m.AddedAt); err != nil {
+		if err := rows.Scan(&m.UserID, &m.Email, &m.DisplayName, &m.Role, &m.AddedAt, &m.EngagementRole); err != nil {
 			return nil, err
 		}
 		out = append(out, m)
@@ -48,7 +56,7 @@ func (s *Store) ListMembers(ctx context.Context, u User, pocID string) ([]Member
 // RemoveMember revokes access. The last Elastic member cannot be removed --
 // an engagement no operator can see is orphaned for everyone but admins.
 func (s *Store) RemoveMember(ctx context.Context, actor User, pocID, userID string) error {
-	if err := s.canWrite(ctx, actor, pocID); err != nil {
+	if err := s.canAdminister(ctx, actor, pocID); err != nil {
 		return err
 	}
 	var elasticMembers int
@@ -153,7 +161,7 @@ func (s *Store) DeletePOC(ctx context.Context, u User, bs blob.Store, pocID stri
 
 // SetPOCLogo stores the customer's logo for report rendering. Staff only.
 func (s *Store) SetPOCLogo(ctx context.Context, u User, pocID, contentType string, data []byte) error {
-	if err := s.canEdit(ctx, u, pocID); err != nil {
+	if err := s.canAdminister(ctx, u, pocID); err != nil {
 		return err
 	}
 	if contentType != "image/png" && contentType != "image/jpeg" {
@@ -189,7 +197,7 @@ func (s *Store) POCLogo(ctx context.Context, u User, pocID string) (string, []by
 
 // ClearPOCLogo removes it.
 func (s *Store) ClearPOCLogo(ctx context.Context, u User, pocID string) error {
-	if err := s.canEdit(ctx, u, pocID); err != nil {
+	if err := s.canAdminister(ctx, u, pocID); err != nil {
 		return err
 	}
 	_, err := s.db.ExecContext(ctx,

@@ -179,11 +179,19 @@ export default function GuidePanel({ user: _user }: { user: User }) {
         <ul style={{ marginBottom: 0 }}>
           <li><strong>Operators</strong> see only engagements they are members of,
             plus the shared surfaces: Templates, Library, Insights.</li>
+          <li><strong>Read-only staff</strong> (leadership) see every engagement
+            and Insights and can change nothing anywhere.</li>
+          <li><strong>On each engagement</strong>, membership carries its own
+            role: <em>owners</em> manage the engagement itself (membership,
+            lifecycle, logo, opportunity), <em>contributors</em> edit its
+            content, <em>observers</em> read. Set these on the Access tab.</li>
           <li><strong>Admins</strong> see everything, manage users and roles, and
             can read the full audit log on the Admin page.</li>
           <li><strong>Customers</strong> see their one engagement: the scorecard
-            you see, requirements, schedule, evidence. They comment, confirm,
-            and formally accept the final report — nothing else.</li>
+            you see, requirements, schedule, evidence. A <em>signatory</em>
+            confirms requirements and formally accepts the final report; a
+            <em>viewer</em> reads and comments. Invited customers arrive as
+            signatories — demote the extra readers on the Access tab.</li>
         </ul>
       </div>
 

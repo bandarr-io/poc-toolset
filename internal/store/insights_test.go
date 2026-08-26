@@ -27,7 +27,10 @@ func TestInsights(t *testing.T) {
 	if _, err := s.UpdateRequirement(ctx, admin, a.ID, reqA.ID, store.RequirementInput{Fit: &fit, IsUniversal: &tru}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.ConfirmRequirement(ctx, admin, a.ID, reqA.ID, "confirmed"); err != nil {
+	// Confirmation is the customer's act: invite one and let them give it.
+	invite(t, s, ctx, admin, "cust@alpha.example", store.RoleCustomer, a.ID)
+	custA := register(t, s, ctx, "cust@alpha.example")
+	if _, err := s.ConfirmRequirement(ctx, custA, a.ID, reqA.ID, "confirmed"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.SetPOCStatus(ctx, admin, a.ID, "closed"); err != nil {
@@ -89,9 +92,7 @@ func TestInsights(t *testing.T) {
 		t.Fatalf("operator scope leak: %+v", inOp)
 	}
 
-	invite(t, s, ctx, admin, "cust@alpha.example", store.RoleCustomer, a.ID)
-	cust := register(t, s, ctx, "cust@alpha.example")
-	if _, err := s.InsightsFor(ctx, cust); !errors.Is(err, store.ErrNotAllowed) {
+	if _, err := s.InsightsFor(ctx, custA); !errors.Is(err, store.ErrNotAllowed) {
 		t.Fatalf("customer insights: want ErrNotAllowed, got %v", err)
 	}
 }

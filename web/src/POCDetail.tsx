@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { api, isElastic, type POC, type Requirement, type Section, type Team, type User } from "./api";
+import { api, canAuthor, type POC, type Requirement, type Section, type Team, type User } from "./api";
 import { icons } from "./icons";
 import RequirementsTable from "./RequirementsTable";
 import { GettingStarted } from "./GettingStarted";
@@ -22,7 +22,7 @@ export default function POCDetail({
   const [requirements, setRequirements] = useState<Requirement[]>([]);
   const [err, setErr] = useState("");
 
-  const staff = isElastic(user);
+  const staff = canAuthor(user);
 
   // Teams and sections are needed by the requirements table (for the team picker
   // and the section grouping), so they are loaded here and passed down.
@@ -115,7 +115,7 @@ function EngagementMenu({
 }: {
   poc: POC; user: User; onCloned: (id: string) => void; onReload: () => Promise<void>;
 }) {
-  const staff = isElastic(user);
+  const staff = canAuthor(user);
   const [open, setOpen] = useState(false);
   const [dialog, setDialog] = useState<null | "clone" | "template">(null);
   const wrap = useRef<HTMLDivElement>(null);

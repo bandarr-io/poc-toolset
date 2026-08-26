@@ -14,19 +14,70 @@ type Role string
 const (
 	RoleAdmin    Role = "elastic_admin"
 	RoleOperator Role = "elastic_operator"
+	// RoleViewer is read-only staff: leadership who need portfolio and
+	// cross-engagement visibility and must not be able to change anything.
+	RoleViewer   Role = "elastic_viewer"
 	RoleCustomer Role = "customer_user"
 )
 
+// MembershipRole is a person's role on one engagement, independent of their
+// global role. Staff are owner/contributor/observer; customers are
+// signatory/viewer.
+type MembershipRole string
+
+const (
+	// MemOwner may do everything on the engagement, including membership,
+	// lifecycle, and deletion.
+	MemOwner MembershipRole = "owner"
+	// MemContributor edits the content but not the engagement itself.
+	MemContributor MembershipRole = "contributor"
+	// MemObserver is staff read-only: sees everything including internal
+	// notes, changes nothing.
+	MemObserver MembershipRole = "observer"
+	// MemSignatory is a customer who may confirm requirements and formally
+	// accept the final report.
+	MemSignatory MembershipRole = "signatory"
+	// MemViewer is a customer who reads and comments only.
+	MemViewer MembershipRole = "viewer"
+)
+
+// CanEdit reports whether this membership permits changing engagement content.
+func (m MembershipRole) CanEdit() bool { return m == MemOwner || m == MemContributor }
+
+// CanAdminister reports whether it permits membership, lifecycle, and deletion.
+func (m MembershipRole) CanAdminister() bool { return m == MemOwner }
+
+// CanSign reports whether a customer holding it may confirm requirements and
+// accept the report. That authority is the record's whole value, so it is
+// granted deliberately rather than to every customer account.
+func (m MembershipRole) CanSign() bool { return m == MemSignatory }
+
+func (m MembershipRole) ValidForStaff() bool {
+	return m == MemOwner || m == MemContributor || m == MemObserver
+}
+
+func (m MembershipRole) ValidForCustomer() bool {
+	return m == MemSignatory || m == MemViewer
+}
+
 func (r Role) Valid() bool {
 	switch r {
-	case RoleAdmin, RoleOperator, RoleCustomer:
+	case RoleAdmin, RoleOperator, RoleViewer, RoleCustomer:
 		return true
 	}
 	return false
 }
 
-// IsElastic reports whether the role belongs to Elastic staff rather than a customer.
-func (r Role) IsElastic() bool { return r == RoleAdmin || r == RoleOperator }
+// IsElastic reports whether the role belongs to Elastic staff rather than a
+// customer. Staff see internal notes and the shared surfaces; it says nothing
+// about whether they may change anything -- see CanAuthor.
+func (r Role) IsElastic() bool {
+	return r == RoleAdmin || r == RoleOperator || r == RoleViewer
+}
+
+// CanAuthor reports whether the global role may create or change engagement
+// content at all. Read-only staff cannot, wherever they are a member.
+func (r Role) CanAuthor() bool { return r == RoleAdmin || r == RoleOperator }
 
 var (
 	// ErrConflict: the row changed since the caller last saw it. Surfaced as

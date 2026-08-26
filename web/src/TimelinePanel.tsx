@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { api, isElastic, type ActionItem, type Demo, type POC, type Requirement, type ReportMeta, type Signoff, type User } from "./api";
+import { api, canAuthor, type ActionItem, type Demo, type POC, type Requirement, type ReportMeta, type Signoff, type User } from "./api";
 import RunPanel from "./RunPanel";
 import ConfirmButton from "./ConfirmButton";
 import { Sheet } from "./mobile";
@@ -38,7 +38,7 @@ export default function TimelinePanel({ pocId, user, requirements, onChanged }: 
     reload().catch((e) => setErr(e.message)).finally(() => setLoading(false));
   }, [pocId]);
 
-  const canEdit = isElastic(user);
+  const canEdit = canAuthor(user);
 
   /** Commit a drag: demos move their scheduled date, action items their due date. */
   async function moveSpan(s: Span, days: number) {

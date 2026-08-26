@@ -15,16 +15,89 @@ func (s *Store) canRead(ctx context.Context, u User, pocID string) error {
 	return err
 }
 
-// canWrite additionally requires Elastic staff. Customers read, comment, and
-// confirm; they never edit content.
+// canWrite additionally requires a staff role that may author, and a
+// membership on this engagement that permits editing. Customers read,
+// comment, and confirm; read-only staff and observers change nothing.
+//
+// Admins are members of everything by role, so they pass without a
+// membership row -- that is what being an admin means here.
 func (s *Store) canWrite(ctx context.Context, u User, pocID string) error {
 	if err := s.canRead(ctx, u, pocID); err != nil {
 		return err
 	}
-	if !u.Role.IsElastic() {
+	if !u.Role.CanAuthor() {
+		return ErrNotAllowed
+	}
+	if u.IsAdmin() {
+		return nil
+	}
+	role, err := s.membershipRole(ctx, u.ID, pocID)
+	if err != nil {
+		return err
+	}
+	// A template is shared shape: any authoring staff member may edit one,
+	// membership or not. Engagements require a membership that permits it.
+	if role == "" {
+		if tpl, terr := s.isTemplate(ctx, pocID); terr == nil && tpl {
+			return nil
+		}
+		return ErrNotAllowed
+	}
+	if !role.CanEdit() {
 		return ErrNotAllowed
 	}
 	return nil
+}
+
+// canAdminister gates the engagement itself rather than its content:
+// membership, lifecycle, deletion, the customer logo, the opportunity link.
+// Global admins, or owners of this engagement.
+func (s *Store) canAdminister(ctx context.Context, u User, pocID string) error {
+	if err := s.canRead(ctx, u, pocID); err != nil {
+		return err
+	}
+	if !u.Role.CanAuthor() {
+		return ErrNotAllowed
+	}
+	if u.IsAdmin() {
+		return nil
+	}
+	role, err := s.membershipRole(ctx, u.ID, pocID)
+	if err != nil {
+		return err
+	}
+	if role == "" {
+		if tpl, terr := s.isTemplate(ctx, pocID); terr == nil && tpl {
+			return nil
+		}
+		return ErrNotAllowed
+	}
+	if !role.CanAdminister() {
+		return ErrNotAllowed
+	}
+	return nil
+}
+
+// membershipRole returns this user's role on the engagement, or "" when they
+// are not a member.
+func (s *Store) membershipRole(ctx context.Context, userID, pocID string) (MembershipRole, error) {
+	var role string
+	err := s.db.QueryRowContext(ctx,
+		`SELECT role FROM poc_memberships WHERE poc_id = $1 AND user_id = $2`,
+		pocID, userID).Scan(&role)
+	if err == sql.ErrNoRows {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("membership role: %w", err)
+	}
+	return MembershipRole(role), nil
+}
+
+func (s *Store) isTemplate(ctx context.Context, pocID string) (bool, error) {
+	var tpl bool
+	err := s.db.QueryRowContext(ctx, `SELECT is_template FROM pocs WHERE id = $1`, pocID).Scan(&tpl)
+	return tpl, err
 }
 
 // canEdit is canWrite plus the engagement must still be active. A closed or
@@ -430,6 +503,18 @@ func (s *Store) DeleteRequirement(ctx context.Context, u User, pocID, reqID stri
 func (s *Store) ConfirmRequirement(ctx context.Context, u User, pocID, reqID, state string) (Requirement, error) {
 	if err := s.canRead(ctx, u, pocID); err != nil {
 		return Requirement{}, err
+	}
+	// Confirmation is the customer's word, and it is the only thing the
+	// record is finally worth. Only a customer holding the signatory role on
+	// this engagement may give it -- not staff, not a customer who was added
+	// to read along.
+	if u.Role != RoleCustomer {
+		return Requirement{}, ErrNotAllowed
+	}
+	if role, err := s.membershipRole(ctx, u.ID, pocID); err != nil {
+		return Requirement{}, err
+	} else if !role.CanSign() {
+		return Requirement{}, ErrNotAllowed
 	}
 	if err := s.requireActive(ctx, pocID); err != nil {
 		return Requirement{}, err

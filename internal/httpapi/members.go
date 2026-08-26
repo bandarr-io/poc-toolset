@@ -20,6 +20,7 @@ func (a *API) listMembers(w http.ResponseWriter, r *http.Request) {
 		out = append(out, map[string]any{
 			"user_id": m.UserID, "email": m.Email, "display_name": m.DisplayName,
 			"role": m.Role, "added_at": m.AddedAt,
+			"engagement_role": m.EngagementRole,
 		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"members": out})
@@ -29,6 +30,7 @@ func (a *API) addMember(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFrom(r.Context())
 	var req struct {
 		UserID string `json:"user_id"`
+		Role   string `json:"engagement_role"`
 	}
 	if err := decode(r, &req); err != nil {
 		writeErr(w, http.StatusBadRequest, errBadInput.Error())
@@ -192,4 +194,27 @@ func (a *API) setOpportunity(w http.ResponseWriter, r *http.Request) {
 		Detail: map[string]any{"opportunity_id": req.ID}, IP: a.clientIP(r),
 	})
 	writeJSON(w, http.StatusOK, map[string]string{"id": req.ID, "name": req.Name})
+}
+
+// setMemberRole changes what one person may do on this engagement.
+func (a *API) setMemberRole(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFrom(r.Context())
+	var req struct {
+		Role string `json:"engagement_role"`
+	}
+	if err := decode(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, errBadInput.Error())
+		return
+	}
+	pocID, userID := r.PathValue("id"), r.PathValue("userID")
+	if err := a.store.SetMemberRole(r.Context(), u, pocID, userID, store.MembershipRole(req.Role)); err != nil {
+		writeStoreErr(w, err, "could not change the role")
+		return
+	}
+	a.audit(r.Context(), store.AuditEntry{
+		ActorID: u.ID, ActorEmail: u.Email, POCID: pocID, Action: "member.role",
+		EntityType: "user", EntityID: userID,
+		Detail: map[string]any{"engagement_role": req.Role}, IP: a.clientIP(r),
+	})
+	writeJSON(w, http.StatusOK, map[string]string{"engagement_role": req.Role})
 }

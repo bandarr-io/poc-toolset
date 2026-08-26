@@ -92,6 +92,7 @@ export default function AdminPanel({ pocs, selfId }: { pocs: POC[]; selfId: stri
         <select style={{ width: 160 }} value={role} onChange={(e) => setRole(e.target.value as Role)}>
           <option value="elastic_operator">Operator</option>
           <option value="elastic_admin">Admin</option>
+          <option value="elastic_viewer">Read-only (leadership)</option>
           <option value="customer_user">Customer</option>
         </select>
         {role !== "elastic_admin" && (
@@ -110,7 +111,8 @@ export default function AdminPanel({ pocs, selfId }: { pocs: POC[]; selfId: stri
       <p className="small muted">
         Only allowlisted addresses can create an account. Customers are pinned to
         one engagement; operators start in the one you pick (or none) and gain
-        more from each engagement's Access tab.
+        more from each engagement's Access tab. Read-only accounts see every
+        engagement and Insights and can change nothing — for leadership.
       </p>
 
       {invites.length > 0 && (
@@ -170,6 +172,7 @@ export default function AdminPanel({ pocs, selfId }: { pocs: POC[]; selfId: stri
                     >
                       <option value="elastic_admin">Admin</option>
                       <option value="elastic_operator">Operator</option>
+                      <option value="elastic_viewer">Read-only</option>
                       <option value="customer_user">Customer</option>
                     </select>
                   )}

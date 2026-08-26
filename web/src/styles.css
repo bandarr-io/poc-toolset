@@ -1475,3 +1475,7 @@ input.section-name:hover, input.section-name:focus {
 }
 .agenda-title { font-weight: 550; }
 .agenda-event .pill { margin-top: 1px; }
+.pill.role-observer {
+  background: color-mix(in srgb, var(--ink) 10%, var(--bg));
+  color: var(--text-dim);
+}

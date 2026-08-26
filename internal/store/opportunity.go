@@ -33,7 +33,7 @@ func (s *Store) POCOpportunity(ctx context.Context, u User, pocID string) (Oppor
 // canWrite, not canEdit: like membership, linking the deal record is
 // administrative and legitimately happens after an engagement closes.
 func (s *Store) SetPOCOpportunity(ctx context.Context, u User, pocID string, o Opportunity) error {
-	if err := s.canWrite(ctx, u, pocID); err != nil {
+	if err := s.canAdminister(ctx, u, pocID); err != nil {
 		return err
 	}
 	o.ID, o.Name = strings.TrimSpace(o.ID), strings.TrimSpace(o.Name)

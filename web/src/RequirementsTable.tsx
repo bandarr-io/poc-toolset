@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { createPortal } from "react-dom";
 import ConfirmButton from "./ConfirmButton";
 import {
-  api, ApiError, DEMO_OPTIONS, FIT_OPTIONS, isElastic, LABEL, PRIORITY_OPTIONS,
+  api, ApiError, DEMO_OPTIONS, FIT_OPTIONS, canAuthor, LABEL, PRIORITY_OPTIONS,
   type Confirmation, type Requirement, type Section, type Team, type User,
 } from "./api";
 import Comments from "./Comments";
@@ -102,7 +102,7 @@ export default function RequirementsTable({
   const [fText, setFText] = useState("");
   const [sort, setSort] = useState<SortState>({ col: null, dir: "asc" });
 
-  const staff = isElastic(user);
+  const staff = canAuthor(user);
   const narrow = useNarrow();
   const [sheetFor, setSheetFor] = useState<string | null>(null);
 

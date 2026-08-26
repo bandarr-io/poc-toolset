@@ -80,7 +80,7 @@ func (s *Store) Portfolio(ctx context.Context, u User) ([]PortfolioRow, error) {
 // metadata like the opportunity link: staff-only via canWrite, legal on any
 // status -- retargeting after a reopen is normal.
 func (s *Store) SetPOCTarget(ctx context.Context, u User, pocID, target string) (POC, error) {
-	if err := s.canWrite(ctx, u, pocID); err != nil {
+	if err := s.canEdit(ctx, u, pocID); err != nil {
 		return POC{}, err
 	}
 	var v any
@@ -95,7 +95,7 @@ func (s *Store) SetPOCTarget(ctx context.Context, u User, pocID, target string) 
 }
 
 func (s *Store) SetPOCStatus(ctx context.Context, u User, pocID, status string) (POC, error) {
-	if err := s.canWrite(ctx, u, pocID); err != nil {
+	if err := s.canAdminister(ctx, u, pocID); err != nil {
 		return POC{}, err
 	}
 	switch status {

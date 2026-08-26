@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNarrow } from "./mobile";
-import { api, isElastic, LABEL, PRIORITY_OPTIONS, type ReportMeta, type Scorecard as SC, type Signoff, type User, type Verdict } from "./api";
+import { api, canAuthor, LABEL, PRIORITY_OPTIONS, type ReportMeta, type Scorecard as SC, type Signoff, type User, type Verdict } from "./api";
 
 /**
  * The Overall Metrics sheet, computed. Every number here comes from the server
@@ -289,7 +289,7 @@ function SignoffCard({ pocId, user, reports, signoffs, busy, onIssue, onSigned }
   const [err, setErr] = useState("");
   const [signing, setSigning] = useState(false);
 
-  const staff = isElastic(user);
+  const staff = canAuthor(user);
   const latest = reports[0];
   const latestSigned = !!latest && signoffs.some((so) => so.report_id === latest.id);
   if (latestSigned) return null;

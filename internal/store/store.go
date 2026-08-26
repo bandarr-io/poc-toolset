@@ -19,11 +19,11 @@ func New(db *sql.DB) *Store { return &Store{db: db} }
 //
 // Placeholders: $1 = user id, $2 = user role.
 const visibilityPredicate = `(
-    $2 = 'elastic_admin'
+    $2 IN ('elastic_admin', 'elastic_viewer')
     OR EXISTS (SELECT 1 FROM poc_memberships m WHERE m.poc_id = p.id AND m.user_id = $1)
     -- Templates are shared shape, like the catalog: every Elastic staff member
     -- sees every template, membership or not. Customers never do.
-    OR ($2 IN ('elastic_admin', 'elastic_operator') AND p.is_template)
+    OR ($2 IN ('elastic_admin', 'elastic_operator', 'elastic_viewer') AND p.is_template)
 )`
 
 const pocColumns = `p.id, p.customer_name, p.slug, p.status, p.universal_pass_fail,
@@ -87,7 +87,7 @@ func (s *Store) CreateTemplate(ctx context.Context, u User, name, slug string) (
 }
 
 func (s *Store) createPOC(ctx context.Context, u User, customerName, slug string, isTemplate bool) (POC, error) {
-	if !u.Role.IsElastic() {
+	if !u.Role.CanAuthor() {
 		return POC{}, ErrNotAllowed
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -103,7 +103,7 @@ func (s *Store) createPOC(ctx context.Context, u User, customerName, slug string
 		return POC{}, fmt.Errorf("insert poc: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO poc_memberships (poc_id, user_id, added_by) VALUES ($1, $2, $2)`,
+		`INSERT INTO poc_memberships (poc_id, user_id, added_by, role) VALUES ($1, $2, $2, 'owner')`,
 		id, u.ID); err != nil {
 		return POC{}, fmt.Errorf("add creator membership: %w", err)
 	}
@@ -116,17 +116,91 @@ func (s *Store) createPOC(ctx context.Context, u User, customerName, slug string
 // AddMember grants a user access to a POC. Only Elastic staff who can already see
 // the POC may do this.
 func (s *Store) AddMember(ctx context.Context, actor User, pocID, userID string) error {
-	if !actor.Role.IsElastic() {
+	return s.AddMemberAs(ctx, actor, pocID, userID, "")
+}
+
+// AddMemberAs grants access with an explicit engagement role. An empty role
+// defaults by side: staff join as contributors, customers as viewers -- the
+// least privilege that is still useful, so promoting is a deliberate act.
+func (s *Store) AddMemberAs(ctx context.Context, actor User, pocID, userID string, role MembershipRole) error {
+	if !actor.Role.CanAuthor() {
 		return ErrNotAllowed
 	}
-	if _, err := s.GetPOC(ctx, actor, pocID); err != nil {
+	// Membership is an administrative act on the engagement.
+	if err := s.canAdminister(ctx, actor, pocID); err != nil {
 		return err
 	}
-	_, err := s.db.ExecContext(ctx,
-		`INSERT INTO poc_memberships (poc_id, user_id, added_by) VALUES ($1, $2, $3)
-		 ON CONFLICT (poc_id, user_id) DO NOTHING`, pocID, userID, actor.ID)
+	target, err := s.GetUserByID(ctx, userID)
 	if err != nil {
+		return err
+	}
+	if role == "" {
+		role = MemContributor
+		if !target.Role.CanAuthor() {
+			role = MemViewer
+		}
+	}
+	if err := checkMembershipRole(target, role); err != nil {
+		return err
+	}
+	if _, err := s.db.ExecContext(ctx,
+		`INSERT INTO poc_memberships (poc_id, user_id, added_by, role) VALUES ($1, $2, $3, $4)
+		 ON CONFLICT (poc_id, user_id) DO UPDATE SET role = EXCLUDED.role`,
+		pocID, userID, actor.ID, string(role)); err != nil {
 		return fmt.Errorf("add member: %w", err)
+	}
+	return nil
+}
+
+// SetMemberRole changes an existing member's engagement role.
+func (s *Store) SetMemberRole(ctx context.Context, actor User, pocID, userID string, role MembershipRole) error {
+	if err := s.canAdminister(ctx, actor, pocID); err != nil {
+		return err
+	}
+	target, err := s.GetUserByID(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if err := checkMembershipRole(target, role); err != nil {
+		return err
+	}
+	// The last owner cannot be demoted, for the same reason the last admin
+	// cannot: an engagement nobody can administer needs SQL to rescue.
+	res, err := s.db.ExecContext(ctx, `
+		UPDATE poc_memberships m SET role = $3
+		 WHERE m.poc_id = $1 AND m.user_id = $2
+		   AND ($3 = 'owner' OR m.role <> 'owner'
+		        OR EXISTS (SELECT 1 FROM poc_memberships o
+		                    WHERE o.poc_id = $1 AND o.role = 'owner' AND o.user_id <> $2))`,
+		pocID, userID, string(role))
+	if err != nil {
+		return fmt.Errorf("set member role: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		if r, err := s.membershipRole(ctx, userID, pocID); err == nil && r == "" {
+			return ErrNotFound
+		}
+		return fmt.Errorf("this engagement would be left without an owner")
+	}
+	return nil
+}
+
+// checkMembershipRole keeps staff roles on staff and customer roles on
+// customers: a customer must never hold an editing role, and a staff member
+// must never hold the signing authority the record depends on.
+func checkMembershipRole(target User, role MembershipRole) error {
+	if target.Role.CanAuthor() || target.Role == RoleViewer {
+		if !role.ValidForStaff() {
+			return fmt.Errorf("%q is a customer role; staff take owner, contributor, or observer", role)
+		}
+		// Read-only staff cannot hold an editing membership.
+		if !target.Role.CanAuthor() && role.CanEdit() {
+			return fmt.Errorf("read-only staff can only be observers")
+		}
+		return nil
+	}
+	if !role.ValidForCustomer() {
+		return fmt.Errorf("%q is a staff role; customers take signatory or viewer", role)
 	}
 	return nil
 }
@@ -259,11 +333,21 @@ func (s *Store) Register(ctx context.Context, email, displayName, passwordHash s
 		return User{}, fmt.Errorf("consume invite: %w", err)
 	}
 
-	// A customer invitation carries the POC they belong to; grant it now.
+	// An invitation may carry the engagement the person is joining; grant it
+	// now with the role their side implies. Customers arrive as signatories --
+	// confirming is why they were invited -- and are demoted to viewer
+	// deliberately. Staff arrive as contributors: able to author, not to
+	// administer the engagement.
 	if pocID.Valid {
+		memRole := string(MemContributor)
+		if Role(roleStr) == RoleCustomer {
+			memRole = string(MemSignatory)
+		} else if !Role(roleStr).CanAuthor() {
+			memRole = string(MemObserver)
+		}
 		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO poc_memberships (poc_id, user_id) VALUES ($1, $2)
-			 ON CONFLICT DO NOTHING`, pocID.String, userID); err != nil {
+			`INSERT INTO poc_memberships (poc_id, user_id, role) VALUES ($1, $2, $3)
+			 ON CONFLICT DO NOTHING`, pocID.String, userID, memRole); err != nil {
 			return User{}, fmt.Errorf("grant poc membership: %w", err)
 		}
 	}

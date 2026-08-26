@@ -1,7 +1,7 @@
 // Thin wrapper over the JSON API. Sessions live in an HttpOnly cookie, so there
 // is no token to hold in JavaScript -- every request just needs credentials.
 
-export type Role = "elastic_admin" | "elastic_operator" | "customer_user";
+export type Role = "elastic_admin" | "elastic_operator" | "elastic_viewer" | "customer_user";
 
 export interface User {
   id: string;
@@ -113,12 +113,16 @@ export const LABEL: Record<string, string> = {
   scheduled: "Scheduled", delivered: "Delivered", cancelled: "Cancelled",
   open: "Open", blocked: "Blocked", done: "Done",
   elastic: "Elastic", customer: "Customer",
-  elastic_admin: "Admin", elastic_operator: "Operator", customer_user: "Customer",
+  elastic_admin: "Admin", elastic_operator: "Operator",
+  elastic_viewer: "Read-only", customer_user: "Customer",
+  owner: "Owner", contributor: "Contributor", observer: "Observer",
+  signatory: "Signatory", viewer: "Viewer",
 };
 
 export function rolePillClass(role: Role | string): string {
   if (role === "elastic_admin") return "pill role role-admin";
   if (role === "elastic_operator") return "pill role role-operator";
+  if (role === "elastic_viewer") return "pill role role-observer";
   return "pill role role-customer";
 }
 
@@ -322,6 +326,7 @@ export interface PocMember {
   display_name: string;
   role: Role;
   added_at: string;
+  engagement_role: string;
 }
 
 export class ApiError extends Error {
@@ -505,6 +510,9 @@ export const api = {
   portfolio: () => get<{ pocs: PortfolioPOC[] }>("/api/portfolio").then((r) => r.pocs ?? []),
   setPOCStatus: (id: string, status: string) => patch<POC>(`/api/pocs/${id}`, { status }),
 
+  setMemberRole: (poc: string, userId: string, engagement_role: string) =>
+    put<{ engagement_role: string }>(`/api/pocs/${poc}/members/${userId}/role`, { engagement_role }),
+
   setDigestPref: (opt_out: boolean) =>
     put<{ opt_out: boolean }>("/api/me/digest", { opt_out }),
 
@@ -587,5 +595,11 @@ export const api = {
     post<{ id: string }>("/api/invites", { email, role, poc_id: poc_id ?? "" }),
 };
 
+// Staff for visibility purposes: sees internal notes and the shared pages.
 export const isElastic = (u: User) =>
+  u.role === "elastic_admin" || u.role === "elastic_operator" || u.role === "elastic_viewer";
+
+// May create or change engagement content at all. Read-only staff cannot, so
+// authoring controls key off this rather than isElastic.
+export const canAuthor = (u: User) =>
   u.role === "elastic_admin" || u.role === "elastic_operator";

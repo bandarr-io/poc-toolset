@@ -37,7 +37,7 @@ func (s *Store) SaveAsTemplate(ctx context.Context, u User, sourceID, name, slug
 }
 
 func (s *Store) clonePOC(ctx context.Context, u User, sourceID, customerName, slug string, asTemplate bool) (POC, error) {
-	if !u.Role.IsElastic() {
+	if !u.Role.CanAuthor() {
 		return POC{}, ErrNotAllowed
 	}
 	// The caller must be able to see what they are copying.

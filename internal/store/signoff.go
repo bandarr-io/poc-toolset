@@ -32,6 +32,11 @@ func (s *Store) SignReport(ctx context.Context, u User, pocID, reportID, typedSi
 	if u.Role != RoleCustomer {
 		return Signoff{}, ErrNotAllowed
 	}
+	if role, err := s.membershipRole(ctx, u.ID, pocID); err != nil {
+		return Signoff{}, err
+	} else if !role.CanSign() {
+		return Signoff{}, ErrNotAllowed
+	}
 	typedSignature = strings.TrimSpace(typedSignature)
 	if typedSignature == "" {
 		return Signoff{}, fmt.Errorf("type your name to sign")
