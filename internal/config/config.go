@@ -60,6 +60,9 @@ type Config struct {
 	SMTPPassword string
 	SMTPFrom     string
 	SMTPFromName string
+	// MailProvider is "ses" to send through Amazon SES with the AWS
+	// credential chain, or empty/"smtp" for a classic SMTP server.
+	MailProvider string
 
 	// BedrockModelID turns the AI copilot on. Empty (the default) means the
 	// feature does not exist: no endpoints answer, no UI shows. AWS credentials
@@ -96,6 +99,7 @@ func Load() (Config, error) {
 		SMTPPassword:        os.Getenv("SMTP_PASSWORD"),
 		SMTPFrom:            os.Getenv("SMTP_FROM"),
 		SMTPFromName:        getenv("SMTP_FROM_NAME", "Touchstone"),
+		MailProvider:        os.Getenv("MAIL_PROVIDER"),
 		BedrockModelID:      os.Getenv("BEDROCK_MODEL_ID"),
 		BlobEndpoint:        os.Getenv("BLOB_ENDPOINT"),
 		BlobAccessKey:       os.Getenv("BLOB_ACCESS_KEY"),

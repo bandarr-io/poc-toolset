@@ -42,7 +42,7 @@ func NewWithAI(s *store.Store, cfg config.Config, bs blob.Store, aic ai.Client) 
 		limiter: auth.NewLimiter(10, 15*time.Minute),
 		blob:    bs,
 		ai:      aic,
-		mail: mail.New(mail.Config{
+		mail: mail.NewFor(context.Background(), cfg.MailProvider, mail.Config{
 			Host: cfg.SMTPHost, Port: cfg.SMTPPort,
 			Username: cfg.SMTPUsername, Password: cfg.SMTPPassword,
 			From: cfg.SMTPFrom, FromName: cfg.SMTPFromName,

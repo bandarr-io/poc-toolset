@@ -64,6 +64,7 @@ services:
       # Evidence object storage (S3 API via the minio service above).
       # Outbound email. Absent/empty means email is disabled: the app runs
       # identically, messages are logged rather than delivered.
+      MAIL_PROVIDER: ${MAIL_PROVIDER:-}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_USERNAME: ${SMTP_USERNAME:-}

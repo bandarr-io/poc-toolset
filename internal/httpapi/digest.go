@@ -204,6 +204,13 @@ func (a *API) SendWeeklyDigests(ctx context.Context) {
 	}
 	sent := 0
 	for _, u := range staff {
+		// Demo and reserved-TLD accounts exist so the app can be shown; mail to
+		// them hard-bounces, and bounces are charged against the sending
+		// domain's reputation -- which here is shared with the rest of Elastic.
+		if !deliverable(u.Email) {
+			slog.Info("weekly digest skipped (undeliverable domain)", "to", u.Email)
+			continue
+		}
 		pocs, err := a.store.ListPOCs(ctx, u)
 		if err != nil {
 			continue
@@ -231,3 +238,27 @@ func (a *API) SendWeeklyDigests(ctx context.Context) {
 	}
 	slog.Info("weekly digest sent", "recipients", sent)
 }
+
+// deliverable reports whether an address is worth attempting. RFC 2606 reserves
+// .test, .example, .invalid, and .localhost for exactly this purpose; .demo is
+// this app's own convention for seeded demo accounts.
+func deliverable(email string) bool {
+	at := strings.LastIndex(email, "@")
+	if at < 0 {
+		return false
+	}
+	domain := strings.ToLower(email[at+1:])
+	for _, bad := range []string{".test", ".example", ".invalid", ".localhost", ".demo"} {
+		if strings.HasSuffix(domain, bad) {
+			return false
+		}
+	}
+	switch domain {
+	case "example.com", "example.net", "example.org":
+		return false
+	}
+	return true
+}
+
+// Deliverable exposes the bounce guard to tests.
+func Deliverable(email string) bool { return deliverable(email) }

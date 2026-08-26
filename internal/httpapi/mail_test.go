@@ -150,3 +150,25 @@ func TestEmailFlows(t *testing.T) {
 		t.Fatalf("forgot with mail off: want 200, got %d", resp.StatusCode)
 	}
 }
+
+// TestDigestSkipsUndeliverable: seeded demo accounts must never be mailed.
+// Their addresses do not resolve, and a hard bounce is charged against the
+// sending domain's reputation -- shared, in this deployment, with everyone
+// else at the company.
+func TestDigestSkipsUndeliverable(t *testing.T) {
+	for _, addr := range []string{
+		"builder@touchstone.demo", "someone@example.com", "x@foo.test",
+		"y@bar.invalid", "z@host.localhost",
+	} {
+		if httpapi.Deliverable(addr) {
+			t.Errorf("%s should not be mailed", addr)
+		}
+	}
+	for _, addr := range []string{
+		"daniel.barr@elastic.co", "dan@danslab.solutions", "a.b@sub.example.co.uk",
+	} {
+		if !httpapi.Deliverable(addr) {
+			t.Errorf("%s should be mailed", addr)
+		}
+	}
+}

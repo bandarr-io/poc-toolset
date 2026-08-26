@@ -42,7 +42,12 @@ type Config struct {
 	FromName string // display name, optional
 }
 
-// New returns an SMTP sender, or the disabled one when unconfigured.
+// Provider picks the delivery mechanism: "ses" uses the AWS credential chain
+// already present for Bedrock; anything else means SMTP.
+const ProviderSES = "ses"
+
+// New returns an SMTP sender, or the disabled one when unconfigured. Use
+// NewFor when the provider may be SES.
 func New(cfg Config) Sender {
 	if cfg.Host == "" || cfg.From == "" {
 		return Disabled{}
@@ -51,6 +56,23 @@ func New(cfg Config) Sender {
 		cfg.Port = "587"
 	}
 	return &SMTP{cfg: cfg}
+}
+
+// NewFor builds the sender named by provider. SES needs only a verified From
+// address; SMTP needs a host. Either way, missing config means Disabled.
+func NewFor(ctx context.Context, provider string, cfg Config) Sender {
+	if provider == ProviderSES {
+		if cfg.From == "" {
+			return Disabled{}
+		}
+		s, err := NewSES(ctx, cfg.From, cfg.FromName)
+		if err != nil {
+			slog.Error("SES unavailable, email disabled", "err", err)
+			return Disabled{}
+		}
+		return s
+	}
+	return New(cfg)
 }
 
 // Disabled logs what would have been sent. The app runs identically without
