@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/bandarr-io/poc-toolset/internal/richtext"
 )
 
 // canRead reports whether the user may see this POC at all. It reuses GetPOC so
@@ -372,10 +374,10 @@ func (s *Store) UpdateRequirement(ctx context.Context, u User, pocID, reqID stri
 		add("capability", strings.TrimSpace(*in.Capability))
 	}
 	if in.Description != nil {
-		add("description", *in.Description)
+		add("description", richtext.Sanitize(*in.Description))
 	}
 	if in.ElasticOnlyNotes != nil {
-		add("elastic_only_notes", *in.ElasticOnlyNotes)
+		add("elastic_only_notes", richtext.Sanitize(*in.ElasticOnlyNotes))
 	}
 	if in.Fit != nil {
 		if !OneOf(*in.Fit, ValidFit) {
@@ -390,7 +392,7 @@ func (s *Store) UpdateRequirement(ctx context.Context, u User, pocID, reqID stri
 		add("demonstrable", *in.Demonstrable)
 	}
 	if in.DemoPlan != nil {
-		add("demo_plan", *in.DemoPlan)
+		add("demo_plan", richtext.Sanitize(*in.DemoPlan))
 	}
 	if in.DemonstratedOn != nil {
 		if *in.DemonstratedOn == "" {

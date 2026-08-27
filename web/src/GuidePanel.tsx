@@ -92,8 +92,9 @@ export default function GuidePanel({ user: _user }: { user: User }) {
             by clicking its heading, reorder with ↑ ↓, add one at the foot of the
             table. Requirements reorder the same way inside a section. Click a
             column heading to sort within each section — again to reverse, a
-            third time to return to the authored order. Deleting a
-            section deletes the requirements inside it.</li>
+            third time to return to the authored order. Description, demo plan,
+            and internal notes are rich text (bold, italic, lists, links; ⌘K /
+            Ctrl+K). Deleting a section deletes the requirements inside it.</li>
           <li>A young engagement shows a <strong>checklist</strong> on the
             Requirements tab that checks itself off as the pieces appear.</li>
         </ul>

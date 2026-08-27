@@ -113,6 +113,31 @@ func TestReportContainsTheThingsThatMatter(t *testing.T) {
 	}
 }
 
+func TestReportRendersDescriptionLinks(t *testing.T) {
+	d := sample()
+	d.Sections[0].Requirements[0].Description = "See the [docs](https://www.elastic.co/guide)."
+	out := renderUncompressed(t, d)
+	if !strings.Contains(out, "docs") {
+		t.Fatal("link label missing from PDF")
+	}
+	if !strings.Contains(out, "https://www.elastic.co/guide") {
+		t.Fatal("link target missing from PDF")
+	}
+}
+
+func TestReportRendersHTMLDescription(t *testing.T) {
+	d := sample()
+	d.Sections[0].Requirements[0].Description =
+		`<p>See the <strong>docs</strong> at <a href="https://www.elastic.co/guide">elastic</a>.</p>`
+	out := renderUncompressed(t, d)
+	if !strings.Contains(out, "docs") || !strings.Contains(out, "elastic") {
+		t.Fatal("HTML description text missing from PDF")
+	}
+	if !strings.Contains(out, "https://www.elastic.co/guide") {
+		t.Fatal("HTML link target missing from PDF")
+	}
+}
+
 func TestVerdictWording(t *testing.T) {
 	cases := map[string]string{"pass": "PASS", "fail": "NOT MET", "pending": "OPEN", "undefined": "NOT DEFINED"}
 	for verdict, want := range cases {

@@ -11,6 +11,7 @@ import (
 	"io"
 	"strings"
 
+	"github.com/bandarr-io/poc-toolset/internal/richtext"
 	"github.com/bandarr-io/poc-toolset/internal/store"
 	"github.com/go-pdf/fpdf"
 )
@@ -368,7 +369,7 @@ func (c *doc) requirementRow(r store.ReportRequirement) {
 	if r.Description != "" {
 		p.SetFont("Helvetica", "", 8.5)
 		c.setText(inkSoft)
-		p.MultiCell(bodyW, 4.1, c.tr(clip(r.Description, 600)), "", "L", false)
+		c.writeProse(clipProse(r.Description, 600), 4.1)
 	}
 
 	// Status line: the three states kept apart, in words rather than codes.
@@ -752,6 +753,31 @@ func (c *doc) tableHead(cols []string, widths []float64) {
 }
 
 func (c *doc) setText(rgb [3]int) { c.pdf.SetTextColor(rgb[0], rgb[1], rgb[2]) }
+
+// writeProse draws stored description text. HTML (bold/italic/lists/links)
+// and legacy markdown/plain URLs both become fpdf HTMLBasic so links stay
+// clickable. Ink is inkSoft; links are Elastic Blue.
+func (c *doc) writeProse(s string, h float64) {
+	basic := toPDFHTML(s)
+	if strings.TrimSpace(basic) == "" {
+		return
+	}
+	p := c.pdf
+	html := p.HTMLBasicNew()
+	html.Link.ClrR, html.Link.ClrG, html.Link.ClrB = elasticBlue[0], elasticBlue[1], elasticBlue[2]
+	html.Link.Underscore = true
+	c.setText(inkSoft)
+	html.Write(h, c.tr(basic))
+	p.Ln(h)
+}
+
+// clipProse must not slice HTML mid-tag. Plain text still flattens newlines.
+func clipProse(s string, n int) string {
+	if richtext.LooksLikeHTML(s) {
+		return s
+	}
+	return clip(s, n)
+}
 
 // rowGuard starts a new page when the next block would not fit, so rows are not
 // split across the page break.

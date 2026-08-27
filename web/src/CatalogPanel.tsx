@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import ConfirmButton from "./ConfirmButton";
+import { Prose } from "./ProseField";
 import { api, LABEL, type CatalogEntry, type Section } from "./api";
 
 /**
@@ -110,8 +111,8 @@ function CatalogCard({
         {entry.times_used > 0 && <span className="small muted">used {entry.times_used}×</span>}
         <ConfirmButton title="Remove from the library" onConfirm={onDelete}>×</ConfirmButton>
       </div>
-      {entry.description && <p className="small" style={{ marginBottom: 4 }}>{entry.description}</p>}
-      {entry.demo_plan && <p className="small muted" style={{ margin: 0 }}>Demo: {entry.demo_plan}</p>}
+      {entry.description && <div className="small" style={{ marginBottom: 4 }}><Prose text={entry.description} /></div>}
+      {entry.demo_plan && <div className="small muted" style={{ margin: 0 }}>Demo: <Prose text={entry.demo_plan} /></div>}
       <div className="small muted" style={{ marginTop: 6 }}>
         Added by {entry.added_by_name || "unknown"}
         {entry.section_hint && ` · usually in ${entry.section_hint}`}

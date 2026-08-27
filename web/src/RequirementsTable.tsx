@@ -10,6 +10,7 @@ import { type AuditRow } from "./api";
 import { DraftPanel } from "./DraftPanel";
 import { Sheet, useNarrow } from "./mobile";
 import EvidencePanel from "./EvidencePanel";
+import ProseField from "./ProseField";
 
 type SortCol =
   | "capability" | "fit" | "demonstrable" | "demonstrated_on"
@@ -853,15 +854,7 @@ function keyPriorityMismatch(r: Requirement): boolean {
 function Field({
   label, value, readOnly, onSave,
 }: { label: string; value: string; readOnly: boolean; onSave: (v: string) => void }) {
-  const [v, setV] = useState(value);
-  useEffect(() => setV(value), [value]);
-  return (
-    <div>
-      <label>{label}</label>
-      <textarea value={v} readOnly={readOnly} onChange={(e) => setV(e.target.value)}
-        onBlur={() => v !== value && onSave(v)} />
-    </div>
-  );
+  return <ProseField label={label} value={value} readOnly={readOnly} onSave={onSave} />;
 }
 
 function Select({

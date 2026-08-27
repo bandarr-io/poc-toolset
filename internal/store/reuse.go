@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"fmt"
 	"strings"
+
+	"github.com/bandarr-io/poc-toolset/internal/richtext"
 )
 
 // ---------------------------------------------------------------- clone
@@ -297,7 +299,7 @@ func (s *Store) InsertFromCatalog(ctx context.Context, u User, pocID, entryID, s
 			VALUES ($1, $2, $3, $4, $5, $6,
 			        coalesce((SELECT max(position) + 1 FROM requirements
 			                   WHERE poc_id = $1 AND section_id = $2), 0))`,
-			pocID, sectionID, c.Title, c.Description, c.DemoPlan, c.Fit); err != nil {
+			pocID, sectionID, c.Title, richtext.Sanitize(c.Description), richtext.Sanitize(c.DemoPlan), c.Fit); err != nil {
 			return fmt.Errorf("insert requirement from catalog: %w", err)
 		}
 	case "use_case":
