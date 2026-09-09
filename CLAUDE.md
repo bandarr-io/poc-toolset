@@ -91,6 +91,13 @@ Deployed to the development box `nexus` (Raspberry Pi 5, aarch64) at
   the universal requirements, client-side filters, and a discussion thread on each
   requirement that both sides can read.
 
+- **Questions and meetings** (2026-09-08): two kinds of work that are not demos.
+ `demo_events` became `meetings` with a `kind` (demo / discovery / workshop /
+ checkpoint / qbr), an `internal_only` flag, and an attendee roster. Open
+ questions are their own table -- a thing that needs an answer, not a
+ demonstration -- and both sides work them: staff author, whichever side owes
+ the answer supplies it.
+
 Commercial PaaS was evaluated and set aside; if the tool is adopted it moves to an
 Elastic-provided environment. **Accepted risk (2026-08-23):** real Leidos engagement
 data lives on the development box. Accepted deliberately on the basis that the box is
@@ -184,8 +191,32 @@ if it fails, tenancy is broken, whatever else passes.
 - An operator cannot delete a customer's comment; authors delete their own, admins
   delete any. The thread is a record, not something one side edits.
 - Delivering a demo is the only thing that should set `demonstrated_on` in bulk. It
-  uses `coalesce`, so re-delivering never rewrites an original date, and it must
-  never touch `customer_confirmation` -- showing something is not agreement.
+ uses `coalesce`, so re-delivering never rewrites an original date, and it must
+ never touch `customer_confirmation` -- showing something is not agreement.
+- A meeting stamps `demonstrated_on` only when its stored `kind` is `demo`.
+ `UpdateMeeting` reads the kind from the row, not from the request, so a
+ discovery call cannot demonstrate anything by relabelling itself mid-update.
+- An open question is not a requirement and not an action item. It has no `fit`
+ and never reaches the scorecard; unlike an action item it has an `answer`, and
+ an answered one is content in the report rather than a gap. Answering runs
+ through `AnswerQuestion`, which a customer may call and which touches only the
+ answer, the status, and who answered -- never the question text.
+- A question carries a comment thread and evidence, the same as a requirement.
+  `comments` and `evidence` each have a nullable `question_id` and a check
+  constraint that a row attaches to at most one parent -- a requirement, a
+  meeting, or a question, never two.
+- A question can be promoted to the catalog (`kind = 'question'`). The question
+  and its context travel; the answer never does, and neither do the internal
+  notes. A recycled answer is worse than no answer: it looks researched and is
+  not. `section_hint` carries the owing side, the one piece of shape a question
+  has that a requirement does not.
+- Unanswered questions are outstanding work. They count toward `hasWork` in the
+  emailed digest, appear on the engagement list, and reach the AI risk brief.
+  The emailed digest (`digestFor`) and the copy-as-markdown digest are two code
+  paths over one sync view; a change to either belongs in both.
+- `internal_only` meetings are excluded in the store and in the report query,
+ and in `Search` as well, because search is a second door onto the same rows.
+ They are never filtered in the UI alone.
 - `owner_side` on an action item is a column, not a convention. The argument at the
   end of a bad POC is always about who owed the work.
 - Cloning carries product facts (fit, priority, description, demo plan, teams) and

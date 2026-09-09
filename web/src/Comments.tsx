@@ -3,29 +3,31 @@ import ConfirmButton from "./ConfirmButton";
 import { api, type Comment, type User } from "./api";
 
 /**
- * A comment thread on one requirement. Both sides read the whole thread -- a
- * shared source of truth that only half the room can read is not one. Elastic
- * prose that the customer should not see belongs in elastic_only_notes instead.
+ * A comment thread on one requirement or one question. Both sides read the
+ * whole thread -- a shared source of truth that only half the room can read is
+ * not one. Elastic prose the customer should not see belongs in
+ * elastic_only_notes instead.
  */
 export default function Comments({
-  pocId, requirementId, user,
-}: { pocId: string; requirementId: string; user: User }) {
+  pocId, requirementId = "", questionId = "", user,
+}: { pocId: string; requirementId?: string; questionId?: string; user: User }) {
   const [comments, setComments] = useState<Comment[]>([]);
   const [body, setBody] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
   const reload = () =>
-    api.listComments(pocId, requirementId).then(setComments).catch((e) => setErr(e.message));
+    api.listComments(pocId, { requirementId, questionId })
+      .then(setComments).catch((e) => setErr(e.message));
 
-  useEffect(() => { void reload(); }, [pocId, requirementId]);
+  useEffect(() => { void reload(); }, [pocId, requirementId, questionId]);
 
   async function post() {
     if (!body.trim()) return;
     setBusy(true);
     setErr("");
     try {
-      await api.addComment(pocId, requirementId, body);
+      await api.addComment(pocId, requirementId, body, questionId);
       setBody("");
       await reload();
     } catch (e) {

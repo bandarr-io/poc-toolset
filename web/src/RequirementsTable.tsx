@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useAnchoredPanel } from "./useAnchoredPanel";
 import ConfirmButton from "./ConfirmButton";
 import {
   api, ApiError, DEMO_OPTIONS, FIT_OPTIONS, canAuthor, LABEL, PRIORITY_OPTIONS,
@@ -223,6 +224,18 @@ export default function RequirementsTable({
       void api.listRequirements(pocId).then(setReqs);
     }
   }
+  // Moving between sections appends to the end of the target rather than
+  // guessing a slot, and goes through save() so it inherits the same stale-edit
+  // check every other field edit gets. The database's composite foreign key
+  // refuses a section belonging to another engagement.
+  async function moveToSection(id: string, sectionId: string) {
+    const current = reqs.find((x) => x.id === id);
+    if (!current || current.section_id === sectionId) return;
+    const position = reqs.filter((x) => x.section_id === sectionId).length;
+    setOpenSec((s) => ({ ...s, [sectionId]: true }));
+    await save(id, { section_id: sectionId, position });
+  }
+
   async function renameSection(sec: Section, name: string) {
     if (!name.trim() || name === sec.name) return;
     await api.updateSection(pocId, sec.id, { name: name.trim(), position: sec.position });
@@ -362,6 +375,13 @@ export default function RequirementsTable({
                   <input defaultValue={sheetReq.capability}
                     onBlur={(e) => e.target.value !== sheetReq.capability && save(sheetReq.id, { capability: e.target.value })} />
                 </div>
+                <div>
+                  <label>Section</label>
+                  <select value={sheetReq.section_id}
+                    onChange={(e) => moveToSection(sheetReq.id, e.target.value)}>
+                    {sections.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                  </select>
+                </div>
                 <div className="row" style={{ gap: 8 }}>
                   <div className="grow">
                     <label>Fit</label>
@@ -473,7 +493,7 @@ export default function RequirementsTable({
               <SortTh col="is_universal" sort={sort} onSort={toggleSort} width={76}
                 title="Key requirements decide the engagement's pass/fail verdict">Key Req</SortTh>
               <SortTh col="customer_confirmation" sort={sort} onSort={toggleSort} width={130}>Customer</SortTh>
-              {staff && <th style={{ width: 88 }} />}
+              {staff && <th style={{ width: 112 }} />}
             </tr>
           </thead>
           <tbody>
@@ -483,7 +503,7 @@ export default function RequirementsTable({
               if (filtered && rows.length === 0) return null;
               return (
                 <FragmentSection
-                  key={sec.id} sec={sec} rows={rows} cols={cols} staff={staff}
+                  key={sec.id} sec={sec} sections={sections} rows={rows} cols={cols} staff={staff}
                   pocId={pocId} user={user}
                   teams={teams} errors={errors} saving={saving} open={open}
                   expanded={filtered || !!openSec[sec.id]}
@@ -495,6 +515,7 @@ export default function RequirementsTable({
                   onRemoveSection={removeSection}
                   canReorder={!filtered && !sorting}
                   onMoveRequirement={moveRequirement}
+                  onMoveToSection={moveToSection}
                 />
               );
             })}
@@ -584,7 +605,8 @@ function Stat({ label, value }: { label: string; value: string }) {
 }
 
 function FragmentSection(props: {
-  sec: Section; rows: Requirement[]; cols: number; staff: boolean; teams: Team[];
+  sec: Section; sections: Section[];
+  rows: Requirement[]; cols: number; staff: boolean; teams: Team[];
   pocId: string; user: User;
   errors: Record<string, string>; saving: Record<string, boolean>; open: Record<string, boolean>;
   expanded: boolean;
@@ -600,6 +622,7 @@ function FragmentSection(props: {
   onRemoveSection: (id: string) => void;
   canReorder: boolean;
   onMoveRequirement: (id: string, dir: -1 | 1) => void;
+  onMoveToSection: (id: string, sectionId: string) => void;
 }) {
   const { sec, rows, cols, staff, expanded } = props;
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
@@ -655,9 +678,10 @@ function FragmentSection(props: {
 
 function Row({
   r, staff, teams, errors, saving, open, focusNext, onToggle, onSave, onRemove, onConfirm, cols,
-  pocId, user, canReorder, onMoveRequirement,
+  pocId, user, canReorder, onMoveRequirement, sections, onMoveToSection,
 }: {
   r: Requirement; staff: boolean; teams: Team[]; cols: number; pocId: string; user: User;
+  sections: Section[];
   errors: Record<string, string>; saving: Record<string, boolean>; open: Record<string, boolean>;
   focusNext: React.RefObject<string | null>;
   onToggle: (id: string) => void;
@@ -666,6 +690,7 @@ function Row({
   onConfirm: (id: string, c: Confirmation) => void;
   canReorder: boolean;
   onMoveRequirement: (id: string, dir: -1 | 1) => void;
+  onMoveToSection: (id: string, sectionId: string) => void;
 }) {
   const [cap, setCap] = useState(r.capability);
   const capRef = useRef<HTMLInputElement>(null);
@@ -751,6 +776,8 @@ function Row({
                   disabled={!canReorder} onClick={() => onMoveRequirement(r.id, -1)}>↑</button>
                 <button type="button" className="link" title={canReorder ? "Move down" : "Clear filters or column sort to reorder"}
                   disabled={!canReorder} onClick={() => onMoveRequirement(r.id, 1)}>↓</button>
+                <SectionMoveButton sections={sections} currentSectionId={r.section_id}
+                  onMove={(sectionId) => onMoveToSection(r.id, sectionId)} />
                 <ConfirmButton title="Delete this requirement" onConfirm={() => onRemove(r.id)}>×</ConfirmButton>
               </span>
             )}
@@ -873,6 +900,47 @@ function sameCodes(a: string[], b: string[]): boolean {
   return a.length === b.length && a.every((c, i) => c === b[i]);
 }
 
+/** Regroups one requirement under a different section. Its comments, evidence,
+ *  history, and use-case links all key off the requirement, so only the
+ *  grouping changes -- nothing about the engagement's state moves with it. */
+function SectionMoveButton({ sections, currentSectionId, onMove }: {
+  sections: Section[];
+  currentSectionId: string;
+  onMove: (sectionId: string) => void;
+}) {
+  const targets = sections.filter((s) => s.id !== currentSectionId);
+  const { open, setOpen, triggerRef, panelRef, style } = useAnchoredPanel({
+    contentKey: targets.length,
+  });
+  if (targets.length === 0) return null;
+
+  return (
+    <>
+      <button
+        ref={triggerRef} type="button" className="link"
+        aria-haspopup="menu" aria-expanded={open}
+        title="Move to another section" onClick={() => setOpen((o) => !o)}
+      >
+        ⇄
+      </button>
+      {open && createPortal(
+        <div ref={panelRef} className="popover-panel" role="menu" style={style}>
+          <div className="popover-heading">Move to section</div>
+          {targets.map((s) => (
+            <button
+              key={s.id} type="button" role="menuitem" className="popover-item"
+              onClick={() => { setOpen(false); onMove(s.id); }}
+            >
+              {s.name}
+            </button>
+          ))}
+        </div>,
+        document.body,
+      )}
+    </>
+  );
+}
+
 /** Checkbox dropdown of this engagement's teams. Saves on each toggle.
  *  The panel is portaled so `.tablewrap`'s overflow does not clip it. */
 function TeamSelect({
@@ -883,51 +951,9 @@ function TeamSelect({
   disabled?: boolean;
   onChange: (codes: string[]) => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const panelRef = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState({ top: 0, left: 0, width: 220 });
-
-  const place = useCallback(() => {
-    const el = triggerRef.current;
-    if (!el) return;
-    const r = el.getBoundingClientRect();
-    const width = Math.max(r.width, 220);
-    let left = r.left;
-    if (left + width > window.innerWidth - 8) left = Math.max(8, window.innerWidth - width - 8);
-    let top = r.bottom + 4;
-    const ph = panelRef.current?.offsetHeight ?? 0;
-    if (ph && top + ph > window.innerHeight - 8 && r.top - 4 - ph > 8) {
-      top = r.top - 4 - ph;
-    }
-    setPos({ top, left, width });
-  }, []);
-
-  useLayoutEffect(() => {
-    if (open) place();
-  }, [open, place, teams.length]);
-
-  useEffect(() => {
-    if (!open) return;
-    function onDoc(e: MouseEvent) {
-      const t = e.target as Node;
-      if (triggerRef.current?.contains(t) || panelRef.current?.contains(t)) return;
-      setOpen(false);
-    }
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setOpen(false);
-    }
-    document.addEventListener("mousedown", onDoc);
-    document.addEventListener("keydown", onKey);
-    window.addEventListener("scroll", place, true);
-    window.addEventListener("resize", place);
-    return () => {
-      document.removeEventListener("mousedown", onDoc);
-      document.removeEventListener("keydown", onKey);
-      window.removeEventListener("scroll", place, true);
-      window.removeEventListener("resize", place);
-    };
-  }, [open, place]);
+  const { open, setOpen, triggerRef, panelRef, style } = useAnchoredPanel({
+    contentKey: teams.length,
+  });
 
   const summary = value.join(", ");
   if (disabled) {
@@ -960,8 +986,8 @@ function TeamSelect({
       </button>
       {open && createPortal(
         <div
-          ref={panelRef} className="team-select-panel" role="listbox" aria-multiselectable="true"
-          style={{ top: pos.top, left: pos.left, width: pos.width }}
+          ref={panelRef} className="popover-panel" role="listbox" aria-multiselectable="true"
+          style={style}
         >
           {teams.length === 0 ? (
             <div className="small muted" style={{ padding: "8px 10px" }}>
@@ -970,7 +996,7 @@ function TeamSelect({
           ) : teams.map((t) => {
             const on = value.includes(t.code);
             return (
-              <label key={t.id} className="row team-select-option">
+              <label key={t.id} className="row popover-option">
                 <input type="checkbox" style={{ width: "auto" }} checked={on}
                   onChange={() => toggle(t.code)} />
                 <span style={{ fontWeight: 600 }}>{t.code}</span>

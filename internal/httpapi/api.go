@@ -163,10 +163,19 @@ func (a *API) Routes() http.Handler {
 
 	// Running the engagement. Reads are open to everyone on it; writes are
 	// Elastic staff only.
-	mux.HandleFunc("GET /api/pocs/{id}/demos", a.requireAuth(a.listDemos))
-	mux.HandleFunc("POST /api/pocs/{id}/demos", elastic(a.createDemo))
-	mux.HandleFunc("PATCH /api/pocs/{id}/demos/{demoID}", elastic(a.patchDemo))
-	mux.HandleFunc("DELETE /api/pocs/{id}/demos/{demoID}", elastic(a.deleteDemo))
+	mux.HandleFunc("GET /api/pocs/{id}/meetings", a.requireAuth(a.listMeetings))
+	mux.HandleFunc("POST /api/pocs/{id}/meetings", elastic(a.createMeeting))
+	mux.HandleFunc("PATCH /api/pocs/{id}/meetings/{meetingID}", elastic(a.patchMeeting))
+	mux.HandleFunc("DELETE /api/pocs/{id}/meetings/{meetingID}", elastic(a.deleteMeeting))
+	mux.HandleFunc("PUT /api/pocs/{id}/meetings/{meetingID}/attendees", elastic(a.putAttendees))
+
+	// Open questions. Staff author them; whichever side owes the answer
+	// supplies it, so the answer route is open to customers too.
+	mux.HandleFunc("GET /api/pocs/{id}/questions", a.requireAuth(a.listQuestions))
+	mux.HandleFunc("POST /api/pocs/{id}/questions", elastic(a.createQuestion))
+	mux.HandleFunc("PATCH /api/pocs/{id}/questions/{questionID}", elastic(a.patchQuestion))
+	mux.HandleFunc("POST /api/pocs/{id}/questions/{questionID}/answer", a.requireAuth(a.answerQuestion))
+	mux.HandleFunc("DELETE /api/pocs/{id}/questions/{questionID}", elastic(a.deleteQuestion))
 
 	mux.HandleFunc("GET /api/pocs/{id}/action-items", a.requireAuth(a.listActions))
 	mux.HandleFunc("POST /api/pocs/{id}/action-items", elastic(a.createAction))

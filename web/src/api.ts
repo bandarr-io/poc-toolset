@@ -170,20 +170,67 @@ export interface Comment {
 }
 
 
-export type DemoStatus = "scheduled" | "delivered" | "cancelled";
+export type MeetingStatus = "scheduled" | "delivered" | "cancelled";
+export type MeetingKind = "demo" | "discovery" | "workshop" | "checkpoint" | "qbr";
 export type ActionStatus = "open" | "blocked" | "done";
 export type OwnerSide = "elastic" | "customer";
+export type OrgSide = "elastic" | "customer" | "partner";
+export type QuestionStatus = "open" | "answered" | "deferred";
 
-export interface Demo {
+export const MEETING_KIND_LABEL: Record<MeetingKind, string> = {
+  demo: "Demo",
+  discovery: "Discovery",
+  workshop: "Workshop",
+  checkpoint: "Checkpoint",
+  qbr: "Business review",
+};
+export const MEETING_KINDS = Object.keys(MEETING_KIND_LABEL) as MeetingKind[];
+
+export const ORG_SIDE_LABEL: Record<OrgSide, string> = {
+  elastic: "Elastic",
+  customer: "Customer",
+  partner: "Partner",
+};
+
+export interface Attendee {
+  id?: string;
+  name: string;
+  email: string;
+  org_side: OrgSide;
+}
+
+/** Any session on the engagement. Only kind "demo" stamps demonstrated_on. */
+export interface Meeting {
   id: string;
   title: string;
+  kind: MeetingKind;
+  internal_only: boolean;
   scheduled_for: string | null;
   duration_mins: number;
-  status: DemoStatus;
+  status: MeetingStatus;
   location: string;
   notes: string;
   delivered_on: string | null;
   requirement_ids: string[];
+  attendees: Attendee[];
+}
+
+/** Something that needs an answer rather than a demonstration. */
+export interface Question {
+  id: string;
+  question: string;
+  context: string;
+  answer: string;
+  /** Absent entirely for customer_user -- the server drops the field. */
+  elastic_only_notes?: string;
+  owner_side: OwnerSide;
+  status: QuestionStatus;
+  due_on: string | null;
+  answered_by_name: string;
+  answered_at: string | null;
+  requirement_id: string | null;
+  position: number;
+  updated_at: string;
 }
 
 export interface ActionItem {
@@ -199,18 +246,19 @@ export interface ActionItem {
 }
 
 export interface Sync {
-  upcoming_demos: Demo[];
-  recently_delivered: Demo[];
+  upcoming_demos: Meeting[];
+  recently_delivered: Meeting[];
   overdue_items: ActionItem[];
   open_items: ActionItem[];
   blocked_items: ActionItem[];
+  unanswered_questions: Question[];
   awaiting_confirmation: Requirement[];
 }
 
 
 export interface CatalogEntry {
   id: string;
-  kind: "requirement" | "use_case";
+  kind: "requirement" | "use_case" | "question";
   title: string;
   description: string;
   demo_plan: string;
@@ -243,6 +291,7 @@ export interface PortfolioPOC extends POC {
   verdict: Verdict;
   blocked: number;
   overdue: number;
+  open_questions: number;
   next_demo: string | null;
   closed_on: string | null;
 }
@@ -305,14 +354,15 @@ export interface Evidence {
   bytes: number;
   sha256: string;
   requirement_id: string | null;
-  demo_event_id: string | null;
+  meeting_id: string | null;
+  question_id: string | null;
   uploaded_by: string;
   created_at: string;
 }
 
 
 export interface SearchHit {
-  kind: "poc" | "requirement" | "use_case" | "demo" | "action";
+  kind: "poc" | "requirement" | "use_case" | "meeting" | "question" | "action";
   poc_id: string;
   poc_name: string;
   title: string;
@@ -437,20 +487,38 @@ export const api = {
 
   scorecard: (poc: string) => get<Scorecard>(`/api/pocs/${poc}/scorecard`),
 
-  listComments: (poc: string, requirementId?: string) =>
-    get<{ comments: Comment[] }>(
-      `/api/pocs/${poc}/comments` + (requirementId ? `?requirement_id=${requirementId}` : ""),
-    ).then((r) => r.comments ?? []),
-  addComment: (poc: string, requirement_id: string, body: string) =>
-    post<Comment>(`/api/pocs/${poc}/comments`, { requirement_id, body }),
+  listComments: (poc: string, scope?: { requirementId?: string; questionId?: string }) => {
+    const q = new URLSearchParams();
+    if (scope?.requirementId) q.set("requirement_id", scope.requirementId);
+    if (scope?.questionId) q.set("question_id", scope.questionId);
+    const qs = q.toString();
+    return get<{ comments: Comment[] }>(`/api/pocs/${poc}/comments${qs ? "?" + qs : ""}`)
+      .then((r) => r.comments ?? []);
+  },
+  addComment: (poc: string, requirement_id: string, body: string, question_id = "") =>
+    post<Comment>(`/api/pocs/${poc}/comments`, { requirement_id, question_id, body }),
   deleteComment: (poc: string, id: string) => del(`/api/pocs/${poc}/comments/${id}`),
 
-  listDemos: (poc: string) =>
-    get<{ demos: Demo[] }>(`/api/pocs/${poc}/demos`).then((r) => r.demos ?? []),
-  createDemo: (poc: string, title: string) => post<Demo>(`/api/pocs/${poc}/demos`, { title }),
-  updateDemo: (poc: string, id: string, body: Partial<Demo>) =>
-    patch<Demo>(`/api/pocs/${poc}/demos/${id}`, body),
-  deleteDemo: (poc: string, id: string) => del(`/api/pocs/${poc}/demos/${id}`),
+  listMeetings: (poc: string) =>
+    get<{ meetings: Meeting[] }>(`/api/pocs/${poc}/meetings`).then((r) => r.meetings ?? []),
+  createMeeting: (poc: string, title: string, kind: MeetingKind) =>
+    post<Meeting>(`/api/pocs/${poc}/meetings`, { title, kind }),
+  updateMeeting: (poc: string, id: string, body: Partial<Meeting>) =>
+    patch<Meeting>(`/api/pocs/${poc}/meetings/${id}`, body),
+  deleteMeeting: (poc: string, id: string) => del(`/api/pocs/${poc}/meetings/${id}`),
+  setAttendees: (poc: string, id: string, attendees: Attendee[]) =>
+    put<Meeting>(`/api/pocs/${poc}/meetings/${id}/attendees`, { attendees }),
+
+  listQuestions: (poc: string) =>
+    get<{ questions: Question[] }>(`/api/pocs/${poc}/questions`).then((r) => r.questions ?? []),
+  createQuestion: (poc: string, question: string) =>
+    post<Question>(`/api/pocs/${poc}/questions`, { question }),
+  updateQuestion: (poc: string, id: string, body: Partial<Question>) =>
+    patch<Question>(`/api/pocs/${poc}/questions/${id}`, body),
+  // The path a customer may take: the answer and the status, never the question.
+  answerQuestion: (poc: string, id: string, answer: string, status: QuestionStatus) =>
+    post<Question>(`/api/pocs/${poc}/questions/${id}/answer`, { answer, status }),
+  deleteQuestion: (poc: string, id: string) => del(`/api/pocs/${poc}/questions/${id}`),
 
   listActions: (poc: string) =>
     get<{ action_items: ActionItem[] }>(`/api/pocs/${poc}/action-items`)
@@ -489,6 +557,8 @@ export const api = {
     post<CatalogEntry>(`/api/pocs/${poc}/catalog-add`, { kind: "requirement", requirement_id }),
   addUseCaseToCatalog: (poc: string, use_case_id: string) =>
     post<CatalogEntry>(`/api/pocs/${poc}/catalog-add`, { kind: "use_case", use_case_id }),
+  addQuestionToCatalog: (poc: string, question_id: string) =>
+    post<CatalogEntry>(`/api/pocs/${poc}/catalog-add`, { kind: "question", question_id }),
   insertFromCatalog: (poc: string, entry_id: string, section_id?: string) =>
     post<void>(`/api/pocs/${poc}/catalog-insert`, { entry_id, section_id: section_id ?? "" }),
   deleteCatalogEntry: (id: string) => del(`/api/catalog/${id}`),
@@ -556,19 +626,21 @@ export const api = {
     get<{ events: ActivityEvent[] }>(`/api/pocs/${poc}/activity?days=${days}`)
       .then((r) => r.events ?? []),
 
-  listEvidence: (poc: string, opts?: { requirementId?: string; demoId?: string }) => {
+  listEvidence: (poc: string, opts?: { requirementId?: string; meetingId?: string; questionId?: string }) => {
     const q = new URLSearchParams();
     if (opts?.requirementId) q.set("requirement_id", opts.requirementId);
-    if (opts?.demoId) q.set("demo_id", opts.demoId);
+    if (opts?.meetingId) q.set("meeting_id", opts.meetingId);
+    if (opts?.questionId) q.set("question_id", opts.questionId);
     const qs = q.toString();
     return get<{ evidence: Evidence[] }>(`/api/pocs/${poc}/evidence${qs ? "?" + qs : ""}`)
       .then((r) => r.evidence ?? []);
   },
-  uploadEvidence: async (poc: string, file: File, opts?: { requirementId?: string; demoId?: string }) => {
+  uploadEvidence: async (poc: string, file: File, opts?: { requirementId?: string; meetingId?: string; questionId?: string }) => {
     const form = new FormData();
     form.append("file", file);
     if (opts?.requirementId) form.append("requirement_id", opts.requirementId);
-    if (opts?.demoId) form.append("demo_id", opts.demoId);
+    if (opts?.meetingId) form.append("meeting_id", opts.meetingId);
+    if (opts?.questionId) form.append("question_id", opts.questionId);
     const res = await fetch(`/api/pocs/${poc}/evidence`, {
       method: "POST", credentials: "same-origin", body: form,
     });

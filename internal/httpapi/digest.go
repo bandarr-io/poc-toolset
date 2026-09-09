@@ -15,17 +15,21 @@ import (
 // one now" button produce the same text. BLUF: the subject line and first
 // paragraph carry the ask; detail follows.
 
-func ownerSides(items []store.ActionItem) string {
+func ownerSides[T any](items []T, side func(T) string) string {
 	seen := map[string]bool{}
 	var out []string
 	for _, it := range items {
-		if !seen[it.OwnerSide] {
-			seen[it.OwnerSide] = true
-			out = append(out, it.OwnerSide)
+		s := side(it)
+		if !seen[s] {
+			seen[s] = true
+			out = append(out, s)
 		}
 	}
 	return strings.Join(out, " and ")
 }
+
+func actionSide(it store.ActionItem) string { return it.OwnerSide }
+func questionSide(q store.Question) string  { return q.OwnerSide }
 
 // digestFor renders one engagement's digest for a staff reader. The bool is
 // false when there is nothing worth sending.
@@ -40,7 +44,8 @@ func (a *API) digestFor(ctx context.Context, u store.User, poc store.POC) (subje
 	}
 
 	awaiting, blocked, overdue := len(w.AwaitingConfirmation), len(w.BlockedItems), len(w.OverdueItems)
-	hasWork := awaiting > 0 || blocked > 0 || overdue > 0
+	unanswered := len(w.UnansweredQuestions)
+	hasWork := awaiting > 0 || blocked > 0 || overdue > 0 || unanswered > 0
 	tag := "INFO"
 	if hasWork {
 		tag = "ACTION"
@@ -54,6 +59,9 @@ func (a *API) digestFor(ctx context.Context, u store.User, poc store.POC) (subje
 	}
 	if overdue > 0 {
 		counts = append(counts, fmt.Sprintf("%d overdue", overdue))
+	}
+	if unanswered > 0 {
+		counts = append(counts, fmt.Sprintf("%d question%s open", unanswered, plural(unanswered)))
 	}
 	summary := " — on track"
 	if len(counts) > 0 {
@@ -77,10 +85,14 @@ func (a *API) digestFor(ctx context.Context, u store.User, poc store.POC) (subje
 		b.WriteString(" — that sign-off is the engagement's progress.\n")
 	}
 	if blocked > 0 {
-		fmt.Fprintf(&b, "%d item%s blocked on the %s side.\n", blocked, plural(blocked), ownerSides(w.BlockedItems))
+		fmt.Fprintf(&b, "%d item%s blocked on the %s side.\n", blocked, plural(blocked), ownerSides(w.BlockedItems, actionSide))
 	}
 	if overdue > 0 {
-		fmt.Fprintf(&b, "%d overdue (%s).\n", overdue, ownerSides(w.OverdueItems))
+		fmt.Fprintf(&b, "%d overdue (%s).\n", overdue, ownerSides(w.OverdueItems, actionSide))
+	}
+	if unanswered > 0 {
+		fmt.Fprintf(&b, "%d question%s still waiting on an answer (%s).\n",
+			unanswered, plural(unanswered), ownerSides(w.UnansweredQuestions, questionSide))
 	}
 	if !hasWork {
 		b.WriteString("Nothing outstanding this week.\n")
@@ -141,6 +153,16 @@ func (a *API) digestFor(ctx context.Context, u store.User, poc store.POC) (subje
 	}
 	section("Blocked", itemLines(w.BlockedItems))
 	section("Overdue", itemLines(w.OverdueItems))
+
+	var questionLines []string
+	for _, q := range w.UnansweredQuestions {
+		s := fmt.Sprintf("%s (%s side to answer", q.Question, q.OwnerSide)
+		if q.DueOn.Valid {
+			s += ", due " + q.DueOn.Time.Format("2 Jan")
+		}
+		questionLines = append(questionLines, s+")")
+	}
+	section("Questions awaiting an answer", questionLines)
 
 	var demoLines []string
 	for _, d := range w.Upcoming {

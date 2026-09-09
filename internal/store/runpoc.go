@@ -8,70 +8,120 @@ import (
 	"time"
 )
 
-// ---------------------------------------------------------------- demos
+// ---------------------------------------------------------------- meetings
 
-const demoSelect = `
-    SELECT d.id, d.poc_id, d.title, d.scheduled_for, d.duration_mins, d.status,
-           d.location, d.notes, d.delivered_on,
-           coalesce(string_agg(dr.requirement_id::text, ',' ORDER BY dr.requirement_id), '')
-      FROM demo_events d
-      LEFT JOIN demo_event_requirements dr ON dr.demo_event_id = d.id`
+const meetingSelect = `
+    SELECT m.id, m.poc_id, m.title, m.kind, m.internal_only, m.scheduled_for,
+           m.duration_mins, m.status, m.location, m.notes, m.delivered_on,
+           coalesce(string_agg(mr.requirement_id::text, ',' ORDER BY mr.requirement_id), '')
+      FROM meetings m
+      LEFT JOIN meeting_requirements mr ON mr.meeting_id = m.id`
 
-func scanDemo(sc interface{ Scan(...any) error }) (DemoEvent, error) {
-	var d DemoEvent
+func scanMeeting(sc interface{ Scan(...any) error }) (Meeting, error) {
+	var m Meeting
 	var reqs string
-	err := sc.Scan(&d.ID, &d.POCID, &d.Title, &d.ScheduledFor, &d.DurationMins, &d.Status,
-		&d.Location, &d.Notes, &d.DeliveredOn, &reqs)
+	err := sc.Scan(&m.ID, &m.POCID, &m.Title, &m.Kind, &m.InternalOnly, &m.ScheduledFor,
+		&m.DurationMins, &m.Status, &m.Location, &m.Notes, &m.DeliveredOn, &reqs)
 	if err != nil {
-		return DemoEvent{}, err
+		return Meeting{}, err
 	}
 	if reqs != "" {
-		d.RequirementIDs = strings.Split(reqs, ",")
+		m.RequirementIDs = strings.Split(reqs, ",")
 	}
-	return d, nil
+	return m, nil
 }
 
-func (s *Store) ListDemos(ctx context.Context, u User, pocID string) ([]DemoEvent, error) {
+// visibleMeetings restricts a customer to the sessions they were part of.
+// Internal preparation is Elastic's own record and never leaves the staff view.
+func visibleMeetings(u User) string {
+	if u.Role.IsElastic() {
+		return ""
+	}
+	return " AND m.internal_only = false"
+}
+
+func (s *Store) ListMeetings(ctx context.Context, u User, pocID string) ([]Meeting, error) {
 	if err := s.canRead(ctx, u, pocID); err != nil {
 		return nil, err
 	}
-	rows, err := s.db.QueryContext(ctx, demoSelect+`
-		 WHERE d.poc_id = $1 GROUP BY d.id
-		 ORDER BY d.scheduled_for NULLS LAST, d.created_at`, pocID)
+	rows, err := s.db.QueryContext(ctx, meetingSelect+`
+		 WHERE m.poc_id = $1`+visibleMeetings(u)+` GROUP BY m.id
+		 ORDER BY m.scheduled_for NULLS LAST, m.created_at`, pocID)
 	if err != nil {
-		return nil, fmt.Errorf("list demos: %w", err)
+		return nil, fmt.Errorf("list meetings: %w", err)
 	}
 	defer rows.Close()
 
-	out := []DemoEvent{}
+	out := []Meeting{}
 	for rows.Next() {
-		d, err := scanDemo(rows)
+		m, err := scanMeeting(rows)
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, d)
+		out = append(out, m)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return out, s.attachAttendees(ctx, pocID, out)
 }
 
-func (s *Store) GetDemo(ctx context.Context, u User, pocID, demoID string) (DemoEvent, error) {
-	if err := s.canRead(ctx, u, pocID); err != nil {
-		return DemoEvent{}, err
+// attachAttendees fills every meeting's roster in one query rather than one
+// per meeting.
+func (s *Store) attachAttendees(ctx context.Context, pocID string, meetings []Meeting) error {
+	if len(meetings) == 0 {
+		return nil
 	}
-	d, err := scanDemo(s.db.QueryRowContext(ctx, demoSelect+
-		` WHERE d.poc_id = $1 AND d.id = $2 GROUP BY d.id`, pocID, demoID))
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT id, meeting_id, name, email, org_side, user_id
+		   FROM meeting_attendees WHERE poc_id = $1 ORDER BY org_side, lower(name)`, pocID)
+	if err != nil {
+		return fmt.Errorf("list attendees: %w", err)
+	}
+	defer rows.Close()
+
+	byMeeting := map[string][]Attendee{}
+	for rows.Next() {
+		var a Attendee
+		var meetingID string
+		if err := rows.Scan(&a.ID, &meetingID, &a.Name, &a.Email, &a.OrgSide, &a.UserID); err != nil {
+			return err
+		}
+		byMeeting[meetingID] = append(byMeeting[meetingID], a)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for i := range meetings {
+		meetings[i].Attendees = byMeeting[meetings[i].ID]
+	}
+	return nil
+}
+
+func (s *Store) GetMeeting(ctx context.Context, u User, pocID, meetingID string) (Meeting, error) {
+	if err := s.canRead(ctx, u, pocID); err != nil {
+		return Meeting{}, err
+	}
+	m, err := scanMeeting(s.db.QueryRowContext(ctx, meetingSelect+
+		` WHERE m.poc_id = $1 AND m.id = $2`+visibleMeetings(u)+` GROUP BY m.id`, pocID, meetingID))
 	if err == sql.ErrNoRows {
-		return DemoEvent{}, ErrNotFound
+		return Meeting{}, ErrNotFound
 	}
 	if err != nil {
-		return DemoEvent{}, fmt.Errorf("get demo: %w", err)
+		return Meeting{}, fmt.Errorf("get meeting: %w", err)
 	}
-	return d, nil
+	one := []Meeting{m}
+	if err := s.attachAttendees(ctx, pocID, one); err != nil {
+		return Meeting{}, err
+	}
+	return one[0], nil
 }
 
-// DemoInput carries writable fields; a nil pointer leaves the field alone.
-type DemoInput struct {
+// MeetingInput carries writable fields; a nil pointer leaves the field alone.
+type MeetingInput struct {
 	Title          *string
+	Kind           *string
+	InternalOnly   *bool
 	ScheduledFor   *string // RFC3339, or "" to clear
 	DurationMins   *int
 	Status         *string
@@ -80,33 +130,44 @@ type DemoInput struct {
 	RequirementIDs *[]string
 }
 
-func (s *Store) CreateDemo(ctx context.Context, u User, pocID, title string) (DemoEvent, error) {
+func (s *Store) CreateMeeting(ctx context.Context, u User, pocID, title, kind string) (Meeting, error) {
 	if err := s.canEdit(ctx, u, pocID); err != nil {
-		return DemoEvent{}, err
+		return Meeting{}, err
 	}
 	if strings.TrimSpace(title) == "" {
-		return DemoEvent{}, fmt.Errorf("a demo needs a title")
+		return Meeting{}, fmt.Errorf("a meeting needs a title")
+	}
+	if kind == "" {
+		kind = "demo"
+	}
+	if !OneOf(kind, ValidMeetingKind) {
+		return Meeting{}, fmt.Errorf("kind must be one of %s", strings.Join(ValidMeetingKind, ", "))
 	}
 	var id string
 	if err := s.db.QueryRowContext(ctx,
-		`INSERT INTO demo_events (poc_id, title, created_by) VALUES ($1, $2, $3) RETURNING id`,
-		pocID, strings.TrimSpace(title), u.ID).Scan(&id); err != nil {
-		return DemoEvent{}, fmt.Errorf("create demo: %w", err)
+		`INSERT INTO meetings (poc_id, title, kind, created_by) VALUES ($1, $2, $3, $4) RETURNING id`,
+		pocID, strings.TrimSpace(title), kind, u.ID).Scan(&id); err != nil {
+		return Meeting{}, fmt.Errorf("create meeting: %w", err)
 	}
-	return s.GetDemo(ctx, u, pocID, id)
+	return s.GetMeeting(ctx, u, pocID, id)
 }
 
-// UpdateDemo applies the supplied fields. Moving a demo to "delivered" stamps
-// demonstrated_on for every requirement it covers -- this is the point of tying
-// demos to requirements at all. Requirements already carrying a date are left
-// alone, so re-running a demo does not rewrite history.
-func (s *Store) UpdateDemo(ctx context.Context, u User, pocID, demoID string, in DemoInput) (DemoEvent, error) {
+// UpdateMeeting applies the supplied fields. Delivering a meeting of kind
+// "demo" stamps demonstrated_on for every requirement it covers -- the point of
+// tying demos to requirements at all. Requirements already carrying a date are
+// left alone, so re-running a demo does not rewrite history.
+//
+// No other kind stamps anything. Attending a discovery call is not a
+// demonstration, and conflating the two is the exact failure this app exists
+// to prevent, so the kind is read from the stored row rather than trusted from
+// the caller.
+func (s *Store) UpdateMeeting(ctx context.Context, u User, pocID, meetingID string, in MeetingInput) (Meeting, error) {
 	if err := s.canEdit(ctx, u, pocID); err != nil {
-		return DemoEvent{}, err
+		return Meeting{}, err
 	}
 
 	set := []string{}
-	args := []any{pocID, demoID}
+	args := []any{pocID, meetingID}
 	add := func(col string, val any) {
 		args = append(args, val)
 		set = append(set, fmt.Sprintf("%s = $%d", col, len(args)))
@@ -115,9 +176,18 @@ func (s *Store) UpdateDemo(ctx context.Context, u User, pocID, demoID string, in
 	var delivering bool
 	if in.Title != nil {
 		if strings.TrimSpace(*in.Title) == "" {
-			return DemoEvent{}, fmt.Errorf("a demo needs a title")
+			return Meeting{}, fmt.Errorf("a meeting needs a title")
 		}
 		add("title", strings.TrimSpace(*in.Title))
+	}
+	if in.Kind != nil {
+		if !OneOf(*in.Kind, ValidMeetingKind) {
+			return Meeting{}, fmt.Errorf("kind must be one of %s", strings.Join(ValidMeetingKind, ", "))
+		}
+		add("kind", *in.Kind)
+	}
+	if in.InternalOnly != nil {
+		add("internal_only", *in.InternalOnly)
 	}
 	if in.ScheduledFor != nil {
 		if *in.ScheduledFor == "" {
@@ -125,7 +195,7 @@ func (s *Store) UpdateDemo(ctx context.Context, u User, pocID, demoID string, in
 		} else {
 			t, err := time.Parse(time.RFC3339, *in.ScheduledFor)
 			if err != nil {
-				return DemoEvent{}, fmt.Errorf("scheduled_for must be an RFC3339 timestamp")
+				return Meeting{}, fmt.Errorf("scheduled_for must be an RFC3339 timestamp")
 			}
 			add("scheduled_for", t)
 		}
@@ -134,8 +204,8 @@ func (s *Store) UpdateDemo(ctx context.Context, u User, pocID, demoID string, in
 		add("duration_mins", *in.DurationMins)
 	}
 	if in.Status != nil {
-		if !OneOf(*in.Status, ValidDemoStatus) {
-			return DemoEvent{}, fmt.Errorf("status must be one of %s", strings.Join(ValidDemoStatus, ", "))
+		if !OneOf(*in.Status, ValidMeetingStatus) {
+			return Meeting{}, fmt.Errorf("status must be one of %s", strings.Join(ValidMeetingStatus, ", "))
 		}
 		add("status", *in.Status)
 		delivering = *in.Status == "delivered"
@@ -152,61 +222,109 @@ func (s *Store) UpdateDemo(ctx context.Context, u User, pocID, demoID string, in
 
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return DemoEvent{}, err
+		return Meeting{}, err
 	}
 	defer tx.Rollback()
 
 	if len(set) > 0 {
 		res, err := tx.ExecContext(ctx,
-			`UPDATE demo_events SET `+strings.Join(set, ", ")+` WHERE poc_id = $1 AND id = $2`, args...)
+			`UPDATE meetings SET `+strings.Join(set, ", ")+` WHERE poc_id = $1 AND id = $2`, args...)
 		if err != nil {
-			return DemoEvent{}, fmt.Errorf("update demo: %w", err)
+			return Meeting{}, fmt.Errorf("update meeting: %w", err)
 		}
 		if n, _ := res.RowsAffected(); n == 0 {
-			return DemoEvent{}, ErrNotFound
+			return Meeting{}, ErrNotFound
 		}
 	}
 
 	if in.RequirementIDs != nil {
 		if _, err := tx.ExecContext(ctx,
-			`DELETE FROM demo_event_requirements WHERE poc_id = $1 AND demo_event_id = $2`,
-			pocID, demoID); err != nil {
-			return DemoEvent{}, fmt.Errorf("clear demo requirements: %w", err)
+			`DELETE FROM meeting_requirements WHERE poc_id = $1 AND meeting_id = $2`,
+			pocID, meetingID); err != nil {
+			return Meeting{}, fmt.Errorf("clear meeting requirements: %w", err)
 		}
 		for _, rid := range *in.RequirementIDs {
 			if strings.TrimSpace(rid) == "" {
 				continue
 			}
 			if _, err := tx.ExecContext(ctx,
-				`INSERT INTO demo_event_requirements (poc_id, demo_event_id, requirement_id)
-				 VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, pocID, demoID, rid); err != nil {
-				return DemoEvent{}, fmt.Errorf("link requirement %s: %w", rid, err)
+				`INSERT INTO meeting_requirements (poc_id, meeting_id, requirement_id)
+				 VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, pocID, meetingID, rid); err != nil {
+				return Meeting{}, fmt.Errorf("link requirement %s: %w", rid, err)
 			}
 		}
 	}
 
 	if delivering {
-		// The demo happened, so the requirements it covered were demonstrated.
+		// Guarded on the stored kind: only a demo demonstrates anything.
 		// coalesce leaves an existing date untouched.
 		if _, err := tx.ExecContext(ctx, `
 			UPDATE requirements r
 			   SET demonstrated_on = coalesce(r.demonstrated_on, current_date),
 			       demonstrable    = CASE WHEN r.demonstrable = 'unknown' THEN 'yes' ELSE r.demonstrable END
-			  FROM demo_event_requirements dr
-			 WHERE dr.demo_event_id = $2 AND dr.poc_id = $1 AND r.id = dr.requirement_id`,
-			pocID, demoID); err != nil {
-			return DemoEvent{}, fmt.Errorf("stamp demonstrated requirements: %w", err)
+			  FROM meeting_requirements mr
+			  JOIN meetings m ON m.id = mr.meeting_id AND m.kind = 'demo'
+			 WHERE mr.meeting_id = $2 AND mr.poc_id = $1 AND r.id = mr.requirement_id`,
+			pocID, meetingID); err != nil {
+			return Meeting{}, fmt.Errorf("stamp demonstrated requirements: %w", err)
 		}
 	}
 
 	if err := tx.Commit(); err != nil {
-		return DemoEvent{}, err
+		return Meeting{}, err
 	}
-	return s.GetDemo(ctx, u, pocID, demoID)
+	return s.GetMeeting(ctx, u, pocID, meetingID)
 }
 
-func (s *Store) DeleteDemo(ctx context.Context, u User, pocID, demoID string) error {
-	return s.deleteScoped(ctx, u, pocID, "demo_events", demoID)
+func (s *Store) DeleteMeeting(ctx context.Context, u User, pocID, meetingID string) error {
+	return s.deleteScoped(ctx, u, pocID, "meetings", meetingID)
+}
+
+// SetAttendees replaces a meeting's roster wholesale, matching how a meeting's
+// requirement links are rewritten.
+func (s *Store) SetAttendees(ctx context.Context, u User, pocID, meetingID string, in []Attendee) (Meeting, error) {
+	if err := s.canEdit(ctx, u, pocID); err != nil {
+		return Meeting{}, err
+	}
+	// Confirms the meeting is in this engagement before writing children.
+	if _, err := s.GetMeeting(ctx, u, pocID, meetingID); err != nil {
+		return Meeting{}, err
+	}
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Meeting{}, err
+	}
+	defer tx.Rollback()
+
+	if _, err := tx.ExecContext(ctx,
+		`DELETE FROM meeting_attendees WHERE poc_id = $1 AND meeting_id = $2`,
+		pocID, meetingID); err != nil {
+		return Meeting{}, fmt.Errorf("clear attendees: %w", err)
+	}
+	for _, a := range in {
+		name := strings.TrimSpace(a.Name)
+		if name == "" {
+			continue
+		}
+		side := a.OrgSide
+		if side == "" {
+			side = "elastic"
+		}
+		if !OneOf(side, ValidOrgSide) {
+			return Meeting{}, fmt.Errorf("org_side must be one of %s", strings.Join(ValidOrgSide, ", "))
+		}
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO meeting_attendees (poc_id, meeting_id, name, email, org_side)
+			 VALUES ($1, $2, $3, $4, $5)`,
+			pocID, meetingID, name, strings.TrimSpace(a.Email), side); err != nil {
+			return Meeting{}, fmt.Errorf("add attendee %s: %w", name, err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return Meeting{}, err
+	}
+	return s.GetMeeting(ctx, u, pocID, meetingID)
 }
 
 // ---------------------------------------------------------------- action items
@@ -365,15 +483,15 @@ func (s *Store) WeeklySyncView(ctx context.Context, u User, pocID string) (Weekl
 	}
 	var w WeeklySync
 
-	demos, err := s.ListDemos(ctx, u, pocID)
+	demos, err := s.ListMeetings(ctx, u, pocID)
 	if err != nil {
 		return WeeklySync{}, err
 	}
 	now := time.Now()
 	weekAhead := now.AddDate(0, 0, 14)
 	weekBehind := now.AddDate(0, 0, -14)
-	w.Upcoming = []DemoEvent{}
-	w.RecentlyDelivered = []DemoEvent{}
+	w.Upcoming = []Meeting{}
+	w.RecentlyDelivered = []Meeting{}
 	for _, d := range demos {
 		switch {
 		case d.Status == "scheduled" && d.ScheduledFor.Valid &&
@@ -403,6 +521,17 @@ func (s *Store) WeeklySyncView(ctx context.Context, u User, pocID string) (Weekl
 			w.OverdueItems = append(w.OverdueItems, a)
 		default:
 			w.OpenItems = append(w.OpenItems, a)
+		}
+	}
+
+	questions, err := s.ListQuestions(ctx, u, pocID)
+	if err != nil {
+		return WeeklySync{}, err
+	}
+	w.UnansweredQuestions = []Question{}
+	for _, q := range questions {
+		if q.Status == "open" {
+			w.UnansweredQuestions = append(w.UnansweredQuestions, q)
 		}
 	}
 

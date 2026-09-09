@@ -81,6 +81,7 @@ func Render(w io.Writer, data store.ReportData, compress bool) error {
 	dc.chronology()
 	dc.requirements()
 	dc.demoLog()
+	dc.questions()
 	dc.openItems()
 	dc.useCases()
 
@@ -466,10 +467,66 @@ func (c *doc) demoLog() {
 				p.MultiCell(bodyW, 4.1, c.tr("   •  "+clip(cap, 110)), "", "L", false)
 			}
 		}
+		if len(d.Attendees) > 0 {
+			p.SetFont("Helvetica", "I", 8)
+			p.MultiCell(bodyW, 4.0,
+				c.tr("Attended by "+clip(strings.Join(d.Attendees, ", "), 160)), "", "L", false)
+		}
 		if len(d.EvidenceFiles) > 0 {
 			p.SetFont("Helvetica", "I", 8)
 			p.MultiCell(bodyW, 4.0, c.tr(fmt.Sprintf("Evidence on file (%d): %s",
 				len(d.EvidenceFiles), clip(strings.Join(d.EvidenceFiles, ", "), 140))), "", "L", false)
+		}
+		p.Ln(3)
+	}
+}
+
+// questions renders the answered ones as content. The unanswered ones are a
+// gap, so they belong under "Open items and gaps" instead and are listed there.
+func (c *doc) questions() {
+	var answered []store.ReportQuestion
+	for _, q := range c.d.Questions {
+		if q.Status == "answered" && q.Answer != "" {
+			answered = append(answered, q)
+		}
+	}
+	if len(answered) == 0 {
+		return
+	}
+
+	c.blockStart(50)
+	c.h2("Questions and answers")
+	p := c.pdf
+
+	for _, q := range answered {
+		c.rowGuard(16)
+		p.SetFont("Helvetica", "B", 9.5)
+		c.setText(ink)
+		p.MultiCell(bodyW, 4.8, c.tr(clip(q.Question, 200)), "", "L", false)
+
+		if q.Context != "" {
+			p.SetFont("Helvetica", "I", 8.5)
+			c.setText(inkSoft)
+			p.MultiCell(bodyW, 4.1, c.tr(clip(q.Context, 300)), "", "L", false)
+		}
+
+		p.SetFont("Helvetica", "", 8.5)
+		c.setText(inkSoft)
+		p.MultiCell(bodyW, 4.3, c.tr(clip(q.Answer, 600)), "", "L", false)
+
+		attribution := ""
+		if q.AnsweredBy != "" {
+			attribution = "Answered by " + q.AnsweredBy
+		}
+		if q.AnsweredAt.Valid {
+			if attribution == "" {
+				attribution = "Answered"
+			}
+			attribution += " on " + q.AnsweredAt.Time.Format("2 January 2006")
+		}
+		if attribution != "" {
+			p.SetFont("Helvetica", "I", 8)
+			p.MultiCell(bodyW, 4.0, c.tr(attribution), "", "L", false)
 		}
 		p.Ln(3)
 	}
@@ -486,7 +543,14 @@ func (c *doc) openItems() {
 			}
 		}
 	}
-	if len(unconfirmed) == 0 && len(c.d.OpenItems) == 0 && len(c.d.DoneItems) == 0 {
+	var unanswered []store.ReportQuestion
+	for _, q := range c.d.Questions {
+		if q.Status != "answered" || q.Answer == "" {
+			unanswered = append(unanswered, q)
+		}
+	}
+	if len(unconfirmed) == 0 && len(c.d.OpenItems) == 0 && len(c.d.DoneItems) == 0 &&
+		len(unanswered) == 0 {
 		return
 	}
 
@@ -510,6 +574,27 @@ func (c *doc) openItems() {
 				state = "not accepted"
 			}
 			p.MultiCell(bodyW, 4.3, c.tr("   •  "+clip(r.Capability, 90)+"  ("+state+")"), "", "L", false)
+		}
+		p.Ln(3)
+	}
+
+	if len(unanswered) > 0 {
+		p.SetFont("Helvetica", "B", 9.5)
+		c.setText(ink)
+		p.CellFormat(0, 6, c.tr("Questions still open"), "", 1, "L", false, 0, "")
+		p.SetFont("Helvetica", "", 8.5)
+		c.setText(inkSoft)
+		for _, q := range unanswered {
+			c.rowGuard(6)
+			who := "Elastic"
+			if q.OwnerSide == "customer" {
+				who = c.d.POC.CustomerName
+			}
+			line := "   •  " + clip(q.Question, 90) + "  —  " + who + " to answer"
+			if q.DueOn.Valid {
+				line += ", due " + q.DueOn.Time.Format("2 Jan 2006")
+			}
+			p.MultiCell(bodyW, 4.3, c.tr(line), "", "L", false)
 		}
 		p.Ln(3)
 	}

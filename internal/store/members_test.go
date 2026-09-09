@@ -105,10 +105,10 @@ func TestDeletePOC(t *testing.T) {
 	}, strings.NewReader("data")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.CreateDemo(ctx, op, poc.ID, "Kickoff"); err != nil {
+	if _, err := s.CreateMeeting(ctx, op, poc.ID, "Kickoff", "demo"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.AddComment(ctx, cust, poc.ID, req.ID, "note"); err != nil {
+	if _, err := s.AddComment(ctx, cust, poc.ID, req.ID, "", "note"); err != nil {
 		t.Fatal(err)
 	}
 

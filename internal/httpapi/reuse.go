@@ -131,6 +131,7 @@ func (a *API) addToCatalog(w http.ResponseWriter, r *http.Request) {
 		Kind          string `json:"kind"`
 		RequirementID string `json:"requirement_id"`
 		UseCaseID     string `json:"use_case_id"`
+		QuestionID    string `json:"question_id"`
 	}
 	if err := decode(r, &req); err != nil {
 		writeErr(w, http.StatusBadRequest, errBadInput.Error())
@@ -145,10 +146,12 @@ func (a *API) addToCatalog(w http.ResponseWriter, r *http.Request) {
 	switch req.Kind {
 	case "use_case":
 		c, err = a.store.AddUseCaseToCatalog(r.Context(), u, pocID, req.UseCaseID)
+	case "question":
+		c, err = a.store.AddQuestionToCatalog(r.Context(), u, pocID, req.QuestionID)
 	case "requirement", "":
 		c, err = a.store.AddRequirementToCatalog(r.Context(), u, pocID, req.RequirementID)
 	default:
-		writeErr(w, http.StatusBadRequest, "kind must be requirement or use_case")
+		writeErr(w, http.StatusBadRequest, "kind must be requirement, use_case, or question")
 		return
 	}
 	if err != nil {

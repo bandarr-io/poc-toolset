@@ -23,6 +23,7 @@ func (a *API) portfolio(w http.ResponseWriter, r *http.Request) {
 		m["verdict"] = p.Verdict
 		m["blocked"] = p.Blocked
 		m["overdue"] = p.Overdue
+		m["open_questions"] = p.OpenQuestions
 		if p.NextDemo.Valid {
 			m["next_demo"] = p.NextDemo.Time
 		} else {

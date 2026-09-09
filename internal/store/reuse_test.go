@@ -52,13 +52,13 @@ func buildRichPOC(t *testing.T) (*store.Store, testCtx, store.User, store.User, 
 		t.Fatal(err)
 	}
 	// Engagement history that must not travel.
-	if _, err := s.CreateDemo(ctx, op, poc.ID, "Kickoff"); err != nil {
+	if _, err := s.CreateMeeting(ctx, op, poc.ID, "Kickoff", "demo"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.CreateActionItem(ctx, op, poc.ID, "Open the firewall"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.AddComment(ctx, cust, poc.ID, r.ID, "Looks good to us."); err != nil {
+	if _, err := s.AddComment(ctx, cust, poc.ID, r.ID, "", "Looks good to us."); err != nil {
 		t.Fatal(err)
 	}
 	return s, ctx, op, cust, poc, r
@@ -119,9 +119,9 @@ func TestClonePOC(t *testing.T) {
 	})
 
 	t.Run("engagement history does not travel", func(t *testing.T) {
-		demos, _ := s.ListDemos(ctx, op, clone.ID)
+		demos, _ := s.ListMeetings(ctx, op, clone.ID)
 		items, _ := s.ListActionItems(ctx, op, clone.ID)
-		comments, _ := s.ListComments(ctx, op, clone.ID, "")
+		comments, _ := s.ListComments(ctx, op, clone.ID, "", "")
 		if len(demos) != 0 || len(items) != 0 || len(comments) != 0 {
 			t.Fatalf("history travelled: demos=%d items=%d comments=%d", len(demos), len(items), len(comments))
 		}

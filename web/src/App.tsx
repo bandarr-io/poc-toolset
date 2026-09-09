@@ -33,6 +33,7 @@ const STAFF_TAB_GROUPS: [string, [Tab, string, IconName][]][] = [
   ]],
   ["Run", [
     ["timeline", "Schedule", "timeline"],
+    ["questions", "Questions", "questions"],
     ["sync", "Sync", "sync"],
   ]],
   ["Prove", [
@@ -44,6 +45,7 @@ const STAFF_TABS: [Tab, string, IconName][] = STAFF_TAB_GROUPS.flatMap(([, t]) =
 const CUSTOMER_TABS: [Tab, string, IconName][] = [
   ["scorecard", "Scorecard", "scorecard"], ["sync", "Sync", "sync"],
   ["requirements", "Requirements", "requirements"],
+  ["questions", "Questions", "questions"],
   ["timeline", "Schedule", "timeline"],
   ["usecases", "Use cases", "usecases"],
 ];

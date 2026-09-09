@@ -46,9 +46,24 @@ func sample() store.ReportData {
 			Title: "Attack Discovery walkthrough", DeliveredOn: shown,
 			Notes:        "Generated four related alerts.",
 			Requirements: []string{"Fast enterprise search, low query latency"},
+			Attendees:    []string{"Daniel Barr", "Priya Raman"},
 		}},
 		OpenItems: []store.ActionItem{
 			{Title: "Open firewall for the agent", OwnerSide: "customer", OwnerName: "Priya", Status: "blocked"},
+		},
+		Questions: []store.ReportQuestion{
+			{
+				Question: "What is the log retention requirement?",
+				Context:  "Sizing depends on it.",
+				Answer:   "Ninety days hot, one year frozen.",
+				Status:   "answered", OwnerSide: "customer",
+				AnsweredBy: "Priya (Leidos NOC)", AnsweredAt: shown,
+			},
+			{
+				Question:  "Who owns the ServiceNow change approval?",
+				Status:    "open",
+				OwnerSide: "customer",
+			},
 		},
 		UseCases: []store.ReportUseCase{{
 			UseCase: store.UseCase{Ref: "4.5", Name: "CSIRT", ElasticFeatureAlignment: "Attack Discovery groups alerts."},
@@ -106,6 +121,10 @@ func TestReportContainsTheThingsThatMatter(t *testing.T) {
 		"Open items and gaps",                   // gaps are reported, not hidden
 		"not accepted",                          // a rejection is stated plainly
 		"Exercises 2 requirements, 1 confirmed", // use case tied to its score
+		"Questions and answers",                 // answered questions are content
+		"Ninety days hot",                       // ...and the answer itself is rendered
+		"Questions still open",                  // unanswered ones are a gap
+		"Priya Raman",                           // who was in the room, by name
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("report is missing %q", want)

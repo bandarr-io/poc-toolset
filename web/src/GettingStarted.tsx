@@ -22,7 +22,9 @@ export function GettingStarted({ pocId, sections, requirements }: {
   useEffect(() => {
     Promise.all([
       api.listUseCases(pocId).then((u) => setUseCases(u.length)).catch(() => {}),
-      api.listDemos(pocId).then((d) => setDemos(d.length)).catch(() => {}),
+      api.listMeetings(pocId)
+        .then((ms) => setDemos(ms.filter((m) => m.kind === "demo").length))
+        .catch(() => {}),
       api.listMembers(pocId)
         .then((m) => setCustomers(m.filter((x) => x.role === "customer_user").length))
         .catch(() => {}),

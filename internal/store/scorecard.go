@@ -156,18 +156,23 @@ func (s *Store) teamScores(ctx context.Context, pocID string) ([]TeamScore, erro
 
 // ---------------------------------------------------------------- comments
 
-// ListComments returns the thread for one requirement, or the whole engagement
-// when requirementID is empty. Everyone who can see the POC sees every comment.
-func (s *Store) ListComments(ctx context.Context, u User, pocID, requirementID string) ([]Comment, error) {
+// ListComments returns the thread for one requirement or one question, or the
+// whole engagement when both are empty. Everyone who can see the POC sees
+// every comment.
+func (s *Store) ListComments(ctx context.Context, u User, pocID, requirementID, questionID string) ([]Comment, error) {
 	if err := s.canRead(ctx, u, pocID); err != nil {
 		return nil, err
 	}
-	q := `SELECT id, poc_id, requirement_id, author_id, author_email, author_name, body, created_at
+	q := `SELECT id, poc_id, requirement_id, question_id, author_id, author_email, author_name, body, created_at
 	        FROM comments WHERE poc_id = $1`
 	args := []any{pocID}
 	if requirementID != "" {
-		q += ` AND requirement_id = $2`
 		args = append(args, requirementID)
+		q += fmt.Sprintf(" AND requirement_id = $%d", len(args))
+	}
+	if questionID != "" {
+		args = append(args, questionID)
+		q += fmt.Sprintf(" AND question_id = $%d", len(args))
 	}
 	q += ` ORDER BY created_at`
 
@@ -180,7 +185,7 @@ func (s *Store) ListComments(ctx context.Context, u User, pocID, requirementID s
 	out := []Comment{}
 	for rows.Next() {
 		var c Comment
-		if err := rows.Scan(&c.ID, &c.POCID, &c.RequirementID, &c.AuthorID,
+		if err := rows.Scan(&c.ID, &c.POCID, &c.RequirementID, &c.QuestionID, &c.AuthorID,
 			&c.AuthorEmail, &c.AuthorName, &c.Body, &c.CreatedAt); err != nil {
 			return nil, err
 		}
@@ -191,7 +196,7 @@ func (s *Store) ListComments(ctx context.Context, u User, pocID, requirementID s
 
 // AddComment posts to the thread. Customers may comment -- it is one of the two
 // things they can do besides read.
-func (s *Store) AddComment(ctx context.Context, u User, pocID, requirementID, body string) (Comment, error) {
+func (s *Store) AddComment(ctx context.Context, u User, pocID, requirementID, questionID, body string) (Comment, error) {
 	if err := s.canRead(ctx, u, pocID); err != nil {
 		return Comment{}, err
 	}
@@ -206,9 +211,15 @@ func (s *Store) AddComment(ctx context.Context, u User, pocID, requirementID, bo
 		return Comment{}, fmt.Errorf("a comment cannot be longer than 10000 characters")
 	}
 
-	var req any
+	if requirementID != "" && questionID != "" {
+		return Comment{}, fmt.Errorf("comment on a requirement or a question, not both")
+	}
+	var req, question any
 	if requirementID != "" {
 		req = requirementID
+	}
+	if questionID != "" {
+		question = questionID
 	}
 	name := u.DisplayName
 	if name == "" {
@@ -217,11 +228,11 @@ func (s *Store) AddComment(ctx context.Context, u User, pocID, requirementID, bo
 
 	var c Comment
 	err := s.db.QueryRowContext(ctx,
-		`INSERT INTO comments (poc_id, requirement_id, author_id, author_email, author_name, body)
-		 VALUES ($1, $2, $3, $4, $5, $6)
-		 RETURNING id, poc_id, requirement_id, author_id, author_email, author_name, body, created_at`,
-		pocID, req, u.ID, u.Email, name, body).
-		Scan(&c.ID, &c.POCID, &c.RequirementID, &c.AuthorID, &c.AuthorEmail, &c.AuthorName, &c.Body, &c.CreatedAt)
+		`INSERT INTO comments (poc_id, requirement_id, question_id, author_id, author_email, author_name, body)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7)
+		 RETURNING id, poc_id, requirement_id, question_id, author_id, author_email, author_name, body, created_at`,
+		pocID, req, question, u.ID, u.Email, name, body).
+		Scan(&c.ID, &c.POCID, &c.RequirementID, &c.QuestionID, &c.AuthorID, &c.AuthorEmail, &c.AuthorName, &c.Body, &c.CreatedAt)
 	if err != nil {
 		return Comment{}, fmt.Errorf("add comment: %w", err)
 	}

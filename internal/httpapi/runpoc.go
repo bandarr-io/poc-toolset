@@ -6,11 +6,19 @@ import (
 	"github.com/bandarr-io/poc-toolset/internal/store"
 )
 
-func publicDemo(d store.DemoEvent) map[string]any {
+func publicMeeting(d store.Meeting) map[string]any {
+	attendees := make([]map[string]any, 0, len(d.Attendees))
+	for _, at := range d.Attendees {
+		attendees = append(attendees, map[string]any{
+			"id": at.ID, "name": at.Name, "email": at.Email, "org_side": at.OrgSide,
+		})
+	}
 	out := map[string]any{
-		"id": d.ID, "title": d.Title, "duration_mins": d.DurationMins,
-		"status": d.Status, "location": d.Location, "notes": d.Notes,
+		"id": d.ID, "title": d.Title, "kind": d.Kind, "internal_only": d.InternalOnly,
+		"duration_mins": d.DurationMins,
+		"status":        d.Status, "location": d.Location, "notes": d.Notes,
 		"requirement_ids": orEmpty(d.RequirementIDs),
+		"attendees":       attendees,
 	}
 	if d.ScheduledFor.Valid {
 		out["scheduled_for"] = d.ScheduledFor.Time
@@ -21,6 +29,37 @@ func publicDemo(d store.DemoEvent) map[string]any {
 		out["delivered_on"] = d.DeliveredOn.Time.Format("2006-01-02")
 	} else {
 		out["delivered_on"] = nil
+	}
+	return out
+}
+
+// PublicQuestion is the single door elastic_only_notes leaves through on a
+// question, taking the viewer for the same reason PublicRequirement does: the
+// rule lives in one function rather than at every call site.
+func PublicQuestion(viewer store.User, q store.Question) map[string]any {
+	out := map[string]any{
+		"id": q.ID, "question": q.Question, "context": q.Context, "answer": q.Answer,
+		"owner_side": q.OwnerSide, "status": q.Status, "position": q.Position,
+		"answered_by_name": q.AnsweredByName,
+		"updated_at":       q.UpdatedAt,
+	}
+	if q.DueOn.Valid {
+		out["due_on"] = q.DueOn.Time.Format("2006-01-02")
+	} else {
+		out["due_on"] = nil
+	}
+	if q.AnsweredAt.Valid {
+		out["answered_at"] = q.AnsweredAt.Time
+	} else {
+		out["answered_at"] = nil
+	}
+	if q.RequirementID.Valid {
+		out["requirement_id"] = q.RequirementID.String
+	} else {
+		out["requirement_id"] = nil
+	}
+	if viewer.Role.IsElastic() {
+		out["elastic_only_notes"] = q.ElasticOnlyNotes
 	}
 	return out
 }
@@ -44,47 +83,50 @@ func publicAction(a store.ActionItem) map[string]any {
 	return out
 }
 
-// ---------------------------------------------------------------- demos
+// ---------------------------------------------------------------- meetings
 
-func (a *API) listDemos(w http.ResponseWriter, r *http.Request) {
+func (a *API) listMeetings(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFrom(r.Context())
-	ds, err := a.store.ListDemos(r.Context(), u, r.PathValue("id"))
+	ds, err := a.store.ListMeetings(r.Context(), u, r.PathValue("id"))
 	if err != nil {
-		writeStoreErr(w, err, "could not list demos")
+		writeStoreErr(w, err, "could not list meetings")
 		return
 	}
 	out := make([]map[string]any, 0, len(ds))
 	for _, d := range ds {
-		out = append(out, publicDemo(d))
+		out = append(out, publicMeeting(d))
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"demos": out})
+	writeJSON(w, http.StatusOK, map[string]any{"meetings": out})
 }
 
-func (a *API) createDemo(w http.ResponseWriter, r *http.Request) {
+func (a *API) createMeeting(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFrom(r.Context())
 	var req struct {
 		Title string `json:"title"`
+		Kind  string `json:"kind"`
 	}
 	if err := decode(r, &req); err != nil {
 		writeErr(w, http.StatusBadRequest, errBadInput.Error())
 		return
 	}
 	pocID := r.PathValue("id")
-	d, err := a.store.CreateDemo(r.Context(), u, pocID, req.Title)
+	d, err := a.store.CreateMeeting(r.Context(), u, pocID, req.Title, req.Kind)
 	if err != nil {
-		writeStoreErr(w, err, "could not create demo")
+		writeStoreErr(w, err, "could not create meeting")
 		return
 	}
 	a.audit(r.Context(), store.AuditEntry{
-		ActorID: u.ID, ActorEmail: u.Email, POCID: pocID, Action: "demo.create",
-		EntityType: "demo", EntityID: d.ID,
-		Detail: map[string]any{"title": d.Title}, IP: a.clientIP(r),
+		ActorID: u.ID, ActorEmail: u.Email, POCID: pocID, Action: "meeting.create",
+		EntityType: "meeting", EntityID: d.ID,
+		Detail: map[string]any{"title": d.Title, "kind": d.Kind}, IP: a.clientIP(r),
 	})
-	writeJSON(w, http.StatusCreated, publicDemo(d))
+	writeJSON(w, http.StatusCreated, publicMeeting(d))
 }
 
-type patchDemoReq struct {
+type patchMeetingReq struct {
 	Title          *string   `json:"title"`
+	Kind           *string   `json:"kind"`
+	InternalOnly   *bool     `json:"internal_only"`
 	ScheduledFor   *string   `json:"scheduled_for"`
 	DurationMins   *int      `json:"duration_mins"`
 	Status         *string   `json:"status"`
@@ -93,34 +135,37 @@ type patchDemoReq struct {
 	RequirementIDs *[]string `json:"requirement_ids"`
 }
 
-func (a *API) patchDemo(w http.ResponseWriter, r *http.Request) {
+func (a *API) patchMeeting(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFrom(r.Context())
-	var req patchDemoReq
+	var req patchMeetingReq
 	if err := decode(r, &req); err != nil {
 		writeErr(w, http.StatusBadRequest, errBadInput.Error())
 		return
 	}
 	pocID := r.PathValue("id")
-	d, err := a.store.UpdateDemo(r.Context(), u, pocID, r.PathValue("demoID"), store.DemoInput{
-		Title: req.Title, ScheduledFor: req.ScheduledFor, DurationMins: req.DurationMins,
+	d, err := a.store.UpdateMeeting(r.Context(), u, pocID, r.PathValue("meetingID"), store.MeetingInput{
+		Title: req.Title, Kind: req.Kind, InternalOnly: req.InternalOnly,
+		ScheduledFor: req.ScheduledFor, DurationMins: req.DurationMins,
 		Status: req.Status, Location: req.Location, Notes: req.Notes,
 		RequirementIDs: req.RequirementIDs,
 	})
 	if err != nil {
-		writeStoreErr(w, err, "could not update demo")
+		writeStoreErr(w, err, "could not update meeting")
 		return
 	}
-	action := "demo.update"
-	if req.Status != nil && *req.Status == "delivered" {
-		// Worth its own audit line: this is what moves the scorecard.
+	// Only a delivered demo moves the scorecard, so only that combination
+	// earns the distinct audit action and the per-requirement lines.
+	delivered := req.Status != nil && *req.Status == "delivered" && d.Kind == "demo"
+	action := "meeting.update"
+	if delivered {
 		action = "demo.delivered"
 	}
 	a.audit(r.Context(), store.AuditEntry{
 		ActorID: u.ID, ActorEmail: u.Email, POCID: pocID, Action: action,
-		EntityType: "demo", EntityID: d.ID,
-		Detail: map[string]any{"requirements": len(d.RequirementIDs)}, IP: a.clientIP(r),
+		EntityType: "meeting", EntityID: d.ID,
+		Detail: map[string]any{"requirements": len(d.RequirementIDs), "kind": d.Kind}, IP: a.clientIP(r),
 	})
-	if action == "demo.delivered" {
+	if delivered {
 		// One line per covered requirement, so each requirement's own history
 		// shows how its demonstrated_on came to be -- delivery is the main
 		// path that stamps it, and it must not be invisible there.
@@ -132,11 +177,148 @@ func (a *API) patchDemo(w http.ResponseWriter, r *http.Request) {
 			})
 		}
 	}
-	writeJSON(w, http.StatusOK, publicDemo(d))
+	writeJSON(w, http.StatusOK, publicMeeting(d))
 }
 
-func (a *API) deleteDemo(w http.ResponseWriter, r *http.Request) {
-	a.deleteThing(w, r, "demo", r.PathValue("demoID"), a.store.DeleteDemo)
+func (a *API) deleteMeeting(w http.ResponseWriter, r *http.Request) {
+	a.deleteThing(w, r, "meeting", r.PathValue("meetingID"), a.store.DeleteMeeting)
+}
+
+func (a *API) putAttendees(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFrom(r.Context())
+	var req struct {
+		Attendees []struct {
+			Name    string `json:"name"`
+			Email   string `json:"email"`
+			OrgSide string `json:"org_side"`
+		} `json:"attendees"`
+	}
+	if err := decode(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, errBadInput.Error())
+		return
+	}
+	in := make([]store.Attendee, 0, len(req.Attendees))
+	for _, at := range req.Attendees {
+		in = append(in, store.Attendee{Name: at.Name, Email: at.Email, OrgSide: at.OrgSide})
+	}
+	pocID := r.PathValue("id")
+	d, err := a.store.SetAttendees(r.Context(), u, pocID, r.PathValue("meetingID"), in)
+	if err != nil {
+		writeStoreErr(w, err, "could not set attendees")
+		return
+	}
+	a.audit(r.Context(), store.AuditEntry{
+		ActorID: u.ID, ActorEmail: u.Email, POCID: pocID, Action: "meeting.attendees",
+		EntityType: "meeting", EntityID: d.ID,
+		Detail: map[string]any{"count": len(d.Attendees)}, IP: a.clientIP(r),
+	})
+	writeJSON(w, http.StatusOK, publicMeeting(d))
+}
+
+// ---------------------------------------------------------------- questions
+
+func (a *API) listQuestions(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFrom(r.Context())
+	qs, err := a.store.ListQuestions(r.Context(), u, r.PathValue("id"))
+	if err != nil {
+		writeStoreErr(w, err, "could not list questions")
+		return
+	}
+	out := make([]map[string]any, 0, len(qs))
+	for _, q := range qs {
+		out = append(out, PublicQuestion(u, q))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"questions": out})
+}
+
+func (a *API) createQuestion(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFrom(r.Context())
+	var req struct {
+		Question string `json:"question"`
+	}
+	if err := decode(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, errBadInput.Error())
+		return
+	}
+	pocID := r.PathValue("id")
+	q, err := a.store.CreateQuestion(r.Context(), u, pocID, req.Question)
+	if err != nil {
+		writeStoreErr(w, err, "could not create question")
+		return
+	}
+	a.audit(r.Context(), store.AuditEntry{
+		ActorID: u.ID, ActorEmail: u.Email, POCID: pocID, Action: "question.create",
+		EntityType: "question", EntityID: q.ID,
+		Detail: map[string]any{"question": q.Question}, IP: a.clientIP(r),
+	})
+	writeJSON(w, http.StatusCreated, PublicQuestion(u, q))
+}
+
+type patchQuestionReq struct {
+	Question         *string `json:"question"`
+	Context          *string `json:"context"`
+	Answer           *string `json:"answer"`
+	ElasticOnlyNotes *string `json:"elastic_only_notes"`
+	OwnerSide        *string `json:"owner_side"`
+	Status           *string `json:"status"`
+	DueOn            *string `json:"due_on"`
+	RequirementID    *string `json:"requirement_id"`
+	Position         *int    `json:"position"`
+}
+
+func (a *API) patchQuestion(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFrom(r.Context())
+	var req patchQuestionReq
+	if err := decode(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, errBadInput.Error())
+		return
+	}
+	pocID := r.PathValue("id")
+	q, err := a.store.UpdateQuestion(r.Context(), u, pocID, r.PathValue("questionID"), store.QuestionInput{
+		Question: req.Question, Context: req.Context, Answer: req.Answer,
+		ElasticOnlyNotes: req.ElasticOnlyNotes, OwnerSide: req.OwnerSide, Status: req.Status,
+		DueOn: req.DueOn, RequirementID: req.RequirementID, Position: req.Position,
+	})
+	if err != nil {
+		writeStoreErr(w, err, "could not update question")
+		return
+	}
+	a.audit(r.Context(), store.AuditEntry{
+		ActorID: u.ID, ActorEmail: u.Email, POCID: pocID, Action: "question.update",
+		EntityType: "question", EntityID: q.ID,
+		Detail: map[string]any{"status": q.Status}, IP: a.clientIP(r),
+	})
+	writeJSON(w, http.StatusOK, PublicQuestion(u, q))
+}
+
+// answerQuestion is the path a customer may take: it reaches the answer and
+// the status, never the question itself.
+func (a *API) answerQuestion(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFrom(r.Context())
+	var req struct {
+		Answer string `json:"answer"`
+		Status string `json:"status"`
+	}
+	if err := decode(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, errBadInput.Error())
+		return
+	}
+	pocID := r.PathValue("id")
+	q, err := a.store.AnswerQuestion(r.Context(), u, pocID, r.PathValue("questionID"), req.Answer, req.Status)
+	if err != nil {
+		writeStoreErr(w, err, "could not answer the question")
+		return
+	}
+	a.audit(r.Context(), store.AuditEntry{
+		ActorID: u.ID, ActorEmail: u.Email, POCID: pocID, Action: "question.answer",
+		EntityType: "question", EntityID: q.ID,
+		Detail: map[string]any{"status": q.Status}, IP: a.clientIP(r),
+	})
+	writeJSON(w, http.StatusOK, PublicQuestion(u, q))
+}
+
+func (a *API) deleteQuestion(w http.ResponseWriter, r *http.Request) {
+	a.deleteThing(w, r, "question", r.PathValue("questionID"), a.store.DeleteQuestion)
 }
 
 // ---------------------------------------------------------------- action items
@@ -224,10 +406,10 @@ func (a *API) weeklySync(w http.ResponseWriter, r *http.Request) {
 		writeStoreErr(w, err, "could not build the sync view")
 		return
 	}
-	demos := func(ds []store.DemoEvent) []map[string]any {
+	demos := func(ds []store.Meeting) []map[string]any {
 		out := make([]map[string]any, 0, len(ds))
 		for _, d := range ds {
-			out = append(out, publicDemo(d))
+			out = append(out, publicMeeting(d))
 		}
 		return out
 	}
@@ -242,6 +424,10 @@ func (a *API) weeklySync(w http.ResponseWriter, r *http.Request) {
 	for _, req := range sync.AwaitingConfirmation {
 		awaiting = append(awaiting, PublicRequirement(u, req))
 	}
+	unanswered := make([]map[string]any, 0, len(sync.UnansweredQuestions))
+	for _, q := range sync.UnansweredQuestions {
+		unanswered = append(unanswered, PublicQuestion(u, q))
+	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"upcoming_demos":        demos(sync.Upcoming),
@@ -249,6 +435,7 @@ func (a *API) weeklySync(w http.ResponseWriter, r *http.Request) {
 		"overdue_items":         actions(sync.OverdueItems),
 		"open_items":            actions(sync.OpenItems),
 		"blocked_items":         actions(sync.BlockedItems),
+		"unanswered_questions":  unanswered,
 		"awaiting_confirmation": awaiting,
 	})
 }

@@ -4,11 +4,11 @@ import { api, type SearchHit } from "./api";
 /** Which tab a hit lands on. */
 const KIND_TAB: Record<SearchHit["kind"], string> = {
   poc: "scorecard", requirement: "requirements", use_case: "usecases",
-  demo: "run", action: "run",
+  meeting: "timeline", question: "questions", action: "timeline",
 };
 const KIND_LABEL: Record<SearchHit["kind"], string> = {
   poc: "Engagement", requirement: "Requirement", use_case: "Use case",
-  demo: "Demo", action: "Action",
+  meeting: "Meeting", question: "Question", action: "Action",
 };
 
 /**

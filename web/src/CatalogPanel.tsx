@@ -10,6 +10,12 @@ import { api, LABEL, type CatalogEntry, type Section } from "./api";
  * Entries rank by how often they have actually been reused, which is a better
  * signal of quality than whoever curated them most recently.
  */
+const CATALOG_KIND_LABEL: Record<CatalogEntry["kind"], string> = {
+  requirement: "Requirement",
+  use_case: "Use case",
+  question: "Question",
+};
+
 export default function CatalogPanel({
   pocId, sections, onInserted,
 }: { pocId: string; sections: Section[]; onInserted: () => void }) {
@@ -61,6 +67,7 @@ export default function CatalogPanel({
           <option value="">Everything</option>
           <option value="requirement">Requirements</option>
           <option value="use_case">Use cases</option>
+          <option value="question">Questions</option>
         </select>
       </div>
 
@@ -103,7 +110,7 @@ function CatalogCard({
   return (
     <div className="card">
       <div className="row" style={{ flexWrap: "wrap" }}>
-        <span className="pill">{entry.kind === "use_case" ? "Use case" : "Requirement"}</span>
+        <span className="pill">{CATALOG_KIND_LABEL[entry.kind]}</span>
         <strong className="grow">{entry.title}</strong>
         {entry.kind === "requirement" && entry.fit !== "unknown" && (
           <span className="pill ok">{LABEL[entry.fit]}</span>

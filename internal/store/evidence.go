@@ -18,7 +18,8 @@ type Evidence struct {
 	ID             string
 	POCID          string
 	RequirementID  sql.NullString
-	DemoEventID    sql.NullString
+	MeetingID      sql.NullString
+	QuestionID     sql.NullString
 	Filename       string
 	ContentType    string
 	Bytes          int64
@@ -33,15 +34,16 @@ type EvidenceInput struct {
 	ContentType   string
 	Size          int64
 	RequirementID string
-	DemoEventID   string
+	MeetingID     string
+	QuestionID    string
 }
 
-const evidenceColumns = `id, poc_id, requirement_id, demo_event_id, filename,
+const evidenceColumns = `id, poc_id, requirement_id, meeting_id, question_id, filename,
        content_type, bytes, object_key, sha256, uploaded_by_name, created_at`
 
 func scanEvidence(sc interface{ Scan(...any) error }) (Evidence, error) {
 	var e Evidence
-	err := sc.Scan(&e.ID, &e.POCID, &e.RequirementID, &e.DemoEventID, &e.Filename,
+	err := sc.Scan(&e.ID, &e.POCID, &e.RequirementID, &e.MeetingID, &e.QuestionID, &e.Filename,
 		&e.ContentType, &e.Bytes, &e.ObjectKey, &e.SHA256, &e.UploadedByName, &e.CreatedAt)
 	return e, err
 }
@@ -56,19 +58,28 @@ func (s *Store) CreateEvidence(ctx context.Context, u User, bs blob.Store, pocID
 	if strings.TrimSpace(in.Filename) == "" {
 		return Evidence{}, fmt.Errorf("a filename is required")
 	}
-	if in.RequirementID != "" && in.DemoEventID != "" {
-		return Evidence{}, fmt.Errorf("attach to a requirement or a demo, not both")
+	parents := 0
+	for _, id := range []string{in.RequirementID, in.MeetingID, in.QuestionID} {
+		if id != "" {
+			parents++
+		}
+	}
+	if parents > 1 {
+		return Evidence{}, fmt.Errorf("attach to a requirement, a meeting, or a question -- not several")
 	}
 	name := u.DisplayName
 	if name == "" {
 		name = u.Email
 	}
-	var reqID, demoID any
+	var reqID, demoID, questionID any
 	if in.RequirementID != "" {
 		reqID = in.RequirementID
 	}
-	if in.DemoEventID != "" {
-		demoID = in.DemoEventID
+	if in.MeetingID != "" {
+		demoID = in.MeetingID
+	}
+	if in.QuestionID != "" {
+		questionID = in.QuestionID
 	}
 
 	// The object key is generated here rather than in SQL: reusing $1 as both a
@@ -81,13 +92,13 @@ func (s *Store) CreateEvidence(ctx context.Context, u User, bs blob.Store, pocID
 
 	var e Evidence
 	err := s.db.QueryRowContext(ctx, `
-		INSERT INTO evidence (poc_id, requirement_id, demo_event_id, filename,
+		INSERT INTO evidence (poc_id, requirement_id, meeting_id, question_id, filename,
 		                      content_type, bytes, object_key, uploaded_by, uploaded_by_name)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 		RETURNING `+evidenceColumns,
-		pocID, reqID, demoID, strings.TrimSpace(in.Filename),
+		pocID, reqID, demoID, questionID, strings.TrimSpace(in.Filename),
 		in.ContentType, in.Size, objectKey, u.ID, name).Scan(
-		&e.ID, &e.POCID, &e.RequirementID, &e.DemoEventID, &e.Filename,
+		&e.ID, &e.POCID, &e.RequirementID, &e.MeetingID, &e.QuestionID, &e.Filename,
 		&e.ContentType, &e.Bytes, &e.ObjectKey, &e.SHA256, &e.UploadedByName, &e.CreatedAt)
 	if err != nil {
 		return Evidence{}, fmt.Errorf("create evidence: %w", err)
@@ -105,7 +116,7 @@ func (s *Store) CreateEvidence(ctx context.Context, u User, bs blob.Store, pocID
 
 // ListEvidence returns metadata for an engagement, optionally narrowed to one
 // requirement or demo. Everyone on the engagement may look.
-func (s *Store) ListEvidence(ctx context.Context, u User, pocID, requirementID, demoID string) ([]Evidence, error) {
+func (s *Store) ListEvidence(ctx context.Context, u User, pocID, requirementID, demoID, questionID string) ([]Evidence, error) {
 	if err := s.canRead(ctx, u, pocID); err != nil {
 		return nil, err
 	}
@@ -117,7 +128,11 @@ func (s *Store) ListEvidence(ctx context.Context, u User, pocID, requirementID, 
 	}
 	if demoID != "" {
 		args = append(args, demoID)
-		q += fmt.Sprintf(" AND demo_event_id = $%d", len(args))
+		q += fmt.Sprintf(" AND meeting_id = $%d", len(args))
+	}
+	if questionID != "" {
+		args = append(args, questionID)
+		q += fmt.Sprintf(" AND question_id = $%d", len(args))
 	}
 	q += ` ORDER BY created_at DESC`
 

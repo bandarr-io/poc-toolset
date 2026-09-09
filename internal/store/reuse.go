@@ -141,6 +141,19 @@ func (s *Store) clonePOC(ctx context.Context, u User, sourceID, customerName, sl
 		return POC{}, fmt.Errorf("copy use case links: %w", err)
 	}
 
+	// The question is shape -- "the things we always need to find out" -- so it
+	// travels. The answer is one customer's situation, so it does not, and the
+	// copy starts open with no attribution. Internal notes never travel, the
+	// same rule requirements follow. Meetings are engagement facts and are not
+	// copied at all, like demos.
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO open_questions (poc_id, question, context, owner_side, position, created_by)
+		SELECT $2, question, context, owner_side, position, $3
+		  FROM open_questions WHERE poc_id = $1`,
+		sourceID, newID, u.ID); err != nil {
+		return POC{}, fmt.Errorf("copy questions: %w", err)
+	}
+
 	if err := tx.Commit(); err != nil {
 		return POC{}, err
 	}
@@ -178,7 +191,7 @@ func (s *Store) ListCatalog(ctx context.Context, u User, kind string) ([]Catalog
 	args := []any{}
 	if kind != "" {
 		if !OneOf(kind, ValidCatalogKind) {
-			return nil, fmt.Errorf("kind must be requirement or use_case")
+			return nil, fmt.Errorf("kind must be one of %s", strings.Join(ValidCatalogKind, ", "))
 		}
 		q += ` WHERE kind = $1`
 		args = append(args, kind)
@@ -271,8 +284,40 @@ func (s *Store) AddUseCaseToCatalog(ctx context.Context, u User, pocID, ucID str
 	return c, nil
 }
 
+// AddQuestionToCatalog promotes a question into the shared library. The
+// question and its context travel; the answer does not, and neither do the
+// internal notes. Both describe one customer's situation, and a recycled
+// answer is worse than no answer -- it looks researched and is not.
+func (s *Store) AddQuestionToCatalog(ctx context.Context, u User, pocID, questionID string) (CatalogEntry, error) {
+	if err := catalogGuard(u); err != nil {
+		return CatalogEntry{}, err
+	}
+	q, err := s.GetQuestion(ctx, u, pocID, questionID)
+	if err != nil {
+		return CatalogEntry{}, err
+	}
+
+	name := u.DisplayName
+	if name == "" {
+		name = u.Email
+	}
+	// section_hint carries the owing side, the one piece of shape a question
+	// has that a requirement does not.
+	c, err := scanCatalog(s.db.QueryRowContext(ctx, `
+		INSERT INTO catalog_entries
+		    (kind, title, description, section_hint, source_poc_id, added_by, added_by_name)
+		VALUES ('question', $1, $2, $3, $4, $5, $6)
+		RETURNING id, kind, title, description, demo_plan, fit, section_hint,
+		          source_poc_id, added_by_name, times_used, created_at`,
+		q.Question, q.Context, q.OwnerSide, pocID, u.ID, name))
+	if err != nil {
+		return CatalogEntry{}, fmt.Errorf("add question to catalog: %w", err)
+	}
+	return c, nil
+}
+
 // InsertFromCatalog copies a catalog entry into an engagement. Requirements need
-// a target section; use cases do not.
+// a target section; use cases and questions do not.
 func (s *Store) InsertFromCatalog(ctx context.Context, u User, pocID, entryID, sectionID string) error {
 	if err := catalogGuard(u); err != nil {
 		return err
@@ -309,6 +354,18 @@ func (s *Store) InsertFromCatalog(ctx context.Context, u User, pocID, entryID, s
 			        coalesce((SELECT max(position) + 1 FROM use_cases WHERE poc_id = $1), 0))`,
 			pocID, c.Title, c.Description, c.DemoPlan); err != nil {
 			return fmt.Errorf("insert use case from catalog: %w", err)
+		}
+	case "question":
+		side := c.SectionHint
+		if !OneOf(side, ValidOwnerSide) {
+			side = "customer"
+		}
+		if _, err := s.db.ExecContext(ctx, `
+			INSERT INTO open_questions (poc_id, question, context, owner_side, position, created_by)
+			VALUES ($1, $2, $3, $4,
+			        coalesce((SELECT max(position) + 1 FROM open_questions WHERE poc_id = $1), 0), $5)`,
+			pocID, c.Title, richtext.Sanitize(c.Description), side, u.ID); err != nil {
+			return fmt.Errorf("insert question from catalog: %w", err)
 		}
 	default:
 		return fmt.Errorf("unknown catalog kind %q", c.Kind)

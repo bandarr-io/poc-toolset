@@ -110,8 +110,9 @@ const briefSystem = `You are an Elastic Solutions Architect's analyst. From the
 engagement facts given, write a BLUF-style risk brief: 2-4 short paragraphs of
 plain prose. Open with the single most important sentence -- the overall state
 and the one thing to do next. Then the risks in order of severity: aging
-unconfirmed work, stalled demos, blockers and who owes them, key-requirement
-gaps. Be specific (name requirements and counts), be honest about bad news,
+unconfirmed work, stalled demos, blockers and who owes them, unanswered
+questions holding work up, key-requirement gaps. Be specific (name
+requirements and counts), be honest about bad news,
 and never invent facts not present in the data. No headers, no bullet lists,
 no preamble about being an AI.`
 
@@ -158,11 +159,15 @@ func (a *API) briefFacts(ctx context.Context, u store.User, pocID string) (strin
 	if err != nil {
 		return "", err
 	}
-	demos, err := a.store.ListDemos(ctx, u, pocID)
+	demos, err := a.store.ListMeetings(ctx, u, pocID)
 	if err != nil {
 		return "", err
 	}
 	items, err := a.store.ListActionItems(ctx, u, pocID)
+	if err != nil {
+		return "", err
+	}
+	questions, err := a.store.ListQuestions(ctx, u, pocID)
 	if err != nil {
 		return "", err
 	}
@@ -197,18 +202,40 @@ func (a *API) briefFacts(ctx context.Context, u store.User, pocID string) (strin
 		b.WriteString("- none\n")
 	}
 
-	b.WriteString("Demos:\n")
+	b.WriteString("Meetings (only kind=demo demonstrates requirements):\n")
 	for _, d := range demos {
 		switch {
 		case d.DeliveredOn.Valid:
-			fmt.Fprintf(&b, "- delivered %s: %q covering %d requirements\n", d.DeliveredOn.Time.Format("2006-01-02"), d.Title, len(d.RequirementIDs))
+			fmt.Fprintf(&b, "- %s, held %s: %q covering %d requirements\n", d.Kind, d.DeliveredOn.Time.Format("2006-01-02"), d.Title, len(d.RequirementIDs))
 		case d.ScheduledFor.Valid:
-			fmt.Fprintf(&b, "- scheduled %s: %q covering %d requirements\n", d.ScheduledFor.Time.Format("2006-01-02"), d.Title, len(d.RequirementIDs))
+			fmt.Fprintf(&b, "- %s, scheduled %s: %q covering %d requirements\n", d.Kind, d.ScheduledFor.Time.Format("2006-01-02"), d.Title, len(d.RequirementIDs))
 		default:
-			fmt.Fprintf(&b, "- unscheduled: %q\n", d.Title)
+			fmt.Fprintf(&b, "- %s, unscheduled: %q\n", d.Kind, d.Title)
 		}
 	}
 	if len(demos) == 0 {
+		b.WriteString("- none\n")
+	}
+
+	// Unanswered questions are a risk in their own right: work that cannot
+	// start until somebody answers is invisible in the scorecard.
+	b.WriteString("Unanswered questions:\n")
+	unanswered := 0
+	for _, q := range questions {
+		if q.Status == "answered" {
+			continue
+		}
+		due := "no due date"
+		if q.DueOn.Valid {
+			due = "due " + q.DueOn.Time.Format("2006-01-02")
+			if q.DueOn.Time.Before(now) {
+				due = "OVERDUE, was " + due
+			}
+		}
+		fmt.Fprintf(&b, "- [%s, owed by %s side, %s] %s\n", q.Status, q.OwnerSide, due, q.Question)
+		unanswered++
+	}
+	if unanswered == 0 {
 		b.WriteString("- none\n")
 	}
 

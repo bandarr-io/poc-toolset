@@ -121,7 +121,7 @@ func TestEngagementRoles(t *testing.T) {
 	if _, err := s.ConfirmRequirement(ctx, reader, poc.ID, req.ID, "rejected"); !errors.Is(err, store.ErrNotAllowed) {
 		t.Fatalf("customer viewer confirmed a requirement: %v", err)
 	}
-	if _, err := s.AddComment(ctx, reader, poc.ID, req.ID, "a question"); err != nil {
+	if _, err := s.AddComment(ctx, reader, poc.ID, req.ID, "", "a question"); err != nil {
 		t.Fatalf("customer viewer cannot comment: %v", err)
 	}
 	// Staff still cannot confirm, whatever their engagement role.

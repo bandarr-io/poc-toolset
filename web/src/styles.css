@@ -570,7 +570,7 @@ td button.team-select-trigger:hover {
   white-space: nowrap;
   padding: 5px 4px;
 }
-.team-select-panel {
+.popover-panel {
   position: fixed;
   z-index: 50;
   max-width: min(280px, calc(100vw - 16px));
@@ -582,13 +582,38 @@ td button.team-select-trigger:hover {
   border-radius: var(--radius);
   box-shadow: 0 8px 24px color-mix(in srgb, var(--developer-blue) 18%, transparent);
 }
-.team-select-option {
+.popover-option {
   gap: 8px;
   padding: 6px 8px;
   border-radius: var(--radius);
   cursor: pointer;
 }
-.team-select-option:hover { background: var(--light-gray); }
+.popover-option:hover { background: var(--light-gray); }
+.popover-heading {
+  padding: 4px 8px 6px;
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+button.popover-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  padding: 6px 8px;
+  border: none;
+  background: none;
+  color: var(--dark-ink);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+button.popover-item:hover { background: var(--light-gray); }
+button.popover-item:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--elastic-blue) 40%, transparent);
+}
 
 tr.section-head {
   cursor: pointer;

@@ -21,6 +21,7 @@ type PortfolioRow struct {
 	NextDemo           sql.NullTime
 	Blocked            int
 	Overdue            int
+	OpenQuestions      int
 }
 
 // Portfolio returns every visible engagement with its aggregates -- the
@@ -34,11 +35,13 @@ func (s *Store) Portfolio(ctx context.Context, u User) ([]PortfolioRow, error) {
 	       (SELECT count(*) FROM requirements r WHERE r.poc_id = p.id AND r.is_universal),
 	       (SELECT count(*) FROM requirements r WHERE r.poc_id = p.id AND r.is_universal AND r.customer_confirmation = 'confirmed'),
 	       (SELECT count(*) FROM requirements r WHERE r.poc_id = p.id AND r.is_universal AND r.customer_confirmation = 'rejected'),
-	       (SELECT min(d.scheduled_for) FROM demo_events d
+	       (SELECT min(d.scheduled_for) FROM meetings d
 	         WHERE d.poc_id = p.id AND d.status = 'scheduled' AND d.scheduled_for > now()),
 	       (SELECT count(*) FROM action_items a WHERE a.poc_id = p.id AND a.status = 'blocked'),
 	       (SELECT count(*) FROM action_items a
-	         WHERE a.poc_id = p.id AND a.status <> 'done' AND a.due_on < current_date)
+	         WHERE a.poc_id = p.id AND a.status <> 'done' AND a.due_on < current_date),
+	       (SELECT count(*) FROM open_questions q
+	         WHERE q.poc_id = p.id AND q.status = 'open')
 	  FROM pocs p
 	 WHERE NOT p.is_template AND ` + visibilityPredicate + `
 	 ORDER BY p.status = 'active' DESC, p.created_at DESC`
@@ -56,7 +59,7 @@ func (s *Store) Portfolio(ctx context.Context, u User) ([]PortfolioRow, error) {
 			&r.StartedOn, &r.ClosedOn, &r.TargetCloseOn, &r.CreatedAt, &r.IsTemplate,
 			&r.Total, &r.Confirmed, &r.Rejected,
 			&r.UniversalTotal, &r.UniversalConfirmed, &r.UniversalRejected,
-			&r.NextDemo, &r.Blocked, &r.Overdue); err != nil {
+			&r.NextDemo, &r.Blocked, &r.Overdue, &r.OpenQuestions); err != nil {
 			return nil, err
 		}
 		switch {

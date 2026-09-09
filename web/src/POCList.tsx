@@ -78,6 +78,7 @@ export default function POCList({
                 {p.rejected > 0 && <span className="pill bad">{p.rejected} rejected</span>}
                 {p.blocked > 0 && <span className="pill bad">{p.blocked} blocked</span>}
                 {p.overdue > 0 && <span className="pill warn">{p.overdue} overdue</span>}
+                {p.open_questions > 0 && <span className="pill warn">{p.open_questions} open Q</span>}
                 {p.status !== "active" && <span className="pill">{p.status}</span>}
               </div>
               {p.next_demo && (
@@ -128,7 +129,9 @@ export default function POCList({
                     <span className="row" style={{ gap: 6 }}>
                       {p.blocked > 0 && <span className="pill bad">{p.blocked} blocked</span>}
                       {p.overdue > 0 && <span className="pill warn">{p.overdue} overdue</span>}
-                      {p.blocked === 0 && p.overdue === 0 && <span className="muted">—</span>}
+                      {p.open_questions > 0 && <span className="pill warn">{p.open_questions} open Q</span>}
+                      {p.blocked === 0 && p.overdue === 0 && p.open_questions === 0 &&
+                        <span className="muted">—</span>}
                     </span>
                   </td>
                   <td><span className="pill">{p.status}</span></td>

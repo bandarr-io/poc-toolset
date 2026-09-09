@@ -9,9 +9,10 @@ import Scorecard from "./Scorecard";
 import SyncPanel from "./SyncPanel";
 import CatalogPanel from "./CatalogPanel";
 import TimelinePanel from "./TimelinePanel";
+import QuestionsPanel from "./QuestionsPanel";
 import AccessPanel from "./AccessPanel";
 
-export type Tab = "scorecard" | "readout" | "sync" | "requirements" | "run" | "timeline" | "sections" | "teams" | "usecases" | "library" | "access";
+export type Tab = "scorecard" | "readout" | "sync" | "requirements" | "questions" | "run" | "timeline" | "sections" | "teams" | "usecases" | "library" | "access";
 
 export default function POCDetail({
   pocId, user, tab, onOpenPOC,
@@ -86,6 +87,9 @@ export default function POCDetail({
           pocId={pocId} user={user} teams={teams} sections={sections}
           onStructureChanged={reload}
         />
+      )}
+      {tab === "questions" && (
+        <QuestionsPanel pocId={pocId} user={user} customerName={poc.customer_name} />
       )}
       {tab === "teams" && staff && (
         <TeamsPanel pocId={pocId} teams={teams} onChange={reload} />

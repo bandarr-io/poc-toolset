@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { api, canAuthor, type ActionItem, type Demo, type POC, type Requirement, type ReportMeta, type Signoff, type User } from "./api";
+import { api, canAuthor, MEETING_KIND_LABEL, MEETING_KINDS, type ActionItem, type Meeting, type POC, type Requirement, type ReportMeta, type Signoff, type User } from "./api";
 import RunPanel from "./RunPanel";
 import ConfirmButton from "./ConfirmButton";
 import { Sheet } from "./mobile";
@@ -17,7 +17,7 @@ export default function TimelinePanel({ pocId, user, requirements, onChanged }: 
   const narrow = useNarrow();
   const [view, setView] = useState<"gantt" | "calendar" | "agenda" | "manage">(() => narrow ? "agenda" : "gantt");
   const [edit, setEdit] = useState<{ kind: "demo" | "action"; id: string } | null>(null);
-  const [demos, setDemos] = useState<Demo[]>([]);
+  const [demos, setDemos] = useState<Meeting[]>([]);
   const [items, setItems] = useState<ActionItem[]>([]);
   const [poc, setPOC] = useState<POC | null>(null);
   const [reports, setReports] = useState<ReportMeta[]>([]);
@@ -27,7 +27,7 @@ export default function TimelinePanel({ pocId, user, requirements, onChanged }: 
 
   const reload = () =>
     Promise.all([
-      api.listDemos(pocId), api.listActions(pocId), api.getPOC(pocId),
+      api.listMeetings(pocId), api.listActions(pocId), api.getPOC(pocId),
       api.listReports(pocId).catch(() => [] as ReportMeta[]),
       api.listSignoffs(pocId).catch(() => [] as Signoff[]),
     ]).then(([d, a, p, r, so]) => {
@@ -48,7 +48,7 @@ export default function TimelinePanel({ pocId, user, requirements, onChanged }: 
         // Keep the time of day; shift the date.
         const base = s.demo.scheduled_for ? new Date(s.demo.scheduled_for) : new Date(s.start);
         base.setDate(base.getDate() + days);
-        await api.updateDemo(pocId, s.demo.id, { scheduled_for: base.toISOString() });
+        await api.updateMeeting(pocId, s.demo.id, { scheduled_for: base.toISOString() });
       } else if (s.item) {
         const end = new Date(s.end);
         end.setDate(end.getDate() + days);
@@ -80,7 +80,7 @@ export default function TimelinePanel({ pocId, user, requirements, onChanged }: 
             : view === "gantt" ? "Blue is now, yellow is the agreed close. Pink is slip past that date."
             : view === "agenda" ? "Past, now, and what’s ahead. Click an item to edit."
             : view === "calendar" ? "Today is Now; the yellow day is the target close. Click an item to edit."
-            : view === "manage" ? "Create demos and action items; edit everything inline."
+            : view === "manage" ? "Create meetings and action items; edit everything inline."
             : "Click a day's item to edit it."}
         </span>
         {poc && <TargetControl poc={poc} canEdit={canEdit} onChanged={reload} />}
@@ -91,7 +91,7 @@ export default function TimelinePanel({ pocId, user, requirements, onChanged }: 
           onChanged={() => { void reload(); onChanged(); }} />
       ) : empty ? (
         <div className="card muted">
-          Nothing scheduled yet. Create a demo or an action item under Manage.
+          Nothing scheduled yet. Create a meeting or an action item under Manage.
         </div>
       ) : view === "gantt" ? (
         <Gantt demos={demos} items={items} canEdit={canEdit} onMove={moveSpan}
@@ -116,7 +116,7 @@ export default function TimelinePanel({ pocId, user, requirements, onChanged }: 
         if (!demo && !item) return null;
         const done = () => { setEdit(null); void reload(); onChanged(); };
         return (
-          <Sheet title={demo ? demo.title || "Demo" : item!.title || "Action item"}
+          <Sheet title={demo ? demo.title || "Meeting" : item!.title || "Action item"}
             onClose={() => { setEdit(null); void reload(); }}>
             {demo && <DemoEditor pocId={pocId} demo={demo} requirements={requirements}
               canEdit={canEdit} onDeleted={done} onSaved={() => { void reload(); onChanged(); }} />}
@@ -141,7 +141,7 @@ const fromISO = (s: string) => {
   return new Date(y, m - 1, d);
 };
 
-const demoClass = (d: Demo) =>
+const demoClass = (d: Meeting) =>
   d.status === "delivered" ? "ok" : d.status === "cancelled" ? "muted" : "violet";
 
 function actionClass(a: ActionItem, today: Date): string {
@@ -212,7 +212,7 @@ function TargetControl({ poc, canEdit, onChanged }: {
  *  read as a story: past recedes, a Now break, the target close as the
  *  destination both sides steered toward. Status pills stay short. */
 function Agenda({ demos, items, milestones: mils, target, onOpen }: {
-  demos: Demo[]; items: ActionItem[]; milestones: Milestone[]; target: Date | null;
+  demos: Meeting[]; items: ActionItem[]; milestones: Milestone[]; target: Date | null;
   onOpen: (ref: OpenRef) => void;
 }) {
   const today = startOfDay(new Date());
@@ -311,7 +311,7 @@ interface Span {
   note: string;
   dashed?: boolean;
   draggable: boolean;
-  demo?: Demo;
+  demo?: Meeting;
   item?: ActionItem;
 }
 
@@ -381,7 +381,7 @@ function GanttTrack({
 function Gantt({
   demos, items, canEdit, onMove, milestones: mils, target, onOpen,
 }: {
-  demos: Demo[]; items: ActionItem[]; canEdit: boolean;
+  demos: Meeting[]; items: ActionItem[]; canEdit: boolean;
   onMove: (s: Span, days: number) => Promise<void>;
   milestones: Milestone[]; target: Date | null;
   onOpen: (ref: OpenRef) => void;
@@ -633,7 +633,7 @@ interface Chip {
 }
 
 function Calendar({ demos, items, milestones: mils, target, onOpen }: {
-  demos: Demo[]; items: ActionItem[]; milestones: Milestone[]; target: Date | null;
+  demos: Meeting[]; items: ActionItem[]; milestones: Milestone[]; target: Date | null;
   onOpen: (ref: OpenRef) => void;
 }) {
   const today = startOfDay(new Date());
@@ -751,15 +751,17 @@ function Calendar({ demos, items, milestones: mils, target, onOpen }: {
 /** The demo, editable in a sheet: fields save on change, coverage is the
  *  checkbox list, delivery is just the status -- same semantics as Manage. */
 function DemoEditor({ pocId, demo, requirements, canEdit, onDeleted, onSaved }: {
-  pocId: string; demo: Demo; requirements: Requirement[]; canEdit: boolean;
+  pocId: string; demo: Meeting; requirements: Requirement[]; canEdit: boolean;
   onDeleted: () => void; onSaved: () => void;
 }) {
   const [err, setErr] = useState("");
   const covered = new Set(demo.requirement_ids);
-  const save = (patch: Partial<Demo>) =>
-    api.updateDemo(pocId, demo.id, patch).then(onSaved)
+  const save = (patch: Partial<Meeting>) =>
+    api.updateMeeting(pocId, demo.id, patch).then(onSaved)
       .catch((e) => setErr(e instanceof Error ? e.message : "Could not save"));
   const ro = !canEdit;
+  // Only a demo demonstrates anything, so only a demo offers the coverage list.
+  const isDemo = demo.kind === "demo";
 
   return (
     <div className="stack">
@@ -778,19 +780,29 @@ function DemoEditor({ pocId, demo, requirements, canEdit, onDeleted, onSaved }: 
               void save({ scheduled_for: new Date(e.target.value).toISOString() })} />
         </div>
         <div>
+          <label>Kind</label>
+          <select value={demo.kind} disabled={ro}
+            onChange={(e) => void save({ kind: e.target.value as Meeting["kind"] })}>
+            {MEETING_KINDS.map((k) => <option key={k} value={k}>{MEETING_KIND_LABEL[k]}</option>)}
+          </select>
+        </div>
+        <div>
           <label>Status</label>
           <select value={demo.status} disabled={ro}
-            onChange={(e) => void save({ status: e.target.value as Demo["status"] })}>
+            onChange={(e) => void save({ status: e.target.value as Meeting["status"] })}>
             <option value="scheduled">Scheduled</option>
-            <option value="delivered">Delivered</option>
+            <option value="delivered">{isDemo ? "Delivered" : "Held"}</option>
             <option value="cancelled">Cancelled</option>
           </select>
         </div>
       </div>
       {demo.status === "delivered" && demo.delivered_on && (
         <p className="small muted" style={{ margin: 0 }}>
-          Delivered {demo.delivered_on} — covered requirements were stamped as
-          demonstrated. Confirmation is still the customer's to give.
+          {isDemo
+            ? `Delivered ${demo.delivered_on} — covered requirements were stamped as
+               demonstrated. Confirmation is still the customer's to give.`
+            : `Held ${demo.delivered_on} — a session of this kind demonstrates
+               nothing, so no requirement dates changed.`}
         </p>
       )}
       <div>
@@ -798,30 +810,32 @@ function DemoEditor({ pocId, demo, requirements, canEdit, onDeleted, onSaved }: 
         <textarea defaultValue={demo.notes} readOnly={ro}
           onBlur={(e) => e.target.value !== demo.notes && void save({ notes: e.target.value })} />
       </div>
-      <div>
-        <label>Covers {covered.size} requirement{covered.size === 1 ? "" : "s"}</label>
-        <div style={{ maxHeight: 220, overflowY: "auto", border: "1px solid var(--border)", borderRadius: 8, padding: "6px 10px" }}>
-          {requirements.map((r) => (
-            <label className="row small" key={r.id} style={{ gap: 8, padding: "2px 0" }}>
-              <input type="checkbox" style={{ width: "auto" }} disabled={ro}
-                checked={covered.has(r.id)}
-                onChange={(e) => {
-                  const ids = e.target.checked
-                    ? [...demo.requirement_ids, r.id]
-                    : demo.requirement_ids.filter((x) => x !== r.id);
-                  void save({ requirement_ids: ids });
-                }} />
-              <span className="grow">{r.capability}</span>
-            </label>
-          ))}
-          {requirements.length === 0 && <p className="muted small">No requirements yet.</p>}
+      {isDemo && (
+        <div>
+          <label>Covers {covered.size} requirement{covered.size === 1 ? "" : "s"}</label>
+          <div style={{ maxHeight: 220, overflowY: "auto", border: "1px solid var(--border)", borderRadius: 8, padding: "6px 10px" }}>
+            {requirements.map((r) => (
+              <label className="row small" key={r.id} style={{ gap: 8, padding: "2px 0" }}>
+                <input type="checkbox" style={{ width: "auto" }} disabled={ro}
+                  checked={covered.has(r.id)}
+                  onChange={(e) => {
+                    const ids = e.target.checked
+                      ? [...demo.requirement_ids, r.id]
+                      : demo.requirement_ids.filter((x) => x !== r.id);
+                    void save({ requirement_ids: ids });
+                  }} />
+                <span className="grow">{r.capability}</span>
+              </label>
+            ))}
+            {requirements.length === 0 && <p className="muted small">No requirements yet.</p>}
+          </div>
         </div>
-      </div>
+      )}
       {canEdit && (
         <div>
-          <ConfirmButton className="link danger" title="Delete this demo"
-            onConfirm={() => api.deleteDemo(pocId, demo.id).then(onDeleted)}>
-            Delete this demo
+          <ConfirmButton className="link danger" title="Delete this meeting"
+            onConfirm={() => api.deleteMeeting(pocId, demo.id).then(onDeleted)}>
+            Delete this meeting
           </ConfirmButton>
         </div>
       )}

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNarrow } from "./mobile";
-import { api, ApiError, canAuthor, LABEL, type ActionItem, type ActivityEvent, type Demo, type Sync, type User } from "./api";
+import { api, ApiError, canAuthor, LABEL, type ActionItem, type ActivityEvent, type Meeting, type Question, type Sync, type User } from "./api";
 
 /**
  * The weekly sync view: what is due, overdue, or waiting on somebody. Ordered by
@@ -31,7 +31,8 @@ export default function SyncPanel({
 
     const awaiting = s.awaiting_confirmation;
     const keyCount = awaiting.filter((r) => r.is_universal).length;
-    const hasWork = awaiting.length > 0 || s.blocked_items.length > 0 || s.overdue_items.length > 0;
+    const hasWork = awaiting.length > 0 || s.blocked_items.length > 0 ||
+      s.overdue_items.length > 0 || s.unanswered_questions.length > 0;
     const tag = hasWork ? "ACTION" : "INFO";
 
     const counts: string[] = [];
@@ -82,6 +83,8 @@ export default function SyncPanel({
       `${i.title} — due ${i.due_on}, ${LABEL[i.owner_side]}${i.owner_name ? ` (${i.owner_name})` : ""}`));
     section("Shown, awaiting customer confirmation", s.awaiting_confirmation.map((r) =>
       `${r.capability}${r.is_universal ? " [decides outcome]" : ""} — shown ${r.demonstrated_on ?? "?"}`));
+    section("Questions awaiting an answer", s.unanswered_questions.map((q) =>
+      `${q.question} — ${LABEL[q.owner_side]} to answer${q.due_on ? `, due ${q.due_on}` : ""}`));
     section("Coming up", s.upcoming_demos.map((d) =>
       `${d.title} — ${d.scheduled_for ? new Date(d.scheduled_for).toLocaleString() : "unscheduled"}`));
     section("Open items", s.open_items.map((i) =>
@@ -99,7 +102,8 @@ export default function SyncPanel({
 
   const nothing =
     !s.blocked_items.length && !s.overdue_items.length && !s.awaiting_confirmation.length &&
-    !s.upcoming_demos.length && !s.open_items.length && !s.recently_delivered.length;
+    !s.upcoming_demos.length && !s.open_items.length && !s.recently_delivered.length &&
+    !s.unanswered_questions.length;
 
   return (
     <>
@@ -176,6 +180,13 @@ export default function SyncPanel({
       {s.upcoming_demos.length > 0 && (
         <Group title="Coming up (next 14 days)" count={s.upcoming_demos.length}>
           <Demos demos={s.upcoming_demos} />
+        </Group>
+      )}
+
+      {s.unanswered_questions.length > 0 && (
+        <Group title="Questions awaiting an answer" tone="warn"
+          count={s.unanswered_questions.length}>
+          <Questions questions={s.unanswered_questions} customerName={customerName} />
         </Group>
       )}
 
@@ -259,6 +270,26 @@ function Group({
   );
 }
 
+function Questions({
+  questions, customerName,
+}: { questions: Question[]; customerName: string }) {
+  return (
+    <div>
+      {questions.map((q) => (
+        <div className="stackitem small" key={q.id}>
+          <div>{q.question}</div>
+          <div className="row" style={{ gap: 6, marginTop: 4 }}>
+            <span className="pill">
+              {q.owner_side === "customer" ? customerName : "Elastic"} to answer
+            </span>
+            {q.due_on && <span className="muted">due {q.due_on}</span>}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function Items({ items }: { items: ActionItem[] }) {
   const narrow = useNarrow();
   if (narrow) {
@@ -298,7 +329,7 @@ function Items({ items }: { items: ActionItem[] }) {
   );
 }
 
-function Demos({ demos }: { demos: Demo[] }) {
+function Demos({ demos }: { demos: Meeting[] }) {
   const narrow = useNarrow();
   if (narrow) {
     return (
@@ -319,7 +350,7 @@ function Demos({ demos }: { demos: Demo[] }) {
     <div className="tablewrap">
       <table>
         <thead>
-          <tr><th>Demo</th><th style={{ width: 200 }}>When</th><th style={{ width: 110 }}>Covers</th></tr>
+          <tr><th>Meeting</th><th style={{ width: 200 }}>When</th><th style={{ width: 110 }}>Covers</th></tr>
         </thead>
         <tbody>
           {demos.map((d) => (

@@ -66,6 +66,11 @@ func publicComment(c store.Comment) map[string]any {
 	} else {
 		out["requirement_id"] = nil
 	}
+	if c.QuestionID.Valid {
+		out["question_id"] = c.QuestionID.String
+	} else {
+		out["question_id"] = nil
+	}
 	if c.AuthorID.Valid {
 		out["author_id"] = c.AuthorID.String
 	} else {
@@ -76,8 +81,10 @@ func publicComment(c store.Comment) map[string]any {
 
 func (a *API) listComments(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFrom(r.Context())
-	// ?requirement_id= narrows to one thread; absent returns the whole engagement.
-	cs, err := a.store.ListComments(r.Context(), u, r.PathValue("id"), r.URL.Query().Get("requirement_id"))
+	// ?requirement_id= or ?question_id= narrows to one thread; absent returns
+	// the whole engagement.
+	cs, err := a.store.ListComments(r.Context(), u, r.PathValue("id"),
+		r.URL.Query().Get("requirement_id"), r.URL.Query().Get("question_id"))
 	if err != nil {
 		writeStoreErr(w, err, "could not list comments")
 		return
@@ -91,6 +98,7 @@ func (a *API) listComments(w http.ResponseWriter, r *http.Request) {
 
 type commentReq struct {
 	RequirementID string `json:"requirement_id"`
+	QuestionID    string `json:"question_id"`
 	Body          string `json:"body"`
 }
 
@@ -102,7 +110,7 @@ func (a *API) addComment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pocID := r.PathValue("id")
-	c, err := a.store.AddComment(r.Context(), u, pocID, req.RequirementID, req.Body)
+	c, err := a.store.AddComment(r.Context(), u, pocID, req.RequirementID, req.QuestionID, req.Body)
 	if err != nil {
 		writeStoreErr(w, err, "could not post comment")
 		return
@@ -110,7 +118,8 @@ func (a *API) addComment(w http.ResponseWriter, r *http.Request) {
 	a.audit(r.Context(), store.AuditEntry{
 		ActorID: u.ID, ActorEmail: u.Email, POCID: pocID, Action: "comment.create",
 		EntityType: "comment", EntityID: c.ID,
-		Detail: map[string]any{"requirement_id": req.RequirementID}, IP: a.clientIP(r),
+		Detail: map[string]any{"requirement_id": req.RequirementID, "question_id": req.QuestionID},
+		IP:     a.clientIP(r),
 	})
 	writeJSON(w, http.StatusCreated, publicComment(c))
 }

@@ -134,6 +134,33 @@ func TestEmailFlows(t *testing.T) {
 		t.Fatalf("digest did not reach the caller: %+v", rec.Sent[len(rec.Sent)-1:])
 	}
 
+	// 4. An unanswered question is outstanding work on its own. The emailed
+	//    digest and the copy-as-markdown digest are separate code paths over
+	//    the same sync view, and they must not disagree about that.
+	q, err := st.CreateQuestion(ctx, adm, poc.ID, "What is the retention policy?")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.UpdateQuestion(ctx, adm, poc.ID, q.ID, store.QuestionInput{
+		OwnerSide: strPtr("customer"),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	before = len(rec.Sent)
+	if code := post("/api/pocs/"+poc.ID+"/digest/send", "{}", token, nil); code != 200 {
+		t.Fatalf("digest send: %d", code)
+	}
+	settle()
+	body := rec.Sent[len(rec.Sent)-1].Body
+	if strings.Contains(body, "Nothing outstanding") {
+		t.Errorf("an open question left the digest saying nothing was outstanding:\n%s", body)
+	}
+	for _, want := range []string{"What is the retention policy?", "customer side to answer"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("digest is missing %q:\n%s", want, body)
+		}
+	}
+
 	// 4. With email disabled the same calls still succeed -- email is never
 	//    load-bearing -- and the digest button reports 503 so the UI hides it.
 	off := httpapi.NewWithAI(st, config.Config{SessionTTL: time.Hour}, blob.NewMemory(), nil)
@@ -172,3 +199,5 @@ func TestDigestSkipsUndeliverable(t *testing.T) {
 		}
 	}
 }
+
+func strPtr(v string) *string { return &v }

@@ -53,6 +53,7 @@ type ReportDemo struct {
 	DeliveredOn   sql.NullTime
 	Notes         string
 	Requirements  []string
+	Attendees     []string
 	EvidenceFiles []string
 }
 
@@ -60,6 +61,30 @@ type ReportDemo struct {
 type ReportUseCase struct {
 	UseCase
 	Requirements []ReportRequirement
+}
+
+// ReportQuestion is one open question as the customer sees it. Like every
+// other type here it has NO field for elastic_only_notes: excluding it
+// structurally beats filtering it later, because there is nothing to forget
+// to strip. Do not add one.
+type ReportQuestion struct {
+	Question   string
+	Context    string
+	Answer     string
+	OwnerSide  string
+	Status     string
+	AnsweredBy string
+	AnsweredAt sql.NullTime
+	DueOn      sql.NullTime
+}
+
+// ReportMeeting is one session held with the customer. Internal-only sessions
+// never reach this type -- they are excluded in the query.
+type ReportMeeting struct {
+	Title     string
+	Kind      string
+	Held      sql.NullTime
+	Attendees []string
 }
 
 // ReportEvent is one dated line of the engagement chronology. Built from
@@ -80,6 +105,12 @@ type ReportData struct {
 	Demos       []ReportDemo
 	OpenItems   []ActionItem
 	UseCases    []ReportUseCase
+
+	// Answered questions are content and render in the body; unanswered ones
+	// join the gaps. Both come from this one slice.
+	Questions []ReportQuestion
+	// Meetings held with the customer, for the closeout chronology.
+	Meetings []ReportMeeting
 
 	// CustomerLogo renders top-right of the report when set.
 	CustomerLogo     []byte
@@ -182,14 +213,22 @@ func (s *Store) ReportDataFor(ctx context.Context, u User, pocID string, final b
 		}
 	}
 
-	// The demo log: what was actually shown, and when.
+	// The demo log: what was actually shown, and when. Only kind 'demo' --
+	// a discovery call demonstrated nothing. Internal sessions are excluded
+	// here rather than filtered downstream, so they cannot reach a customer
+	// document by omission.
+	// Attendees come from a subquery rather than a third join, which would
+	// multiply the rows the requirement aggregate is counting.
 	demoRows, err := s.db.QueryContext(ctx, `
 		SELECT d.id, d.title, d.delivered_on, d.notes,
-		       coalesce(string_agg(r.capability, '||' ORDER BY r.position), '')
-		  FROM demo_events d
-		  LEFT JOIN demo_event_requirements dr ON dr.demo_event_id = d.id
+		       coalesce(string_agg(r.capability, '||' ORDER BY r.position), ''),
+		       coalesce((SELECT string_agg(a.name, '||' ORDER BY a.org_side, lower(a.name))
+		                   FROM meeting_attendees a WHERE a.meeting_id = d.id), '')
+		  FROM meetings d
+		  LEFT JOIN meeting_requirements dr ON dr.meeting_id = d.id
 		  LEFT JOIN requirements r ON r.id = dr.requirement_id
 		 WHERE d.poc_id = $1 AND d.status = 'delivered'
+		   AND d.kind = 'demo' AND d.internal_only = false
 		 GROUP BY d.id
 		 ORDER BY d.delivered_on NULLS LAST, d.created_at`, pocID)
 	if err != nil {
@@ -198,12 +237,15 @@ func (s *Store) ReportDataFor(ctx context.Context, u User, pocID string, final b
 	defer demoRows.Close()
 	for demoRows.Next() {
 		var d ReportDemo
-		var caps string
-		if err := demoRows.Scan(&d.ID, &d.Title, &d.DeliveredOn, &d.Notes, &caps); err != nil {
+		var caps, names string
+		if err := demoRows.Scan(&d.ID, &d.Title, &d.DeliveredOn, &d.Notes, &caps, &names); err != nil {
 			return ReportData{}, err
 		}
 		if caps != "" {
 			d.Requirements = strings.Split(caps, "||")
+		}
+		if names != "" {
+			d.Attendees = strings.Split(names, "||")
 		}
 		data.Demos = append(data.Demos, d)
 	}
@@ -252,7 +294,7 @@ func (s *Store) ReportDataFor(ctx context.Context, u User, pocID string, final b
 
 	// Evidence filenames, keyed to their requirement or demo.
 	evRows, err := s.db.QueryContext(ctx,
-		`SELECT coalesce(requirement_id::text, ''), coalesce(demo_event_id::text, ''), filename
+		`SELECT coalesce(requirement_id::text, ''), coalesce(meeting_id::text, ''), filename
 		   FROM evidence WHERE poc_id = $1 ORDER BY created_at`, pocID)
 	if err != nil {
 		return ReportData{}, fmt.Errorf("report evidence: %w", err)
@@ -328,6 +370,13 @@ func (s *Store) ReportDataFor(ctx context.Context, u User, pocID string, final b
 		}
 	}
 
+	if err := s.attachReportQuestions(ctx, &data, pocID); err != nil {
+		return ReportData{}, err
+	}
+	if err := s.attachReportMeetings(ctx, &data, pocID); err != nil {
+		return ReportData{}, err
+	}
+
 	if data.Signoffs, err = s.ListSignoffs(ctx, u, pocID); err != nil {
 		return ReportData{}, err
 	}
@@ -337,6 +386,60 @@ func (s *Store) ReportDataFor(ctx context.Context, u User, pocID string, final b
 		}
 	}
 	return data, nil
+}
+
+// attachReportQuestions loads the open questions. The select names every
+// column it wants, so elastic_only_notes cannot arrive by accident.
+func (s *Store) attachReportQuestions(ctx context.Context, data *ReportData, pocID string) error {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT q.question, q.context, q.answer, q.owner_side, q.status, q.due_on,
+		       coalesce(nullif(u.display_name, ''), u.email, ''), q.answered_at
+		  FROM open_questions q
+		  LEFT JOIN users u ON u.id = q.answered_by
+		 WHERE q.poc_id = $1
+		 ORDER BY q.status <> 'answered', q.position, q.created_at`, pocID)
+	if err != nil {
+		return fmt.Errorf("report questions: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var q ReportQuestion
+		if err := rows.Scan(&q.Question, &q.Context, &q.Answer, &q.OwnerSide, &q.Status,
+			&q.DueOn, &q.AnsweredBy, &q.AnsweredAt); err != nil {
+			return err
+		}
+		data.Questions = append(data.Questions, q)
+	}
+	return rows.Err()
+}
+
+// attachReportMeetings loads the sessions held with the customer. Internal
+// preparation is excluded in the WHERE clause, not downstream.
+func (s *Store) attachReportMeetings(ctx context.Context, data *ReportData, pocID string) error {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT m.title, m.kind, coalesce(m.delivered_on, m.scheduled_for::date),
+		       coalesce(string_agg(a.name, '||' ORDER BY a.org_side, lower(a.name)), '')
+		  FROM meetings m
+		  LEFT JOIN meeting_attendees a ON a.meeting_id = m.id
+		 WHERE m.poc_id = $1 AND m.internal_only = false AND m.status <> 'cancelled'
+		 GROUP BY m.id
+		 ORDER BY coalesce(m.delivered_on, m.scheduled_for::date) NULLS LAST, m.created_at`, pocID)
+	if err != nil {
+		return fmt.Errorf("report meetings: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var m ReportMeeting
+		var names string
+		if err := rows.Scan(&m.Title, &m.Kind, &m.Held, &names); err != nil {
+			return err
+		}
+		if names != "" {
+			m.Attendees = strings.Split(names, "||")
+		}
+		data.Meetings = append(data.Meetings, m)
+	}
+	return rows.Err()
 }
 
 // buildTimeline assembles the engagement chronology from the rows already
@@ -358,6 +461,20 @@ func (s *Store) buildTimeline(ctx context.Context, data *ReportData) error {
 			}
 			ev = append(ev, ReportEvent{At: d.DeliveredOn.Time, What: what})
 		}
+	}
+	// Non-demo sessions round out the chronology; demos are already listed
+	// above with the requirements they covered.
+	for _, m := range data.Meetings {
+		if !m.Held.Valid || m.Kind == "demo" {
+			continue
+		}
+		what := meetingKindLabel(m.Kind) + ": " + m.Title
+		if len(m.Attendees) > 0 {
+			// Names, not a count: the point of recording who was in the room is
+			// that the customer can see who was in the room.
+			what += " — with " + clipStr(strings.Join(m.Attendees, ", "), 90)
+		}
+		ev = append(ev, ReportEvent{At: m.Held.Time, What: what})
 	}
 	for _, sec := range data.Sections {
 		for _, r := range sec.Requirements {
@@ -398,6 +515,22 @@ func (s *Store) buildTimeline(ctx context.Context, data *ReportData) error {
 	sort.Slice(ev, func(i, j int) bool { return ev[i].At.Before(ev[j].At) })
 	data.Timeline = ev
 	return nil
+}
+
+// meetingKindLabel renders a kind for a customer-facing document.
+func meetingKindLabel(kind string) string {
+	switch kind {
+	case "discovery":
+		return "Discovery session"
+	case "workshop":
+		return "Workshop"
+	case "checkpoint":
+		return "Checkpoint"
+	case "qbr":
+		return "Business review"
+	default:
+		return "Demo"
+	}
 }
 
 func plural(n int) string {

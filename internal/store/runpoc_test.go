@@ -19,13 +19,13 @@ func TestDeliveringADemoStampsItsRequirements(t *testing.T) {
 	b, _ := s.CreateRequirement(ctx, op, poc.ID, sec.ID, "Correlation")
 	c, _ := s.CreateRequirement(ctx, op, poc.ID, sec.ID, "Not in this demo")
 
-	d, err := s.CreateDemo(ctx, op, poc.ID, "Search walkthrough for CSIRT")
+	d, err := s.CreateMeeting(ctx, op, poc.ID, "Search walkthrough for CSIRT", "demo")
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	ids := []string{a.ID, b.ID}
-	if _, err := s.UpdateDemo(ctx, op, poc.ID, d.ID, store.DemoInput{RequirementIDs: &ids}); err != nil {
+	if _, err := s.UpdateMeeting(ctx, op, poc.ID, d.ID, store.MeetingInput{RequirementIDs: &ids}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -36,7 +36,7 @@ func TestDeliveringADemoStampsItsRequirements(t *testing.T) {
 		}
 	})
 
-	if _, err := s.UpdateDemo(ctx, op, poc.ID, d.ID, store.DemoInput{Status: str("delivered")}); err != nil {
+	if _, err := s.UpdateMeeting(ctx, op, poc.ID, d.ID, store.MeetingInput{Status: str("delivered")}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -69,7 +69,7 @@ func TestDeliveringADemoStampsItsRequirements(t *testing.T) {
 
 	t.Run("an existing date is not overwritten", func(t *testing.T) {
 		first, _ := s.GetRequirement(ctx, op, poc.ID, a.ID)
-		if _, err := s.UpdateDemo(ctx, op, poc.ID, d.ID, store.DemoInput{Status: str("delivered")}); err != nil {
+		if _, err := s.UpdateMeeting(ctx, op, poc.ID, d.ID, store.MeetingInput{Status: str("delivered")}); err != nil {
 			t.Fatal(err)
 		}
 		again, _ := s.GetRequirement(ctx, op, poc.ID, a.ID)
@@ -83,16 +83,16 @@ func TestDemoScopingAndPermissions(t *testing.T) {
 	s, ctx, admin, op, cust, poc := setupPOC(t)
 
 	t.Run("customers cannot create demos", func(t *testing.T) {
-		if _, err := s.CreateDemo(ctx, cust, poc.ID, "Sneaky"); !errors.Is(err, store.ErrNotAllowed) {
+		if _, err := s.CreateMeeting(ctx, cust, poc.ID, "Sneaky", "demo"); !errors.Is(err, store.ErrNotAllowed) {
 			t.Fatalf("want ErrNotAllowed, got %v", err)
 		}
 	})
 
 	t.Run("customers can read the schedule", func(t *testing.T) {
-		if _, err := s.CreateDemo(ctx, op, poc.ID, "Kickoff"); err != nil {
+		if _, err := s.CreateMeeting(ctx, op, poc.ID, "Kickoff", "demo"); err != nil {
 			t.Fatal(err)
 		}
-		ds, err := s.ListDemos(ctx, cust, poc.ID)
+		ds, err := s.ListMeetings(ctx, cust, poc.ID)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -104,7 +104,7 @@ func TestDemoScopingAndPermissions(t *testing.T) {
 	t.Run("another engagement cannot see them", func(t *testing.T) {
 		invite(t, s, ctx, admin, "outsider@elastic.co", store.RoleOperator, "")
 		outsider := register(t, s, ctx, "outsider@elastic.co")
-		if _, err := s.ListDemos(ctx, outsider, poc.ID); !errors.Is(err, store.ErrNotFound) {
+		if _, err := s.ListMeetings(ctx, outsider, poc.ID); !errors.Is(err, store.ErrNotFound) {
 			t.Fatalf("want ErrNotFound, got %v", err)
 		}
 	})
@@ -116,9 +116,9 @@ func TestDemoScopingAndPermissions(t *testing.T) {
 		otherSec, _ := s.CreateSection(ctx, other, otherPOC.ID, store.Section{Name: "Theirs"})
 		foreign, _ := s.CreateRequirement(ctx, other, otherPOC.ID, otherSec.ID, "Their requirement")
 
-		d, _ := s.CreateDemo(ctx, op, poc.ID, "Cross-tenant attempt")
+		d, _ := s.CreateMeeting(ctx, op, poc.ID, "Cross-tenant attempt", "demo")
 		ids := []string{foreign.ID}
-		if _, err := s.UpdateDemo(ctx, op, poc.ID, d.ID, store.DemoInput{RequirementIDs: &ids}); err == nil {
+		if _, err := s.UpdateMeeting(ctx, op, poc.ID, d.ID, store.MeetingInput{RequirementIDs: &ids}); err == nil {
 			t.Fatal("a demo linked a requirement from another engagement")
 		}
 	})
@@ -212,14 +212,14 @@ func TestWeeklySync(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	soon, _ := s.CreateDemo(ctx, op, poc.ID, "Next week's SIEM demo")
-	if _, err := s.UpdateDemo(ctx, op, poc.ID, soon.ID, store.DemoInput{
+	soon, _ := s.CreateMeeting(ctx, op, poc.ID, "Next week's SIEM demo", "demo")
+	if _, err := s.UpdateMeeting(ctx, op, poc.ID, soon.ID, store.MeetingInput{
 		ScheduledFor: str(time.Now().AddDate(0, 0, 3).Format(time.RFC3339)),
 	}); err != nil {
 		t.Fatal(err)
 	}
-	far, _ := s.CreateDemo(ctx, op, poc.ID, "Months away")
-	if _, err := s.UpdateDemo(ctx, op, poc.ID, far.ID, store.DemoInput{
+	far, _ := s.CreateMeeting(ctx, op, poc.ID, "Months away", "demo")
+	if _, err := s.UpdateMeeting(ctx, op, poc.ID, far.ID, store.MeetingInput{
 		ScheduledFor: str(time.Now().AddDate(0, 3, 0).Format(time.RFC3339)),
 	}); err != nil {
 		t.Fatal(err)

@@ -58,7 +58,7 @@ func TestClosedEngagementLock(t *testing.T) {
 			return err
 		}},
 		{"create demo", func() error {
-			_, err := s.CreateDemo(ctx, admin, poc.ID, "Late demo")
+			_, err := s.CreateMeeting(ctx, admin, poc.ID, "Late demo", "demo")
 			return err
 		}},
 		{"create action item", func() error {
@@ -70,11 +70,11 @@ func TestClosedEngagementLock(t *testing.T) {
 			return err
 		}},
 		{"staff comment", func() error {
-			_, err := s.AddComment(ctx, admin, poc.ID, req.ID, "late note")
+			_, err := s.AddComment(ctx, admin, poc.ID, req.ID, "", "late note")
 			return err
 		}},
 		{"customer comment", func() error {
-			_, err := s.AddComment(ctx, cust, poc.ID, req.ID, "late note")
+			_, err := s.AddComment(ctx, cust, poc.ID, req.ID, "", "late note")
 			return err
 		}},
 	}

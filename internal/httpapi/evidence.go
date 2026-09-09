@@ -38,10 +38,15 @@ func publicEvidence(e store.Evidence) map[string]any {
 	} else {
 		out["requirement_id"] = nil
 	}
-	if e.DemoEventID.Valid {
-		out["demo_event_id"] = e.DemoEventID.String
+	if e.MeetingID.Valid {
+		out["meeting_id"] = e.MeetingID.String
 	} else {
-		out["demo_event_id"] = nil
+		out["meeting_id"] = nil
+	}
+	if e.QuestionID.Valid {
+		out["question_id"] = e.QuestionID.String
+	} else {
+		out["question_id"] = nil
 	}
 	return out
 }
@@ -57,8 +62,8 @@ func (a *API) blobOr503(w http.ResponseWriter) (blob.Store, bool) {
 	return a.blob, true
 }
 
-// uploadEvidence accepts one multipart file plus an optional requirement_id or
-// demo_id field. Staff only; customers view, never upload.
+// uploadEvidence accepts one multipart file plus an optional requirement_id,
+// meeting_id, or question_id field. Staff only; customers view, never upload.
 func (a *API) uploadEvidence(w http.ResponseWriter, r *http.Request) {
 	bs, ok := a.blobOr503(w)
 	if !ok {
@@ -95,7 +100,8 @@ func (a *API) uploadEvidence(w http.ResponseWriter, r *http.Request) {
 		ContentType:   ct,
 		Size:          header.Size,
 		RequirementID: r.FormValue("requirement_id"),
-		DemoEventID:   r.FormValue("demo_id"),
+		MeetingID:     r.FormValue("meeting_id"),
+		QuestionID:    r.FormValue("question_id"),
 	}, file)
 	if err != nil {
 		writeStoreErr(w, err, "could not store the file")
@@ -113,7 +119,8 @@ func (a *API) uploadEvidence(w http.ResponseWriter, r *http.Request) {
 func (a *API) listEvidence(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFrom(r.Context())
 	es, err := a.store.ListEvidence(r.Context(), u, r.PathValue("id"),
-		r.URL.Query().Get("requirement_id"), r.URL.Query().Get("demo_id"))
+		r.URL.Query().Get("requirement_id"), r.URL.Query().Get("meeting_id"),
+		r.URL.Query().Get("question_id"))
 	if err != nil {
 		writeStoreErr(w, err, "could not list evidence")
 		return

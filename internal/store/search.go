@@ -29,10 +29,14 @@ func (s *Store) Search(ctx context.Context, u User, q string) ([]SearchHit, erro
 	const perKind = 15
 
 	// Internal notes are a staff-only match target: a customer must not be able
-	// to probe their contents by searching.
+	// to probe their contents by searching. Internal-only meetings are hidden
+	// from a customer for the same reason, and here as well as in ListMeetings
+	// -- search is a second door onto the same rows.
 	notesClause := "OR r.elastic_only_notes ILIKE $3"
+	meetingClause := ""
 	if !u.Role.IsElastic() {
 		notesClause = ""
+		meetingClause = "AND d.internal_only = false"
 	}
 
 	query := fmt.Sprintf(`
@@ -52,10 +56,16 @@ func (s *Store) Search(ctx context.Context, u User, q string) ([]SearchHit, erro
 	  WHERE %[1]s AND (uc.name ILIKE $3 OR uc.elastic_feature_alignment ILIKE $3 OR uc.poc_example ILIKE $3)
 	  LIMIT %[2]d)
 	UNION ALL
-	(SELECT 'demo', p.id, p.customer_name, d.title, d.status
-	   FROM demo_events d
+	(SELECT 'meeting', p.id, p.customer_name, d.title, d.kind
+	   FROM meetings d
 	   JOIN pocs p ON p.id = d.poc_id
-	  WHERE %[1]s AND (d.title ILIKE $3 OR d.notes ILIKE $3)
+	  WHERE %[1]s %[4]s AND (d.title ILIKE $3 OR d.notes ILIKE $3)
+	  LIMIT %[2]d)
+	UNION ALL
+	(SELECT 'question', p.id, p.customer_name, q.question, q.status
+	   FROM open_questions q
+	   JOIN pocs p ON p.id = q.poc_id
+	  WHERE %[1]s AND (q.question ILIKE $3 OR q.context ILIKE $3 OR q.answer ILIKE $3)
 	  LIMIT %[2]d)
 	UNION ALL
 	(SELECT 'action', p.id, p.customer_name, a.title, a.status
@@ -63,7 +73,7 @@ func (s *Store) Search(ctx context.Context, u User, q string) ([]SearchHit, erro
 	   JOIN pocs p ON p.id = a.poc_id
 	  WHERE %[1]s AND (a.title ILIKE $3 OR a.detail ILIKE $3)
 	  LIMIT %[2]d)`,
-		"NOT p.is_template AND "+visibilityPredicate, perKind, notesClause)
+		"NOT p.is_template AND "+visibilityPredicate, perKind, notesClause, meetingClause)
 
 	rows, err := s.db.QueryContext(ctx, query, u.ID, string(u.Role), pat)
 	if err != nil {

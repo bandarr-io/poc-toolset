@@ -37,7 +37,7 @@ func TestEvidence(t *testing.T) {
 	})
 
 	t.Run("customers can list and open", func(t *testing.T) {
-		list, err := s.ListEvidence(ctx, cust, poc.ID, req.ID, "")
+		list, err := s.ListEvidence(ctx, cust, poc.ID, req.ID, "", "")
 		if err != nil || len(list) != 1 {
 			t.Fatalf("customer list: %v n=%d", err, len(list))
 		}
@@ -56,17 +56,17 @@ func TestEvidence(t *testing.T) {
 		if _, err := up(cust, store.EvidenceInput{Filename: "x.png", ContentType: "image/png"}, "x"); !errors.Is(err, store.ErrNotAllowed) {
 			t.Fatalf("customer uploaded: %v", err)
 		}
-		list, _ := s.ListEvidence(ctx, op, poc.ID, "", "")
+		list, _ := s.ListEvidence(ctx, op, poc.ID, "", "", "")
 		if err := s.DeleteEvidence(ctx, cust, bs, poc.ID, list[0].ID); !errors.Is(err, store.ErrNotAllowed) {
 			t.Fatalf("customer deleted: %v", err)
 		}
 	})
 
 	t.Run("cannot attach to both a requirement and a demo", func(t *testing.T) {
-		d, _ := s.CreateDemo(ctx, op, poc.ID, "Kickoff")
+		d, _ := s.CreateMeeting(ctx, op, poc.ID, "Kickoff", "demo")
 		if _, err := up(op, store.EvidenceInput{
 			Filename: "both.png", ContentType: "image/png",
-			RequirementID: req.ID, DemoEventID: d.ID,
+			RequirementID: req.ID, MeetingID: d.ID,
 		}, "x"); err == nil {
 			t.Fatal("attached to two parents")
 		}
@@ -86,14 +86,14 @@ func TestEvidence(t *testing.T) {
 	t.Run("outsiders see nothing", func(t *testing.T) {
 		invite(t, s, ctx, admin, "noev@elastic.co", store.RoleOperator, "")
 		outsider := register(t, s, ctx, "noev@elastic.co")
-		if _, err := s.ListEvidence(ctx, outsider, poc.ID, "", ""); !errors.Is(err, store.ErrNotFound) {
+		if _, err := s.ListEvidence(ctx, outsider, poc.ID, "", "", ""); !errors.Is(err, store.ErrNotFound) {
 			t.Fatalf("outsider listed evidence: %v", err)
 		}
 	})
 
 	t.Run("delete removes row and object", func(t *testing.T) {
 		before := bs.Len()
-		list, _ := s.ListEvidence(ctx, op, poc.ID, "", "")
+		list, _ := s.ListEvidence(ctx, op, poc.ID, "", "", "")
 		if err := s.DeleteEvidence(ctx, op, bs, poc.ID, list[0].ID); err != nil {
 			t.Fatal(err)
 		}

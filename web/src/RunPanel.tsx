@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import ConfirmButton from "./ConfirmButton";
 import {
-  api, LABEL, type ActionItem, type Demo, type Requirement, type User,
+  api, LABEL, MEETING_KIND_LABEL, MEETING_KINDS, ORG_SIDE_LABEL,
+  type ActionItem, type Attendee, type Meeting, type MeetingKind, type OrgSide,
+  type Requirement, type User,
 } from "./api";
 import EvidencePanel from "./EvidencePanel";
 
@@ -16,9 +18,10 @@ export default function RunPanel({
 }: {
   pocId: string; user: User; requirements: Requirement[]; onChanged: () => void;
 }) {
-  const [demos, setDemos] = useState<Demo[]>([]);
+  const [demos, setDemos] = useState<Meeting[]>([]);
   const [items, setItems] = useState<ActionItem[]>([]);
   const [demoTitle, setDemoTitle] = useState("");
+  const [demoKind, setDemoKind] = useState<MeetingKind>("demo");
   const [itemTitle, setItemTitle] = useState("");
   const [err, setErr] = useState("");
   const [loading, setLoading] = useState(true);
@@ -26,7 +29,7 @@ export default function RunPanel({
   const staff = user.role !== "customer_user";
 
   const reload = async () => {
-    const [d, a] = await Promise.all([api.listDemos(pocId), api.listActions(pocId)]);
+    const [d, a] = await Promise.all([api.listMeetings(pocId), api.listActions(pocId)]);
     setDemos(d); setItems(a);
   };
 
@@ -49,21 +52,28 @@ export default function RunPanel({
     <>
       {err && <div className="err">{err}</div>}
 
-      <h2>Demos</h2>
+      <h2>Meetings</h2>
       {staff && (
         <form className="card row" onSubmit={(e) => {
           e.preventDefault();
-          if (demoTitle.trim()) { void run(() => api.createDemo(pocId, demoTitle)); setDemoTitle(""); }
+          if (demoTitle.trim()) {
+            void run(() => api.createMeeting(pocId, demoTitle, demoKind));
+            setDemoTitle("");
+          }
         }}>
-          <input className="grow" placeholder="Demo title, e.g. Attack Discovery walkthrough for CSIRT"
+          <input className="grow" placeholder="Meeting title, e.g. Attack Discovery walkthrough for CSIRT"
             value={demoTitle} onChange={(e) => setDemoTitle(e.target.value)} />
-          <button className="primary" disabled={!demoTitle.trim()}>Schedule demo</button>
+          <select style={{ width: 150 }} value={demoKind}
+            onChange={(e) => setDemoKind(e.target.value as MeetingKind)}>
+            {MEETING_KINDS.map((k) => <option key={k} value={k}>{MEETING_KIND_LABEL[k]}</option>)}
+          </select>
+          <button className="primary" disabled={!demoTitle.trim()}>Schedule</button>
         </form>
       )}
 
       {demos.length === 0 && <p className="muted">Nothing scheduled yet.</p>}
       {demos.map((d) => (
-        <DemoCard key={d.id} d={d} pocId={pocId} staff={staff} requirements={requirements}
+        <MeetingCard key={d.id} d={d} pocId={pocId} staff={staff} requirements={requirements}
           onRun={run} />
       ))}
 
@@ -143,75 +153,149 @@ export default function RunPanel({
   );
 }
 
-function DemoCard({
+function MeetingCard({
   d, pocId, staff, requirements, onRun,
 }: {
-  d: Demo; pocId: string; staff: boolean; requirements: Requirement[];
+  d: Meeting; pocId: string; staff: boolean; requirements: Requirement[];
   onRun: (fn: () => Promise<unknown>) => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
   const covered = new Set(d.requirement_ids);
+  // Only a demo demonstrates anything, so only a demo offers the coverage list.
+  const isDemo = d.kind === "demo";
 
   return (
     <div className="card stack">
       <div className="row">
         <button className="link" onClick={() => setOpen(!open)}>{open ? "▾" : "▸"}</button>
         <input className="grow" defaultValue={d.title} readOnly={!staff}
-          onBlur={(e) => e.target.value !== d.title && onRun(() => api.updateDemo(pocId, d.id, { title: e.target.value }))} />
+          onBlur={(e) => e.target.value !== d.title && onRun(() => api.updateMeeting(pocId, d.id, { title: e.target.value }))} />
+        <select style={{ width: 130 }} value={d.kind} disabled={!staff}
+          onChange={(e) => onRun(() => api.updateMeeting(pocId, d.id, { kind: e.target.value as MeetingKind }))}>
+          {MEETING_KINDS.map((k) => <option key={k} value={k}>{MEETING_KIND_LABEL[k]}</option>)}
+        </select>
         <input type="datetime-local" style={{ width: 210 }} readOnly={!staff}
           defaultValue={d.scheduled_for ? toLocalInput(d.scheduled_for) : ""}
-          onChange={(e) => onRun(() => api.updateDemo(pocId, d.id, {
+          onChange={(e) => onRun(() => api.updateMeeting(pocId, d.id, {
             scheduled_for: e.target.value ? new Date(e.target.value).toISOString() : null,
           }))} />
         <select style={{ width: 130 }} value={d.status} disabled={!staff}
-          onChange={(e) => onRun(() => api.updateDemo(pocId, d.id, { status: e.target.value as Demo["status"] }))}>
+          onChange={(e) => onRun(() => api.updateMeeting(pocId, d.id, { status: e.target.value as Meeting["status"] }))}>
           <option value="scheduled">Scheduled</option>
-          <option value="delivered">Delivered</option>
+          <option value="delivered">{isDemo ? "Delivered" : "Held"}</option>
           <option value="cancelled">Cancelled</option>
         </select>
-        <span className="pill">{d.requirement_ids.length} reqs</span>
-        {staff && <ConfirmButton title="Delete this demo" onConfirm={() => onRun(() => api.deleteDemo(pocId, d.id))}>×</ConfirmButton>}
+        {isDemo && <span className="pill">{d.requirement_ids.length} reqs</span>}
+        {d.internal_only && <span className="pill warn">Internal</span>}
+        {staff && <ConfirmButton title="Delete this meeting" onConfirm={() => onRun(() => api.deleteMeeting(pocId, d.id))}>×</ConfirmButton>}
       </div>
 
       {d.status === "delivered" && d.delivered_on && (
         <div className="small muted">
-          Delivered {d.delivered_on}
-          {d.requirement_ids.length === 0
-            ? " — no requirements were linked, so nothing was stamped as demonstrated."
-            : ` — ${d.requirement_ids.length} requirement${d.requirement_ids.length === 1 ? " was" : "s were"}` +
-              " stamped as demonstrated. Confirmation is still the customer's to give."}
+          {isDemo ? "Delivered " : "Held "}{d.delivered_on}
+          {!isDemo
+            ? " — a session of this kind demonstrates nothing, so no requirement dates changed."
+            : d.requirement_ids.length === 0
+              ? " — no requirements were linked, so nothing was stamped as demonstrated."
+              : ` — ${d.requirement_ids.length} requirement${d.requirement_ids.length === 1 ? " was" : "s were"}` +
+                " stamped as demonstrated. Confirmation is still the customer's to give."}
         </div>
       )}
 
       {open && (
         <>
+          {staff && (
+            <label className="row" style={{ gap: 6, alignItems: "center" }}>
+              <input type="checkbox" style={{ width: "auto" }} checked={d.internal_only}
+                onChange={(e) => onRun(() => api.updateMeeting(pocId, d.id, { internal_only: e.target.checked }))} />
+              <span className="small">Internal only — never shown to the customer or in the report</span>
+            </label>
+          )}
           <div>
             <label>Notes</label>
             <textarea defaultValue={d.notes} readOnly={!staff}
-              onBlur={(e) => e.target.value !== d.notes && onRun(() => api.updateDemo(pocId, d.id, { notes: e.target.value }))} />
+              onBlur={(e) => e.target.value !== d.notes && onRun(() => api.updateMeeting(pocId, d.id, { notes: e.target.value }))} />
           </div>
-          <EvidencePanel pocId={pocId} demoId={d.id} canEdit={staff} />
-          <div>
-            <label>Requirements this demo covers</label>
-            {requirements.length === 0 && <p className="muted small">No requirements yet.</p>}
-            <div style={{ maxHeight: 260, overflowY: "auto", border: "1px solid var(--border)", borderRadius: "var(--radius)", padding: 8 }}>
-              {requirements.map((r) => (
-                <label key={r.id} className="row" style={{ gap: 8, marginBottom: 2 }}>
-                  <input type="checkbox" style={{ width: "auto" }} disabled={!staff} checked={covered.has(r.id)}
-                    onChange={(e) => {
-                      const next = e.target.checked
-                        ? [...d.requirement_ids, r.id]
-                        : d.requirement_ids.filter((x) => x !== r.id);
-                      void onRun(() => api.updateDemo(pocId, d.id, { requirement_ids: next }));
-                    }} />
-                  <span className="grow">{r.capability}</span>
-                  {r.is_universal && <span className="pill universal">key</span>}
-                  <span className="small muted">{LABEL[r.customer_confirmation]}</span>
-                </label>
-              ))}
+          <Attendees d={d} pocId={pocId} staff={staff} onRun={onRun} />
+          <EvidencePanel pocId={pocId} meetingId={d.id} canEdit={staff} />
+          {isDemo && (
+            <div>
+              <label>Requirements this demo covers</label>
+              {requirements.length === 0 && <p className="muted small">No requirements yet.</p>}
+              <div style={{ maxHeight: 260, overflowY: "auto", border: "1px solid var(--border)", borderRadius: "var(--radius)", padding: 8 }}>
+                {requirements.map((r) => (
+                  <label key={r.id} className="row" style={{ gap: 8, marginBottom: 2 }}>
+                    <input type="checkbox" style={{ width: "auto" }} disabled={!staff} checked={covered.has(r.id)}
+                      onChange={(e) => {
+                        const next = e.target.checked
+                          ? [...d.requirement_ids, r.id]
+                          : d.requirement_ids.filter((x) => x !== r.id);
+                        void onRun(() => api.updateMeeting(pocId, d.id, { requirement_ids: next }));
+                      }} />
+                    <span className="grow">{r.capability}</span>
+                    {r.is_universal && <span className="pill universal">key</span>}
+                    <span className="small muted">{LABEL[r.customer_confirmation]}</span>
+                  </label>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
         </>
+      )}
+    </div>
+  );
+}
+
+/** Who was in the room. Names are free text: attendees routinely have no
+ *  account here. The roster is replaced wholesale on each change. */
+function Attendees({
+  d, pocId, staff, onRun,
+}: {
+  d: Meeting; pocId: string; staff: boolean;
+  onRun: (fn: () => Promise<unknown>) => Promise<void>;
+}) {
+  const [name, setName] = useState("");
+  const [side, setSide] = useState<OrgSide>("customer");
+
+  const save = (next: Attendee[]) => onRun(() => api.setAttendees(pocId, d.id, next));
+
+  return (
+    <div>
+      <label>Attendees</label>
+      {d.attendees.length === 0 ? (
+        <p className="muted small">Nobody recorded yet.</p>
+      ) : (
+        <div className="pills" style={{ marginBottom: 6 }}>
+          {d.attendees.map((a) => (
+            <span key={a.id ?? a.name} className="pill">
+              {a.name}
+              <span className="muted"> · {ORG_SIDE_LABEL[a.org_side]}</span>
+              {staff && (
+                <button type="button" className="link" title={`Remove ${a.name}`}
+                  style={{ marginLeft: 4 }}
+                  onClick={() => save(d.attendees.filter((x) => x !== a))}>×</button>
+              )}
+            </span>
+          ))}
+        </div>
+      )}
+      {staff && (
+        <form className="row" style={{ gap: 8 }} onSubmit={(e) => {
+          e.preventDefault();
+          if (!name.trim()) return;
+          void save([...d.attendees, { name: name.trim(), email: "", org_side: side }]);
+          setName("");
+        }}>
+          <input className="grow" placeholder="Name" style={{ maxWidth: 240 }}
+            value={name} onChange={(e) => setName(e.target.value)} />
+          <select style={{ width: 130 }} value={side}
+            onChange={(e) => setSide(e.target.value as OrgSide)}>
+            <option value="customer">Customer</option>
+            <option value="elastic">Elastic</option>
+            <option value="partner">Partner</option>
+          </select>
+          <button className="link" disabled={!name.trim()}>+ Add</button>
+        </form>
       )}
     </div>
   );

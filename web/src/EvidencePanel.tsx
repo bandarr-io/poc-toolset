@@ -3,22 +3,25 @@ import ConfirmButton from "./ConfirmButton";
 import { api, type Evidence } from "./api";
 
 /**
- * Files attached to one requirement or demo. Customers view -- files open
- * inline in a new tab -- and never see upload or delete controls; the server
- * enforces the same rule regardless.
+ * Files attached to one requirement, meeting, or question. Customers view --
+ * files open inline in a new tab -- and never see upload or delete controls;
+ * the server enforces the same rule regardless.
  */
 export default function EvidencePanel({
-  pocId, requirementId, demoId, canEdit,
-}: { pocId: string; requirementId?: string; demoId?: string; canEdit: boolean }) {
+  pocId, requirementId, meetingId, questionId, canEdit,
+}: {
+  pocId: string; requirementId?: string; meetingId?: string; questionId?: string;
+  canEdit: boolean;
+}) {
   const [files, setFiles] = useState<Evidence[]>([]);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
 
-  const scope = { requirementId, demoId };
+  const scope = { requirementId, meetingId, questionId };
   const reload = () => api.listEvidence(pocId, scope).then(setFiles).catch(() => {});
 
-  useEffect(() => { void reload(); }, [pocId, requirementId, demoId]);
+  useEffect(() => { void reload(); }, [pocId, requirementId, meetingId, questionId]);
 
   async function send(file: File | undefined | null) {
     if (!file) return;

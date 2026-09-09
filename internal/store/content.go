@@ -699,7 +699,7 @@ func (s *Store) deleteScoped(ctx context.Context, u User, pocID, table, id strin
 		return err
 	}
 	switch table {
-	case "teams", "sections", "requirements", "use_cases", "demo_events", "action_items":
+	case "teams", "sections", "requirements", "use_cases", "meetings", "action_items", "open_questions":
 	default:
 		return fmt.Errorf("deleteScoped: unsupported table %q", table)
 	}

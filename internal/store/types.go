@@ -262,6 +262,7 @@ type Comment struct {
 	ID            string
 	POCID         string
 	RequirementID sql.NullString
+	QuestionID    sql.NullString
 	AuthorID      sql.NullString
 	AuthorEmail   string
 	AuthorName    string
@@ -311,12 +312,16 @@ type TeamScore struct {
 	Confirmed int
 }
 
-// DemoEvent is a scheduled or delivered demonstration. It carries the
-// requirements it exercises so that delivering it can move the scorecard.
-type DemoEvent struct {
+// Meeting is any scheduled session on the engagement: a demo, a discovery
+// call, a workshop, a checkpoint, a QBR. It carries the requirements it
+// covers so that delivering a demo can move the scorecard -- which only
+// Kind "demo" ever does.
+type Meeting struct {
 	ID             string
 	POCID          string
 	Title          string
+	Kind           string
+	InternalOnly   bool
 	ScheduledFor   sql.NullTime
 	DurationMins   int
 	Status         string
@@ -324,6 +329,41 @@ type DemoEvent struct {
 	Notes          string
 	DeliveredOn    sql.NullTime
 	RequirementIDs []string
+	Attendees      []Attendee
+}
+
+// Attendee is one person in the room. Name is free text with an optional
+// account link, because attendees routinely have no login here.
+type Attendee struct {
+	ID      string
+	Name    string
+	Email   string
+	OrgSide string
+	UserID  sql.NullString
+}
+
+// Question is something that needs an answer but nothing demonstrated. It is
+// deliberately not a requirement (it has no fit and must stay out of the
+// scorecard) and not an action item (an action item has nowhere to put the
+// answer, and the report renders actions only as gaps).
+type Question struct {
+	ID       string
+	POCID    string
+	Question string
+	Context  string
+	Answer   string
+	// ElasticOnlyNotes leaves the server through PublicQuestion and nowhere
+	// else, exactly as a requirement's does.
+	ElasticOnlyNotes string
+	OwnerSide        string
+	Status           string
+	DueOn            sql.NullTime
+	AnsweredByName   string
+	AnsweredAt       sql.NullTime
+	RequirementID    sql.NullString
+	Position         int
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
 }
 
 // ActionItem is a task or blocker. OwnerSide records which side owes the work.
@@ -342,19 +382,25 @@ type ActionItem struct {
 }
 
 var (
-	ValidDemoStatus   = []string{"scheduled", "delivered", "cancelled"}
-	ValidActionStatus = []string{"open", "blocked", "done"}
-	ValidOwnerSide    = []string{"elastic", "customer"}
+	ValidMeetingStatus  = []string{"scheduled", "delivered", "cancelled"}
+	ValidMeetingKind    = []string{"demo", "discovery", "workshop", "checkpoint", "qbr"}
+	ValidActionStatus   = []string{"open", "blocked", "done"}
+	ValidOwnerSide      = []string{"elastic", "customer"}
+	ValidOrgSide        = []string{"elastic", "customer", "partner"}
+	ValidQuestionStatus = []string{"open", "answered", "deferred"}
 )
 
 // WeeklySync is the "what do we talk about on Thursday" view: everything that is
 // due, overdue, or waiting on somebody. Derived on request, never stored.
 type WeeklySync struct {
-	Upcoming          []DemoEvent
-	RecentlyDelivered []DemoEvent
+	Upcoming          []Meeting
+	RecentlyDelivered []Meeting
 	OverdueItems      []ActionItem
 	OpenItems         []ActionItem
 	BlockedItems      []ActionItem
+	// Questions still waiting on an answer, soonest due first. The other half
+	// of "who owes us what" alongside the action items.
+	UnansweredQuestions []Question
 	// Shown to the customer but not yet confirmed -- the queue that decides the
 	// engagement, and the thing most likely to be forgotten.
 	AwaitingConfirmation []Requirement
@@ -376,4 +422,4 @@ type CatalogEntry struct {
 	CreatedAt   time.Time
 }
 
-var ValidCatalogKind = []string{"requirement", "use_case"}
+var ValidCatalogKind = []string{"requirement", "use_case", "question"}

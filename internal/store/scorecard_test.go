@@ -177,7 +177,7 @@ func TestComments(t *testing.T) {
 	req, _ := s.CreateRequirement(ctx, op, poc.ID, sec.ID, "Fast search")
 
 	t.Run("customers can comment", func(t *testing.T) {
-		c, err := s.AddComment(ctx, cust, poc.ID, req.ID, "We would need this under 200ms.")
+		c, err := s.AddComment(ctx, cust, poc.ID, req.ID, "", "We would need this under 200ms.")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -187,11 +187,11 @@ func TestComments(t *testing.T) {
 	})
 
 	t.Run("both sides see the whole thread", func(t *testing.T) {
-		if _, err := s.AddComment(ctx, op, poc.ID, req.ID, "Agreed, we will show p95."); err != nil {
+		if _, err := s.AddComment(ctx, op, poc.ID, req.ID, "", "Agreed, we will show p95."); err != nil {
 			t.Fatal(err)
 		}
 		for _, viewer := range []store.User{op, cust, admin} {
-			cs, err := s.ListComments(ctx, viewer, poc.ID, req.ID)
+			cs, err := s.ListComments(ctx, viewer, poc.ID, req.ID, "")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -202,13 +202,13 @@ func TestComments(t *testing.T) {
 	})
 
 	t.Run("empty comments are refused", func(t *testing.T) {
-		if _, err := s.AddComment(ctx, op, poc.ID, req.ID, "   "); err == nil {
+		if _, err := s.AddComment(ctx, op, poc.ID, req.ID, "", "   "); err == nil {
 			t.Fatal("empty comment accepted")
 		}
 	})
 
 	t.Run("an operator cannot delete the customer's comment", func(t *testing.T) {
-		c, _ := s.AddComment(ctx, cust, poc.ID, req.ID, "Please keep this.")
+		c, _ := s.AddComment(ctx, cust, poc.ID, req.ID, "", "Please keep this.")
 		if err := s.DeleteComment(ctx, op, poc.ID, c.ID); !errors.Is(err, store.ErrNotFound) {
 			t.Fatalf("operator deleted a customer comment: %v", err)
 		}
@@ -219,7 +219,7 @@ func TestComments(t *testing.T) {
 	})
 
 	t.Run("an admin can delete any comment", func(t *testing.T) {
-		c, _ := s.AddComment(ctx, cust, poc.ID, req.ID, "Admin will remove this.")
+		c, _ := s.AddComment(ctx, cust, poc.ID, req.ID, "", "Admin will remove this.")
 		if err := s.DeleteComment(ctx, admin, poc.ID, c.ID); err != nil {
 			t.Fatal(err)
 		}
@@ -228,7 +228,7 @@ func TestComments(t *testing.T) {
 	t.Run("comments are scoped to the engagement", func(t *testing.T) {
 		invite(t, s, ctx, admin, "outsider@elastic.co", store.RoleOperator, "")
 		outsider := register(t, s, ctx, "outsider@elastic.co")
-		if _, err := s.ListComments(ctx, outsider, poc.ID, req.ID); !errors.Is(err, store.ErrNotFound) {
+		if _, err := s.ListComments(ctx, outsider, poc.ID, req.ID, ""); !errors.Is(err, store.ErrNotFound) {
 			t.Fatalf("outsider read the thread: %v", err)
 		}
 	})

@@ -47,7 +47,8 @@ func setupWorld(t *testing.T) *world {
 		t.Fatalf("migrate: %v", err)
 	}
 	if _, err := pool.Exec(`TRUNCATE audit_events, sessions, password_resets, evidence, reports,
-		comments, use_case_requirements, demo_event_requirements, demo_events, action_items,
+		comments, use_case_requirements, meeting_attendees, meeting_requirements, meetings,
+		open_questions, action_items,
 		requirement_teams, requirements, use_cases, sections, teams, catalog_entries,
 		poc_memberships, pocs, allowed_emails, users RESTART IDENTITY CASCADE`); err != nil {
 		t.Fatalf("truncate: %v", err)
@@ -138,7 +139,10 @@ func TestRouteAuthorization(t *testing.T) {
 
 		// Customers never write content or reach staff surfaces.
 		{"customer create req", "POST", poc + "/requirements", w.customer, 403},
-		{"customer create demo", "POST", poc + "/demos", w.customer, 403},
+		{"customer create meeting", "POST", poc + "/meetings", w.customer, 403},
+		{"customer create question", "POST", poc + "/questions", w.customer, 403},
+		// Rejected on role before the id is ever looked up.
+		{"customer edit question", "PATCH", poc + "/questions/00000000-0000-0000-0000-000000000000", w.customer, 403},
 		{"customer upload evidence", "POST", poc + "/evidence", w.customer, 403},
 		{"customer archive report", "POST", poc + "/reports", w.customer, 403},
 		{"customer clone", "POST", poc + "/clone", w.customer, 403},
