@@ -591,9 +591,9 @@ func (s *Store) CreateUseCase(ctx context.Context, u User, pocID string, uc UseC
 	err := s.db.QueryRowContext(ctx,
 		`INSERT INTO use_cases (poc_id, ref, name, elastic_feature_alignment, poc_example, additional_notes, position)
 		 VALUES ($1, $2, $3, $4, $5, $6, $7)
-		 RETURNING id, poc_id, ref, name, elastic_feature_alignment, poc_example, additional_notes, position`,
+		 RETURNING id, poc_id, ref, name, elastic_feature_alignment, poc_example, additional_notes, position, updated_at`,
 		pocID, uc.Ref, strings.TrimSpace(uc.Name), uc.ElasticFeatureAlignment, uc.POCExample, uc.AdditionalNotes, uc.Position).
-		Scan(&uc.ID, &uc.POCID, &uc.Ref, &uc.Name, &uc.ElasticFeatureAlignment, &uc.POCExample, &uc.AdditionalNotes, &uc.Position)
+		Scan(&uc.ID, &uc.POCID, &uc.Ref, &uc.Name, &uc.ElasticFeatureAlignment, &uc.POCExample, &uc.AdditionalNotes, &uc.Position, &uc.UpdatedAt)
 	if err != nil {
 		return UseCase{}, fmt.Errorf("create use case: %w", err)
 	}

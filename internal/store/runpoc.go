@@ -12,7 +12,7 @@ import (
 
 const meetingSelect = `
     SELECT m.id, m.poc_id, m.title, m.kind, m.internal_only, m.scheduled_for,
-           m.duration_mins, m.status, m.location, m.notes, m.delivered_on,
+           m.duration_mins, m.status, m.location, m.notes, m.delivered_on, m.series_id,
            coalesce(string_agg(mr.requirement_id::text, ',' ORDER BY mr.requirement_id), '')
       FROM meetings m
       LEFT JOIN meeting_requirements mr ON mr.meeting_id = m.id`
@@ -21,7 +21,7 @@ func scanMeeting(sc interface{ Scan(...any) error }) (Meeting, error) {
 	var m Meeting
 	var reqs string
 	err := sc.Scan(&m.ID, &m.POCID, &m.Title, &m.Kind, &m.InternalOnly, &m.ScheduledFor,
-		&m.DurationMins, &m.Status, &m.Location, &m.Notes, &m.DeliveredOn, &reqs)
+		&m.DurationMins, &m.Status, &m.Location, &m.Notes, &m.DeliveredOn, &m.SeriesID, &reqs)
 	if err != nil {
 		return Meeting{}, err
 	}
@@ -492,10 +492,22 @@ func (s *Store) WeeklySyncView(ctx context.Context, u User, pocID string) (Weekl
 	weekBehind := now.AddDate(0, 0, -14)
 	w.Upcoming = []Meeting{}
 	w.RecentlyDelivered = []Meeting{}
+	// A fortnight of daily office hours is fourteen identical lines that push
+	// everything else off the page. What a reader needs from a recurring
+	// schedule is when it next runs, so only the earliest occurrence of each
+	// series is upcoming. ListMeetings is already ordered by time, so the
+	// first one seen is that occurrence.
+	seenSeries := map[string]bool{}
 	for _, d := range demos {
 		switch {
 		case d.Status == "scheduled" && d.ScheduledFor.Valid &&
 			d.ScheduledFor.Time.After(now) && d.ScheduledFor.Time.Before(weekAhead):
+			if d.SeriesID.Valid {
+				if seenSeries[d.SeriesID.String] {
+					continue
+				}
+				seenSeries[d.SeriesID.String] = true
+			}
 			w.Upcoming = append(w.Upcoming, d)
 		case d.Status == "delivered" && d.DeliveredOn.Valid && d.DeliveredOn.Time.After(weekBehind):
 			w.RecentlyDelivered = append(w.RecentlyDelivered, d)

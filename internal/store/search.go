@@ -32,6 +32,10 @@ func (s *Store) Search(ctx context.Context, u User, q string) ([]SearchHit, erro
 	// to probe their contents by searching. Internal-only meetings are hidden
 	// from a customer for the same reason, and here as well as in ListMeetings
 	// -- search is a second door onto the same rows.
+	//
+	// The meeting branch collapses each series to its first occurrence.
+	// Otherwise a daily schedule fills the whole per-kind limit with fifty
+	// copies of one title and pushes every other meeting out of the results.
 	notesClause := "OR r.elastic_only_notes ILIKE $3"
 	meetingClause := ""
 	if !u.Role.IsElastic() {
@@ -56,10 +60,12 @@ func (s *Store) Search(ctx context.Context, u User, q string) ([]SearchHit, erro
 	  WHERE %[1]s AND (uc.name ILIKE $3 OR uc.elastic_feature_alignment ILIKE $3 OR uc.poc_example ILIKE $3)
 	  LIMIT %[2]d)
 	UNION ALL
-	(SELECT 'meeting', p.id, p.customer_name, d.title, d.kind
+	(SELECT DISTINCT ON (coalesce(d.series_id::text, d.id::text))
+	        'meeting', p.id, p.customer_name, d.title, d.kind
 	   FROM meetings d
 	   JOIN pocs p ON p.id = d.poc_id
 	  WHERE %[1]s %[4]s AND (d.title ILIKE $3 OR d.notes ILIKE $3)
+	  ORDER BY coalesce(d.series_id::text, d.id::text), d.scheduled_for
 	  LIMIT %[2]d)
 	UNION ALL
 	(SELECT 'question', p.id, p.customer_name, q.question, q.status

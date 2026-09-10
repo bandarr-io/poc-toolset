@@ -80,6 +80,16 @@ type ReportQuestion struct {
 
 // ReportMeeting is one session held with the customer. Internal-only sessions
 // never reach this type -- they are excluded in the query.
+// ReportSeries is a recurring arrangement rendered as one fact: what it was,
+// how often it actually happened, and over what span.
+type ReportSeries struct {
+	Title    string
+	Kind     string
+	Sessions int
+	First    sql.NullTime
+	Last     sql.NullTime
+}
+
 type ReportMeeting struct {
 	Title     string
 	Kind      string
@@ -109,8 +119,10 @@ type ReportData struct {
 	// Answered questions are content and render in the body; unanswered ones
 	// join the gaps. Both come from this one slice.
 	Questions []ReportQuestion
-	// Meetings held with the customer, for the closeout chronology.
+	// Meetings held with the customer, for the closeout chronology. One-off
+	// sessions only -- a recurring schedule arrives collapsed in Series.
 	Meetings []ReportMeeting
+	Series   []ReportSeries
 
 	// CustomerLogo renders top-right of the report when set.
 	CustomerLogo     []byte
@@ -229,6 +241,7 @@ func (s *Store) ReportDataFor(ctx context.Context, u User, pocID string, final b
 		  LEFT JOIN requirements r ON r.id = dr.requirement_id
 		 WHERE d.poc_id = $1 AND d.status = 'delivered'
 		   AND d.kind = 'demo' AND d.internal_only = false
+		   AND d.series_id IS NULL
 		 GROUP BY d.id
 		 ORDER BY d.delivered_on NULLS LAST, d.created_at`, pocID)
 	if err != nil {
@@ -376,6 +389,9 @@ func (s *Store) ReportDataFor(ctx context.Context, u User, pocID string, final b
 	if err := s.attachReportMeetings(ctx, &data, pocID); err != nil {
 		return ReportData{}, err
 	}
+	if err := s.attachReportSeries(ctx, &data, pocID); err != nil {
+		return ReportData{}, err
+	}
 
 	if data.Signoffs, err = s.ListSignoffs(ctx, u, pocID); err != nil {
 		return ReportData{}, err
@@ -413,8 +429,37 @@ func (s *Store) attachReportQuestions(ctx context.Context, data *ReportData, poc
 	return rows.Err()
 }
 
+// attachReportSeries summarises each recurring schedule as one row. Daily
+// office hours over a ten-week engagement is fifty sessions; listing them
+// individually would bury every event that actually mattered, so the report
+// records the arrangement and its extent instead.
+func (s *Store) attachReportSeries(ctx context.Context, data *ReportData, pocID string) error {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT sr.title, sr.kind, count(m.id),
+		       min(coalesce(m.delivered_on, m.scheduled_for::date)),
+		       max(coalesce(m.delivered_on, m.scheduled_for::date))
+		  FROM meeting_series sr
+		  JOIN meetings m ON m.series_id = sr.id
+		 WHERE sr.poc_id = $1 AND sr.internal_only = false AND m.status = 'delivered'
+		 GROUP BY sr.id
+		 ORDER BY min(coalesce(m.delivered_on, m.scheduled_for::date)) NULLS LAST`, pocID)
+	if err != nil {
+		return fmt.Errorf("report series: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var r ReportSeries
+		if err := rows.Scan(&r.Title, &r.Kind, &r.Sessions, &r.First, &r.Last); err != nil {
+			return err
+		}
+		data.Series = append(data.Series, r)
+	}
+	return rows.Err()
+}
+
 // attachReportMeetings loads the sessions held with the customer. Internal
-// preparation is excluded in the WHERE clause, not downstream.
+// preparation is excluded in the WHERE clause, not downstream. Occurrences of
+// a series are excluded too: attachReportSeries summarises those.
 func (s *Store) attachReportMeetings(ctx context.Context, data *ReportData, pocID string) error {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT m.title, m.kind, coalesce(m.delivered_on, m.scheduled_for::date),
@@ -422,6 +467,7 @@ func (s *Store) attachReportMeetings(ctx context.Context, data *ReportData, pocI
 		  FROM meetings m
 		  LEFT JOIN meeting_attendees a ON a.meeting_id = m.id
 		 WHERE m.poc_id = $1 AND m.internal_only = false AND m.status <> 'cancelled'
+		   AND m.series_id IS NULL
 		 GROUP BY m.id
 		 ORDER BY coalesce(m.delivered_on, m.scheduled_for::date) NULLS LAST, m.created_at`, pocID)
 	if err != nil {
@@ -476,6 +522,18 @@ func (s *Store) buildTimeline(ctx context.Context, data *ReportData) error {
 		}
 		ev = append(ev, ReportEvent{At: m.Held.Time, What: what})
 	}
+	for _, sr := range data.Series {
+		if !sr.First.Valid {
+			continue
+		}
+		what := fmt.Sprintf("%s: %s — %d session%s held",
+			meetingKindLabel(sr.Kind), sr.Title, sr.Sessions, plural(sr.Sessions))
+		if sr.Last.Valid && !sr.Last.Time.Equal(sr.First.Time) {
+			what += fmt.Sprintf(", %s to %s",
+				sr.First.Time.Format("2 Jan"), sr.Last.Time.Format("2 Jan"))
+		}
+		ev = append(ev, ReportEvent{At: sr.First.Time, What: what})
+	}
 	for _, sec := range data.Sections {
 		for _, r := range sec.Requirements {
 			if r.ConfirmedAt.Valid {
@@ -528,6 +586,8 @@ func meetingKindLabel(kind string) string {
 		return "Checkpoint"
 	case "qbr":
 		return "Business review"
+	case "office_hours":
+		return "Office hours"
 	default:
 		return "Demo"
 	}

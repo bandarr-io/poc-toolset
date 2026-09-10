@@ -328,8 +328,54 @@ type Meeting struct {
 	Location       string
 	Notes          string
 	DeliveredOn    sql.NullTime
+	SeriesID       sql.NullString
 	RequirementIDs []string
 	Attendees      []Attendee
+}
+
+// MeetingSeries is the shape a repeating meeting shares across its occurrences.
+// The occurrences themselves are ordinary Meeting rows -- each one has its own
+// attendees, notes, and delivered status -- so nothing downstream needs to know
+// a meeting came from a series except the places that would otherwise show the
+// same thing twenty times.
+type MeetingSeries struct {
+	ID           string
+	POCID        string
+	Title        string
+	Kind         string
+	InternalOnly bool
+	Location     string
+	DurationMins int
+	Frequency    string
+	Step         int
+	Weekdays     []int
+	StartsOn     time.Time
+	EndsOn       time.Time
+	TimeOfDay    string
+	Timezone     string
+	CreatedAt    time.Time
+
+	// Computed, never stored: rollups are always a query.
+	Occurrences int
+	NextAt      sql.NullTime
+}
+
+// MeetingSeriesInput is what an author supplies. Every field is required --
+// unlike a meeting, a series cannot be created empty and filled in later,
+// because there is nothing to generate from until the pattern is complete.
+type MeetingSeriesInput struct {
+	Title        string
+	Kind         string
+	InternalOnly bool
+	Location     string
+	DurationMins int
+	Frequency    string
+	Step         int
+	Weekdays     []int
+	StartsOn     string
+	EndsOn       string
+	TimeOfDay    string
+	Timezone     string
 }
 
 // Attendee is one person in the room. Name is free text with an optional
@@ -383,7 +429,8 @@ type ActionItem struct {
 
 var (
 	ValidMeetingStatus  = []string{"scheduled", "delivered", "cancelled"}
-	ValidMeetingKind    = []string{"demo", "discovery", "workshop", "checkpoint", "qbr"}
+	ValidMeetingKind    = []string{"demo", "discovery", "workshop", "checkpoint", "qbr", "office_hours"}
+	ValidFrequency      = []string{"daily", "weekly", "monthly"}
 	ValidActionStatus   = []string{"open", "blocked", "done"}
 	ValidOwnerSide      = []string{"elastic", "customer"}
 	ValidOrgSide        = []string{"elastic", "customer", "partner"}

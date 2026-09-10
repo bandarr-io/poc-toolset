@@ -88,6 +88,7 @@ export default function TimelinePanel({ pocId, user, requirements, onChanged }: 
 
       {view === "manage" ? (
         <RunPanel pocId={pocId} user={user} requirements={requirements}
+          targetClose={poc?.target_close_on ?? null}
           onChanged={() => { void reload(); onChanged(); }} />
       ) : empty ? (
         <div className="card muted">

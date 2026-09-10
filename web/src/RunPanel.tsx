@@ -2,10 +2,12 @@ import { useEffect, useState } from "react";
 import ConfirmButton from "./ConfirmButton";
 import {
   api, LABEL, MEETING_KIND_LABEL, MEETING_KINDS, ORG_SIDE_LABEL,
-  type ActionItem, type Attendee, type Meeting, type MeetingKind, type OrgSide,
-  type Requirement, type User,
+  type ActionItem, type Attendee, type Meeting, type MeetingKind,
+  type MeetingSeries, type OrgSide, type Requirement, type User,
 } from "./api";
 import EvidencePanel from "./EvidencePanel";
+import MeetingSeriesForm from "./MeetingSeriesForm";
+import SeriesGroup from "./SeriesGroup";
 
 /**
  * Running the engagement: what is scheduled, what was delivered, and who owes
@@ -14,23 +16,28 @@ import EvidencePanel from "./EvidencePanel";
  * anyone maintaining it by hand.
  */
 export default function RunPanel({
-  pocId, user, requirements, onChanged,
+  pocId, user, requirements, targetClose, onChanged,
 }: {
-  pocId: string; user: User; requirements: Requirement[]; onChanged: () => void;
+  pocId: string; user: User; requirements: Requirement[];
+  targetClose: string | null; onChanged: () => void;
 }) {
   const [demos, setDemos] = useState<Meeting[]>([]);
+  const [series, setSeries] = useState<MeetingSeries[]>([]);
   const [items, setItems] = useState<ActionItem[]>([]);
   const [demoTitle, setDemoTitle] = useState("");
   const [demoKind, setDemoKind] = useState<MeetingKind>("demo");
   const [itemTitle, setItemTitle] = useState("");
+  const [editingSeries, setEditingSeries] = useState<MeetingSeries | "new" | null>(null);
   const [err, setErr] = useState("");
   const [loading, setLoading] = useState(true);
 
   const staff = user.role !== "customer_user";
 
   const reload = async () => {
-    const [d, a] = await Promise.all([api.listMeetings(pocId), api.listActions(pocId)]);
-    setDemos(d); setItems(a);
+    const [d, sr, a] = await Promise.all([
+      api.listMeetings(pocId), api.listMeetingSeries(pocId), api.listActions(pocId),
+    ]);
+    setDemos(d); setSeries(sr); setItems(a);
   };
 
   useEffect(() => { reload().catch((e) => setErr(e.message)).finally(() => setLoading(false)); }, [pocId]);
@@ -68,11 +75,36 @@ export default function RunPanel({
             {MEETING_KINDS.map((k) => <option key={k} value={k}>{MEETING_KIND_LABEL[k]}</option>)}
           </select>
           <button className="primary" disabled={!demoTitle.trim()}>Schedule</button>
+          <button type="button" onClick={() => setEditingSeries("new")}>Repeating…</button>
         </form>
       )}
 
-      {demos.length === 0 && <p className="muted">Nothing scheduled yet.</p>}
-      {demos.map((d) => (
+      {editingSeries && (
+        <MeetingSeriesForm
+          existing={editingSeries === "new" ? undefined : editingSeries}
+          targetClose={targetClose}
+          onCancel={() => setEditingSeries(null)}
+          onSubmit={async (body) => {
+            await run(() => editingSeries === "new"
+              ? api.createMeetingSeries(pocId, body)
+              : api.updateMeetingSeries(pocId, editingSeries.id, body));
+            setEditingSeries(null);
+          }} />
+      )}
+
+      {demos.length === 0 && series.length === 0 && <p className="muted">Nothing scheduled yet.</p>}
+
+      {/* Recurring schedules collapse into one row each; a fortnight of daily
+          office hours is otherwise fourteen cards saying the same thing. */}
+      {series.map((sr) => (
+        <SeriesGroup key={sr.id} series={sr} pocId={pocId} staff={staff}
+          requirements={requirements}
+          occurrences={demos.filter((d) => d.series_id === sr.id)}
+          onEdit={() => setEditingSeries(sr)}
+          onRun={run} />
+      ))}
+
+      {demos.filter((d) => !d.series_id).map((d) => (
         <MeetingCard key={d.id} d={d} pocId={pocId} staff={staff} requirements={requirements}
           onRun={run} />
       ))}

@@ -148,6 +148,17 @@ if it fails, tenancy is broken, whatever else passes.
   proposes, the SA reviews and accepts every row through the normal APIs, and
   the app remains the authoring source.
 - All database access goes through `internal/store`. Handlers never hold a `*sql.DB`.
+- `decode` sets `DisallowUnknownFields`, so a write path takes its own input type
+  and never the read type. A client that echoes a fetched object back breaks the
+  moment a read-only field is added to the response -- which is exactly how every
+  use-case edit came to fail with "invalid request body" once `depth` and
+  `requirement_ids` joined `publicUseCase`. `UseCaseInput` in `web/src/api.ts` is
+  the shape to copy: the writable fields and nothing else, no `as` cast at the
+  call site. Keep the server strict; the strictness is what caught it.
+- Prefer a real patch -- pointer fields applied only when supplied, as
+  `UpdateRequirement` does -- over replacing every column. A replacing update
+  forces the client to resend fields it did not touch, and that is the coupling
+  above. `UpdateUseCase` still replaces; do not add a third.
 - Every store function that reads engagement data takes the acting `User`. If you are
   writing a query without deciding who is allowed to see the result, stop.
 - `visibilityPredicate` in `internal/store/store.go` is the single definition of who
@@ -201,6 +212,25 @@ if it fails, tenancy is broken, whatever else passes.
  an answered one is content in the report rather than a gap. Answering runs
  through `AnswerQuestion`, which a customer may call and which touches only the
  answer, the status, and who answered -- never the question text.
+- A recurring meeting is a `meeting_series` plus real `meetings` rows, one per
+  occurrence. Occurrences are not expanded from a rule on read: each session
+  has its own attendees, notes, evidence, and status, and a delivered
+  occurrence of a demo series stamps `demonstrated_on` exactly like a one-off.
+  The rule is a small RRULE subset -- frequency, interval, weekday set -- and
+  the series carries an IANA timezone so "9am daily" survives a DST change.
+- A series must have an end date, which is what lets every occurrence be
+  generated once, in one transaction. There is no background job and no row
+  that appears later. Do not add an open-ended series without adding the job.
+- Editing a series rebuilds only the future, and only the untouched part of it:
+  an occurrence that was delivered, cancelled, annotated, or given attendees or
+  requirements is somebody's decision and survives regeneration. Deleting a
+  series cancels what has not happened and keeps what has -- hence
+  `ON DELETE SET NULL (series_id)`, with the column list, because the default
+  form would null `poc_id` too.
+- Anywhere a series would repeat itself, it is collapsed to one entry: the
+  report chronology (one line with the session count and span), the demo log,
+  the sync view's "coming up" (next occurrence only), and search. A series is
+  never cloned -- it is dates by definition, and dates are what a clone clears.
 - A question carries a comment thread and evidence, the same as a requirement.
   `comments` and `evidence` each have a nullable `question_id` and a check
   constraint that a row attaches to at most one parent -- a requirement, a

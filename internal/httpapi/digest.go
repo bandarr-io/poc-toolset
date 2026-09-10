@@ -170,6 +170,11 @@ func (a *API) digestFor(ctx context.Context, u store.User, poc store.POC) (subje
 		if d.ScheduledFor.Valid {
 			s += " — " + d.ScheduledFor.Time.Format("Mon 2 Jan 15:04")
 		}
+		// WeeklySyncView already reduced each series to its next occurrence;
+		// saying so stops the line reading like a one-off.
+		if d.SeriesID.Valid {
+			s += " (next in the series)"
+		}
 		if n := len(d.RequirementIDs); n > 0 {
 			s += fmt.Sprintf(", covers %d requirement%s", n, plural(n))
 		}

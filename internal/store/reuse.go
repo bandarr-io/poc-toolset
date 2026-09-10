@@ -145,7 +145,8 @@ func (s *Store) clonePOC(ctx context.Context, u User, sourceID, customerName, sl
 	// travels. The answer is one customer's situation, so it does not, and the
 	// copy starts open with no attribution. Internal notes never travel, the
 	// same rule requirements follow. Meetings are engagement facts and are not
-	// copied at all, like demos.
+	// copied at all, like demos -- nor are recurring schedules, which are dates
+	// by definition and so are exactly what a clone must clear.
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO open_questions (poc_id, question, context, owner_side, position, created_by)
 		SELECT $2, question, context, owner_side, position, $3

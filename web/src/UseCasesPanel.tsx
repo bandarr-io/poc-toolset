@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import ConfirmButton from "./ConfirmButton";
-import { api, ApiError, LABEL, type Requirement, type Section, type UseCase } from "./api";
+import {
+  api, ApiError, LABEL,
+  type Requirement, type Section, type UseCase, type UseCaseInput,
+} from "./api";
 
 /**
  * Use cases are the stories -- one per customer team, usually -- that the
@@ -174,10 +177,21 @@ function UseCaseCard({
   const rejected = linked.filter((r) => r.customer_confirmation === "rejected").length;
 
   const [conflict, setConflict] = useState("");
-  const save = (patch: Partial<UseCase>) =>
-    api.updateUseCase(pocId, uc.id, {
-      ...uc, ...patch, expected_updated_at: uc.updated_at,
-    } as Partial<UseCase>).then(onChanged).catch((e) => {
+  // An update replaces every writable field, so each edit resends all of them
+  // with the one change applied. Only the writable ones: the server rejects
+  // unknown fields, and a UseCase also carries id, depth, requirement_ids, and
+  // updated_at, which it does not accept.
+  const save = (edit: Partial<UseCaseInput>) => {
+    const next = { ...uc, ...edit };
+    return api.updateUseCase(pocId, uc.id, {
+      ref: next.ref,
+      name: next.name,
+      elastic_feature_alignment: next.elastic_feature_alignment,
+      poc_example: next.poc_example,
+      additional_notes: next.additional_notes,
+      position: next.position,
+      expected_updated_at: uc.updated_at,
+    }).then(onChanged).catch((e) => {
       if (e instanceof ApiError && e.status === 409) {
         setConflict("Someone else edited this use case — refreshed with their version.");
         void onChanged();
@@ -185,6 +199,7 @@ function UseCaseCard({
         setConflict(e instanceof Error ? e.message : "Could not save");
       }
     });
+  };
 
   return (
     <div className="card" style={{ padding: open ? 24 : "12px 24px" }}>

@@ -169,6 +169,13 @@ func (a *API) Routes() http.Handler {
 	mux.HandleFunc("DELETE /api/pocs/{id}/meetings/{meetingID}", elastic(a.deleteMeeting))
 	mux.HandleFunc("PUT /api/pocs/{id}/meetings/{meetingID}/attendees", elastic(a.putAttendees))
 
+	// Recurring meetings. The occurrences are ordinary meetings on the routes
+	// above; these manage only the pattern that generates them.
+	mux.HandleFunc("GET /api/pocs/{id}/meeting-series", a.requireAuth(a.listMeetingSeries))
+	mux.HandleFunc("POST /api/pocs/{id}/meeting-series", elastic(a.createMeetingSeries))
+	mux.HandleFunc("PUT /api/pocs/{id}/meeting-series/{seriesID}", elastic(a.putMeetingSeries))
+	mux.HandleFunc("DELETE /api/pocs/{id}/meeting-series/{seriesID}", elastic(a.deleteMeetingSeries))
+
 	// Open questions. Staff author them; whichever side owes the answer
 	// supplies it, so the answer route is open to customers too.
 	mux.HandleFunc("GET /api/pocs/{id}/questions", a.requireAuth(a.listQuestions))

@@ -20,6 +20,11 @@ func publicMeeting(d store.Meeting) map[string]any {
 		"requirement_ids": orEmpty(d.RequirementIDs),
 		"attendees":       attendees,
 	}
+	if d.SeriesID.Valid {
+		out["series_id"] = d.SeriesID.String
+	} else {
+		out["series_id"] = nil
+	}
 	if d.ScheduledFor.Valid {
 		out["scheduled_for"] = d.ScheduledFor.Time
 	} else {
