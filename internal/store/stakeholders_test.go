@@ -181,6 +181,51 @@ func TestStakeholderScoping(t *testing.T) {
 	}
 }
 
+func TestStakeholderHasOneOptionalTeam(t *testing.T) {
+	s, ctx, admin, op, _, poc := setupPOC(t)
+	team, err := s.CreateTeam(ctx, op, poc.ID, store.Team{Code: "SOC", Name: "Security Operations"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	person, err := s.CreateStakeholder(ctx, op, poc.ID, store.StakeholderInput{
+		Name: str("Priya Raman"), TeamID: str(team.ID),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !person.TeamID.Valid || person.TeamID.String != team.ID {
+		t.Fatalf("stakeholder team was not saved: %+v", person.TeamID)
+	}
+
+	t.Run("another engagement's team is rejected", func(t *testing.T) {
+		other, err := s.CreatePOC(ctx, admin, "Other Customer", "other-team-map")
+		if err != nil {
+			t.Fatal(err)
+		}
+		foreign, err := s.CreateTeam(ctx, admin, other.ID, store.Team{Code: "ENG", Name: "Engineering"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.UpdateStakeholder(ctx, op, poc.ID, person.ID,
+			store.StakeholderInput{TeamID: str(foreign.ID)}); !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("cross-engagement team assignment: want ErrNotFound, got %v", err)
+		}
+	})
+
+	t.Run("deleting the team leaves the stakeholder unassigned", func(t *testing.T) {
+		if err := s.DeleteTeam(ctx, op, poc.ID, team.ID); err != nil {
+			t.Fatal(err)
+		}
+		got, err := s.GetStakeholder(ctx, op, poc.ID, person.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.TeamID.Valid {
+			t.Fatalf("deleted team stayed assigned: %+v", got.TeamID)
+		}
+	})
+}
+
 // The attended count is a rollup, so it is computed, and it counts sessions
 // that actually happened rather than ones merely scheduled.
 func TestAttendedCountsHeldSessionsOnly(t *testing.T) {

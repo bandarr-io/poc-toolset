@@ -2,6 +2,7 @@ package store_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/bandarr-io/poc-toolset/internal/store"
@@ -186,6 +187,17 @@ func TestComments(t *testing.T) {
 		}
 	})
 
+	t.Run("rich comments are sanitized", func(t *testing.T) {
+		c, err := s.AddComment(ctx, cust, poc.ID, req.ID, "",
+			`<p>See the <strong>result</strong>.</p><script>alert("x")</script>`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(c.Body, "<script") || !strings.Contains(c.Body, "<strong>result</strong>") {
+			t.Fatalf("comment was not sanitized correctly: %q", c.Body)
+		}
+	})
+
 	t.Run("both sides see the whole thread", func(t *testing.T) {
 		if _, err := s.AddComment(ctx, op, poc.ID, req.ID, "", "Agreed, we will show p95."); err != nil {
 			t.Fatal(err)
@@ -195,8 +207,8 @@ func TestComments(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(cs) != 2 {
-				t.Fatalf("%s saw %d comments, want 2", viewer.Role, len(cs))
+			if len(cs) != 3 {
+				t.Fatalf("%s saw %d comments, want 3", viewer.Role, len(cs))
 			}
 		}
 	})
@@ -204,6 +216,9 @@ func TestComments(t *testing.T) {
 	t.Run("empty comments are refused", func(t *testing.T) {
 		if _, err := s.AddComment(ctx, op, poc.ID, req.ID, "", "   "); err == nil {
 			t.Fatal("empty comment accepted")
+		}
+		if _, err := s.AddComment(ctx, op, poc.ID, req.ID, "", "<p><br></p>"); err == nil {
+			t.Fatal("empty rich-text comment accepted")
 		}
 	})
 

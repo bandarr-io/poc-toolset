@@ -4,6 +4,7 @@ import {
   api, ApiError, LABEL,
   type Requirement, type Section, type UseCase, type UseCaseInput,
 } from "./api";
+import ProseField from "./ProseField";
 
 /**
  * Use cases are the stories -- one per customer team, usually -- that the
@@ -240,26 +241,14 @@ function UseCaseCard({
             </div>
           </div>
 
-          <div>
-            <label>Why Elastic fits — the story for this team</label>
-            <textarea defaultValue={uc.elastic_feature_alignment} readOnly={!canEdit}
-              style={{ minHeight: 110 }}
-              placeholder="The features that matter to this team, and why they beat the status quo…"
-              onBlur={(e) => e.target.value !== uc.elastic_feature_alignment &&
-                save({ elastic_feature_alignment: e.target.value })} />
-          </div>
-          <div>
-            <label>The proof — what we will show in the demo</label>
-            <textarea defaultValue={uc.poc_example} readOnly={!canEdit}
-              placeholder="The concrete walkthrough that makes the story credible…"
-              onBlur={(e) => e.target.value !== uc.poc_example && save({ poc_example: e.target.value })} />
-          </div>
-          <div>
-            <label>Additional notes</label>
-            <textarea defaultValue={uc.additional_notes} readOnly={!canEdit}
-              onBlur={(e) => e.target.value !== uc.additional_notes &&
-                save({ additional_notes: e.target.value })} />
-          </div>
+          <ProseField label="Why Elastic fits — the story for this team"
+            value={uc.elastic_feature_alignment} readOnly={!canEdit}
+            onSave={(v) => save({ elastic_feature_alignment: v })} />
+          <ProseField label="The proof — what we will show in the demo"
+            value={uc.poc_example} readOnly={!canEdit}
+            onSave={(v) => save({ poc_example: v })} />
+          <ProseField label="Additional notes" value={uc.additional_notes}
+            readOnly={!canEdit} onSave={(v) => save({ additional_notes: v })} />
 
           <div>
             <label>

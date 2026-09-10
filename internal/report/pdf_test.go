@@ -157,6 +157,39 @@ func TestReportRendersHTMLDescription(t *testing.T) {
 	}
 }
 
+func TestReportRendersEveryRichTextNarrative(t *testing.T) {
+	d := sample()
+	d.Demos[0].Notes = `<p>Demo <strong>notes</strong>.</p>`
+	d.Questions[0].Context = `<p>Question <em>context</em>.</p>`
+	d.Questions[0].Answer = `<p>Rich <strong>answer</strong>.</p>`
+	d.UseCases[0].ElasticFeatureAlignment = `<p>Use case <strong>story</strong>.</p>`
+	d.UseCases[0].POCExample = `<p>Concrete <em>proof</em>.</p>`
+	d.Sections[0].Requirements[0].Comments = []store.ReportComment{{
+		Author: "Dan", At: d.GeneratedAt, Body: `<p>Thread <strong>comment</strong>.</p>`,
+	}}
+	d.Signoffs = []store.Signoff{{
+		SignerName: "Priya", SignerEmail: "priya@example.com",
+		TypedSignature: "Priya Customer", Note: `<p>Sign-off <strong>note</strong>.</p>`,
+		CreatedAt: d.GeneratedAt,
+	}}
+
+	out := renderUncompressed(t, d)
+	for _, want := range []string{
+		"Demo", "notes", "Question", "context", "Rich", "answer",
+		"Use case", "story", "Concrete", "proof", "Thread", "comment",
+		"Sign-off", "note",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("rich narrative is missing %q", want)
+		}
+	}
+	for _, markup := range []string{"<p>", "<strong>", "<em>"} {
+		if strings.Contains(out, markup) {
+			t.Errorf("PDF printed HTML markup %q literally", markup)
+		}
+	}
+}
+
 func TestVerdictWording(t *testing.T) {
 	cases := map[string]string{"pass": "PASS", "fail": "NOT MET", "pending": "OPEN", "undefined": "NOT DEFINED"}
 	for verdict, want := range cases {

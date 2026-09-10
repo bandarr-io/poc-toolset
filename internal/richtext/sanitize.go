@@ -1,6 +1,6 @@
-// Package richtext sanitizes the HTML stored in requirement description,
-// demo plan, and internal notes. Plain text and markdown links pass through
-// unchanged so existing rows keep working until they are next edited.
+// Package richtext sanitizes the small HTML subset stored by the shared prose
+// editor. Plain text and markdown links pass through unchanged so existing rows
+// keep working until they are next edited.
 package richtext
 
 import (

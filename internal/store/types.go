@@ -388,6 +388,7 @@ type Stakeholder struct {
 	Email     string
 	Role      string
 	OrgSide   string
+	TeamID    sql.NullString
 	CreatedAt time.Time
 	UpdatedAt time.Time
 
@@ -402,6 +403,7 @@ type StakeholderInput struct {
 	Email   *string
 	Role    *string
 	OrgSide *string
+	TeamID  *string // "" clears the assignment
 }
 
 // Attendee is one person in the room. It either points at a stakeholder, in

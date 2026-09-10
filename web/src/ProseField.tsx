@@ -58,8 +58,13 @@ export function Prose({ text }: { text: string }) {
  * for links. Saves on blur, like the rest of the row.
  */
 export default function ProseField({
-  label, value, readOnly, onSave,
-}: { label: string; value: string; readOnly: boolean; onSave: (v: string) => void }) {
+  label, value, readOnly, onSave, onChange,
+}: {
+  label: string; value: string; readOnly: boolean;
+  onSave: (v: string) => void;
+  /** Keeps explicit-submit forms current without changing the save-on-blur default. */
+  onChange?: (v: string) => void;
+}) {
   if (readOnly) {
     return (
       <div className="prose-field">
@@ -68,22 +73,31 @@ export default function ProseField({
       </div>
     );
   }
-  return <RichEditor label={label} value={value} onSave={onSave} />;
+  return <RichEditor label={label} value={value} onSave={onSave} onChange={onChange} />;
 }
 
 function RichEditor({
-  label, value, onSave,
-}: { label: string; value: string; onSave: (v: string) => void }) {
+  label, value, onSave, onChange,
+}: {
+  label: string; value: string;
+  onSave: (v: string) => void;
+  onChange?: (v: string) => void;
+}) {
   const rootRef = useRef<HTMLDivElement>(null);
   const [linkOpen, setLinkOpen] = useState(false);
   const [linkVal, setLinkVal] = useState("");
   const linkInput = useRef<HTMLInputElement>(null);
   const openLinkRef = useRef<() => void>(() => {});
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
 
   const editor = useEditor({
     extensions,
     content: toEditorHTML(value),
     shouldRerenderOnTransaction: true,
+    onUpdate({ editor: current }) {
+      onChangeRef.current?.(persistHTML(current.getHTML(), current.isEmpty));
+    },
     editorProps: {
       attributes: { class: "prose-pm", "aria-label": label },
       handleKeyDown(_view, event) {

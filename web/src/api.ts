@@ -225,6 +225,7 @@ export interface Stakeholder {
   email: string;
   role: string;
   org_side: OrgSide;
+  team_id: string | null;
   /** Sessions actually held that this person attended. Computed server-side. */
   attended: number;
   updated_at: string;
@@ -236,6 +237,8 @@ export interface StakeholderInput {
   email?: string;
   role?: string;
   org_side?: OrgSide;
+  /** Empty string clears the assignment. */
+  team_id?: string;
 }
 
 /**

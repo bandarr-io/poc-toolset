@@ -359,7 +359,7 @@ func (s *Store) InsertFromCatalog(ctx context.Context, u User, pocID, entryID, s
 			INSERT INTO use_cases (poc_id, name, elastic_feature_alignment, poc_example, position)
 			VALUES ($1, $2, $3, $4,
 			        coalesce((SELECT max(position) + 1 FROM use_cases WHERE poc_id = $1), 0))`,
-			pocID, c.Title, c.Description, c.DemoPlan); err != nil {
+			pocID, c.Title, richtext.Sanitize(c.Description), richtext.Sanitize(c.DemoPlan)); err != nil {
 			return fmt.Errorf("insert use case from catalog: %w", err)
 		}
 	case "question":

@@ -5,6 +5,7 @@ import {
   type Meeting, type MeetingSeries, type Requirement, type Stakeholder,
 } from "./api";
 import Attendees from "./Attendees";
+import ProseField, { Prose } from "./ProseField";
 
 /** "Every other Tue and Thu", "Every 3 days", "Monthly". */
 export function cadenceLabel(s: MeetingSeries): string {
@@ -116,7 +117,7 @@ function SessionList({
                     {s.attendee_count} attended
                   </span>
                 )}
-                {s.notes}
+                <Prose text={s.notes} />
               </td>
               {staff && (
                 <td style={{ whiteSpace: "nowrap" }}>
@@ -141,12 +142,8 @@ function SessionList({
                   <div className="stack" style={{ padding: "4px 0 10px" }}>
                     <Attendees d={s} pocId={pocId} staff={staff} roster={roster}
                       previous={i > 0 ? sessions[i - 1] : null} onRun={onRun} />
-                    <div>
-                      <label>Notes</label>
-                      <textarea defaultValue={s.notes} readOnly={!staff}
-                        onBlur={(e) => e.target.value !== s.notes &&
-                          onRun(() => api.updateMeeting(pocId, s.id, { notes: e.target.value }))} />
-                    </div>
+                    <ProseField label="Notes" value={s.notes} readOnly={!staff}
+                      onSave={(v) => onRun(() => api.updateMeeting(pocId, s.id, { notes: v }))} />
                   </div>
                 </td>
               </tr>

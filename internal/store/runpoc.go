@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/bandarr-io/poc-toolset/internal/richtext"
 )
 
 // ---------------------------------------------------------------- meetings
@@ -232,7 +234,7 @@ func (s *Store) UpdateMeeting(ctx context.Context, u User, pocID, meetingID stri
 		add("location", *in.Location)
 	}
 	if in.Notes != nil {
-		add("notes", *in.Notes)
+		add("notes", richtext.Sanitize(*in.Notes))
 	}
 
 	tx, err := s.db.BeginTx(ctx, nil)

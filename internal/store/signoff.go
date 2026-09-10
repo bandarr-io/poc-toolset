@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/bandarr-io/poc-toolset/internal/richtext"
 )
 
 // Signoff is a customer's formal acceptance of one archived report -- the
@@ -53,7 +55,7 @@ func (s *Store) SignReport(ctx context.Context, u User, pocID, reportID, typedSi
 		SELECT r.poc_id, r.id, $3, $4, $5, $6, $7
 		  FROM reports r WHERE r.id = $2 AND r.poc_id = $1
 		RETURNING id, report_id, signer_name, signer_email, typed_signature, note, created_at`,
-		pocID, reportID, u.ID, name, u.Email, typedSignature, strings.TrimSpace(note)).
+		pocID, reportID, u.ID, name, u.Email, typedSignature, richtext.Sanitize(note)).
 		Scan(&so.ID, &so.ReportID, &so.SignerName, &so.SignerEmail, &so.TypedSignature, &so.Note, &so.CreatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Signoff{}, ErrNotFound

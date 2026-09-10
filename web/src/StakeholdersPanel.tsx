@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import ConfirmButton from "./ConfirmButton";
 import {
   api, canAuthor, ORG_SIDE_LABEL,
-  type OrgSide, type Stakeholder, type StakeholderInput, type User,
+  type OrgSide, type Stakeholder, type StakeholderInput, type Team, type User,
 } from "./api";
 
 /**
@@ -19,11 +19,17 @@ export default function StakeholdersPanel({ pocId, user }: {
   pocId: string; user: User;
 }) {
   const [people, setPeople] = useState<Stakeholder[]>([]);
+  const [teams, setTeams] = useState<Team[]>([]);
   const [err, setErr] = useState("");
   const [loading, setLoading] = useState(true);
   const staff = canAuthor(user);
 
-  const reload = () => api.listStakeholders(pocId).then(setPeople);
+  const reload = () => Promise.all([
+    api.listStakeholders(pocId), api.listTeams(pocId),
+  ]).then(([stakeholders, engagementTeams]) => {
+    setPeople(stakeholders);
+    setTeams(engagementTeams);
+  });
 
   useEffect(() => {
     reload().catch((e) => setErr(e.message)).finally(() => setLoading(false));
@@ -51,7 +57,7 @@ export default function StakeholdersPanel({ pocId, user }: {
 
       <div className="card">
         <div className="row">
-          <strong className="grow">People on this engagement</strong>
+          <strong className="grow">Stakeholders on this engagement</strong>
           <span className="small muted">
             {people.length === 0 ? "" : `${people.length} on the list`}
           </span>
@@ -61,12 +67,13 @@ export default function StakeholdersPanel({ pocId, user }: {
           meeting. Correcting a name or a role here fixes every session they
           attended, including in the report.
         </p>
-        {staff && <AddPerson onAdd={(body) => run(() => api.createStakeholder(pocId, body))} />}
+        {staff && <AddPerson teams={teams}
+          onAdd={(body) => run(() => api.createStakeholder(pocId, body))} />}
       </div>
 
       {people.length === 0 ? (
         <div className="card muted">
-          Nobody on the list yet.{staff ? " Add the people you meet with." : ""}
+          No stakeholders yet.{staff ? " Add the people involved in this engagement." : ""}
         </div>
       ) : (
         sides.map((side) => {
@@ -80,7 +87,7 @@ export default function StakeholdersPanel({ pocId, user }: {
               </div>
               <div className="stack" style={{ gap: 8 }}>
                 {group.map((p) => (
-                  <PersonRow key={p.id} p={p} staff={staff}
+                  <PersonRow key={p.id} p={p} staff={staff} teams={teams}
                     onSave={(body) => run(() => api.updateStakeholder(pocId, p.id, body))}
                     onDelete={() => run(() => api.deleteStakeholder(pocId, p.id))} />
                 ))}
@@ -93,18 +100,24 @@ export default function StakeholdersPanel({ pocId, user }: {
   );
 }
 
-function AddPerson({ onAdd }: { onAdd: (body: StakeholderInput) => Promise<void> }) {
+function AddPerson({
+  teams, onAdd,
+}: {
+  teams: Team[];
+  onAdd: (body: StakeholderInput) => Promise<void>;
+}) {
   const [name, setName] = useState("");
   const [role, setRole] = useState("");
   const [side, setSide] = useState<OrgSide>("customer");
+  const [teamID, setTeamID] = useState("");
 
   return (
     <form className="row" style={{ gap: 8, marginTop: 10, flexWrap: "wrap" }}
       onSubmit={(e) => {
         e.preventDefault();
         if (!name.trim()) return;
-        void onAdd({ name: name.trim(), role: role.trim(), org_side: side })
-          .then(() => { setName(""); setRole(""); });
+        void onAdd({ name: name.trim(), role: role.trim(), org_side: side, team_id: teamID })
+          .then(() => { setName(""); setRole(""); setTeamID(""); });
       }}>
       <input className="grow" placeholder="Name" style={{ minWidth: 160 }}
         value={name} onChange={(e) => setName(e.target.value)} />
@@ -116,14 +129,22 @@ function AddPerson({ onAdd }: { onAdd: (body: StakeholderInput) => Promise<void>
           <option key={s} value={s}>{ORG_SIDE_LABEL[s]}</option>
         ))}
       </select>
+      <select style={{ width: 180 }} value={teamID}
+        aria-label="Team" onChange={(e) => setTeamID(e.target.value)}>
+        <option value="">No team</option>
+        {teams.map((team) => (
+          <option key={team.id} value={team.id}>{team.code} · {team.name}</option>
+        ))}
+      </select>
       <button className="primary" disabled={!name.trim()}>Add</button>
     </form>
   );
 }
 
 /** Fields save on blur, matching how requirements and use cases edit. */
-function PersonRow({ p, staff, onSave, onDelete }: {
+function PersonRow({ p, staff, teams, onSave, onDelete }: {
   p: Stakeholder; staff: boolean;
+  teams: Team[];
   onSave: (body: StakeholderInput) => Promise<void>;
   onDelete: () => Promise<void>;
 }) {
@@ -132,6 +153,9 @@ function PersonRow({ p, staff, onSave, onDelete }: {
       <div className="row">
         <strong>{p.name}</strong>
         {p.role && <span className="muted small">{p.role}</span>}
+        {p.team_id && (
+          <span className="pill">{teams.find((team) => team.id === p.team_id)?.code ?? "Team"}</span>
+        )}
         <span className="grow" />
         {p.attended > 0 && <span className="pill">{p.attended} attended</span>}
       </div>
@@ -152,6 +176,14 @@ function PersonRow({ p, staff, onSave, onDelete }: {
         onChange={(e) => void onSave({ org_side: e.target.value as OrgSide })}>
         {(["customer", "elastic", "partner"] as OrgSide[]).map((s) => (
           <option key={s} value={s}>{ORG_SIDE_LABEL[s]}</option>
+        ))}
+      </select>
+      <select style={{ width: 180 }} value={p.team_id ?? ""}
+        aria-label={`Team for ${p.name}`}
+        onChange={(e) => void onSave({ team_id: e.target.value })}>
+        <option value="">No team</option>
+        {teams.map((team) => (
+          <option key={team.id} value={team.id}>{team.code} · {team.name}</option>
         ))}
       </select>
       <span className="pill" title="Sessions held that this person attended">

@@ -423,9 +423,12 @@ func (c *doc) requirementRow(r store.ReportRequirement) {
 		}
 		for _, cm := range r.Comments[start:] {
 			c.rowGuard(5)
-			line := fmt.Sprintf("   — %s, %s: %s",
-				cm.Author, cm.At.Format("2 Jan"), clip(cm.Body, 180))
-			p.MultiCell(bodyW, 4.0, c.tr(line), "", "L", false)
+			p.SetFont("Helvetica", "I", 8)
+			p.MultiCell(bodyW, 4.0, c.tr(fmt.Sprintf(
+				"   — %s, %s:", cm.Author, cm.At.Format("2 Jan"))), "", "L", false)
+			p.SetX(marginL + 4)
+			p.SetFont("Helvetica", "", 8)
+			c.writeProse(clipProse(cm.Body, 180), 4.0)
 		}
 	}
 
@@ -456,7 +459,7 @@ func (c *doc) demoLog() {
 		if d.Notes != "" {
 			p.SetFont("Helvetica", "", 8.5)
 			c.setText(inkSoft)
-			p.MultiCell(bodyW, 4.1, c.tr(clip(d.Notes, 400)), "", "L", false)
+			c.writeProse(clipProse(d.Notes, 400), 4.1)
 		}
 		p.SetFont("Helvetica", "", 8.5)
 		c.setText(inkSoft)
@@ -509,12 +512,12 @@ func (c *doc) questions() {
 		if q.Context != "" {
 			p.SetFont("Helvetica", "I", 8.5)
 			c.setText(inkSoft)
-			p.MultiCell(bodyW, 4.1, c.tr(clip(q.Context, 300)), "", "L", false)
+			c.writeProse(clipProse(q.Context, 300), 4.1)
 		}
 
 		p.SetFont("Helvetica", "", 8.5)
 		c.setText(inkSoft)
-		p.MultiCell(bodyW, 4.3, c.tr(clip(q.Answer, 600)), "", "L", false)
+		c.writeProse(clipProse(q.Answer, 600), 4.3)
 
 		attribution := ""
 		if q.AnsweredBy != "" {
@@ -680,14 +683,16 @@ func (c *doc) useCases() {
 		c.setText(inkSoft)
 		if uc.ElasticFeatureAlignment != "" {
 			p.SetX(marginL + indent)
-			p.MultiCell(bodyW-indent, 4.1, c.tr(clip(uc.ElasticFeatureAlignment, 1400)), "", "L", false)
+			c.writeProse(clipProse(uc.ElasticFeatureAlignment, 1400), 4.1)
 		}
 		if uc.POCExample != "" {
 			p.Ln(1)
 			c.setText(ink)
 			p.SetFont("Helvetica", "I", 8.5)
 			p.SetX(marginL + indent)
-			p.MultiCell(bodyW-indent, 4.1, c.tr("Demonstrated as: "+clip(uc.POCExample, 700)), "", "L", false)
+			p.MultiCell(bodyW-indent, 4.1, c.tr("Demonstrated as:"), "", "L", false)
+			p.SetX(marginL + indent)
+			c.writeProse(clipProse(uc.POCExample, 700), 4.1)
 		}
 
 		// The link this section exists for: the story tied to the score.
@@ -731,12 +736,9 @@ func (c *doc) signoffs() {
 	}
 	p := c.pdf
 	for _, so := range c.d.Signoffs {
-		c.rowGuard(20)
+		c.rowGuard(35)
 		y := p.GetY()
-		h := 15.0
-		if so.Note != "" {
-			h = 20
-		}
+		const h = 15.0
 		p.SetFillColor(greenTint[0], greenTint[1], greenTint[2])
 		p.SetDrawColor(rule[0], rule[1], rule[2])
 		p.Rect(marginL, y, bodyW, h, "FD")
@@ -756,12 +758,13 @@ func (c *doc) signoffs() {
 		p.SetFont("Helvetica", "I", 9)
 		c.setText(inkSoft)
 		p.CellFormat(0, 5, c.tr("Signed: "+so.TypedSignature+"  ·  "+so.SignerEmail), "", 0, "L", false, 0, "")
+		p.SetY(y + h + 3)
 		if so.Note != "" {
-			p.SetXY(marginL+7, y+13.5)
+			p.SetX(marginL + 7)
 			p.SetFont("Helvetica", "", 8.5)
-			p.CellFormat(0, 5, c.tr(so.Note), "", 0, "L", false, 0, "")
+			c.writeProse(clipProse(so.Note, 500), 4.1)
 		}
-		p.SetY(y + h + 4)
+		p.Ln(1)
 	}
 	p.Ln(2)
 }

@@ -2,6 +2,7 @@ package store_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/bandarr-io/poc-toolset/internal/store"
@@ -387,6 +388,32 @@ func TestConcurrentEditConflict(t *testing.T) {
 			t.Fatalf("want ErrConflict, got %v", err)
 		}
 	})
+}
+
+func TestUseCaseProseIsSanitized(t *testing.T) {
+	s, ctx, _, op, _, poc := setupPOC(t)
+	unsafe := `<p>Useful <strong>story</strong>.</p><script>alert("x")</script>`
+	uc, err := s.CreateUseCase(ctx, op, poc.ID, store.UseCase{
+		Ref: "1.0", Name: "Story",
+		ElasticFeatureAlignment: unsafe, POCExample: unsafe, AdditionalNotes: unsafe,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, value := range []string{uc.ElasticFeatureAlignment, uc.POCExample, uc.AdditionalNotes} {
+		if strings.Contains(value, "<script") || !strings.Contains(value, "<strong>story</strong>") {
+			t.Fatalf("use case prose was not sanitized correctly: %q", value)
+		}
+	}
+
+	uc.POCExample = `<p>Updated <em>proof</em>.</p><img src=x onerror=alert(1)>`
+	updated, err := s.UpdateUseCase(ctx, op, poc.ID, uc.ID, uc, &uc.UpdatedAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(updated.POCExample, "<img") || !strings.Contains(updated.POCExample, "<em>proof</em>") {
+		t.Fatalf("updated use case prose was not sanitized correctly: %q", updated.POCExample)
+	}
 }
 
 func TestSearchScoping(t *testing.T) {

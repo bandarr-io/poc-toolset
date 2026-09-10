@@ -209,10 +209,8 @@ function Answer({
 
   return (
     <div className="stack">
-      <div>
-        <label>Answer</label>
-        <textarea value={text} rows={3} onChange={(e) => setText(e.target.value)} />
-      </div>
+      <ProseField label="Answer" value={text} readOnly={false}
+        onChange={setText} onSave={setText} />
       <div className="row" style={{ gap: 8 }}>
         <button className="primary" disabled={!dirty && q.status === "answered"}
           onClick={() => onRun(() => api.answerQuestion(pocId, q.id, text, "answered"))}>

@@ -3,8 +3,9 @@ package store
 import (
 	"context"
 	"fmt"
-	"strings"
 	"time"
+
+	"github.com/bandarr-io/poc-toolset/internal/richtext"
 )
 
 // ---------------------------------------------------------------- scorecard
@@ -203,7 +204,7 @@ func (s *Store) AddComment(ctx context.Context, u User, pocID, requirementID, qu
 	if err := s.requireActive(ctx, pocID); err != nil {
 		return Comment{}, err
 	}
-	body = strings.TrimSpace(body)
+	body = richtext.Sanitize(body)
 	if body == "" {
 		return Comment{}, fmt.Errorf("a comment cannot be empty")
 	}

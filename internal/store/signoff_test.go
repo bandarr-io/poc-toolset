@@ -2,6 +2,7 @@ package store_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/bandarr-io/poc-toolset/internal/store"
@@ -49,12 +50,16 @@ func TestSignoff(t *testing.T) {
 	if _, err := s.SetPOCStatus(ctx, admin, poc.ID, "closed"); err != nil {
 		t.Fatal(err)
 	}
-	so, err := s.SignReport(ctx, cust, poc.ID, rep.ID, "Priya Customer", "Looks accurate.")
+	so, err := s.SignReport(ctx, cust, poc.ID, rep.ID, "Priya Customer",
+		`<p>Looks <strong>accurate</strong>.</p><script>alert("x")</script>`)
 	if err != nil {
 		t.Fatalf("customer signing closed engagement: %v", err)
 	}
 	if so.ReportID != rep.ID || so.TypedSignature != "Priya Customer" {
 		t.Fatalf("signoff shape: %+v", so)
+	}
+	if strings.Contains(so.Note, "<script") || !strings.Contains(so.Note, "<strong>accurate</strong>") {
+		t.Fatalf("sign-off note was not sanitized correctly: %q", so.Note)
 	}
 
 	sos, err := s.ListSignoffs(ctx, cust, poc.ID)

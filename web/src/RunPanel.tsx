@@ -8,6 +8,7 @@ import {
 import Attendees from "./Attendees";
 import EvidencePanel from "./EvidencePanel";
 import MeetingSeriesForm from "./MeetingSeriesForm";
+import ProseField from "./ProseField";
 import SeriesGroup from "./SeriesGroup";
 
 /**
@@ -249,11 +250,8 @@ export function MeetingCard({
               <span className="small">Internal only — never shown to the customer or in the report</span>
             </label>
           )}
-          <div>
-            <label>Notes</label>
-            <textarea defaultValue={d.notes} readOnly={!staff}
-              onBlur={(e) => e.target.value !== d.notes && onRun(() => api.updateMeeting(pocId, d.id, { notes: e.target.value }))} />
-          </div>
+          <ProseField label="Notes" value={d.notes} readOnly={!staff}
+            onSave={(v) => onRun(() => api.updateMeeting(pocId, d.id, { notes: v }))} />
           <Attendees d={d} pocId={pocId} staff={staff} roster={roster}
             previous={previous} onRun={onRun} />
           <EvidencePanel pocId={pocId} meetingId={d.id} canEdit={staff} />

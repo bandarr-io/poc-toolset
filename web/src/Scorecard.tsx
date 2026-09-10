@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNarrow } from "./mobile";
 import { api, canAuthor, LABEL, PRIORITY_OPTIONS, type ReportMeta, type Scorecard as SC, type Signoff, type User, type Verdict } from "./api";
+import ProseField, { Prose } from "./ProseField";
 
 /**
  * The Overall Metrics sheet, computed. Every number here comes from the server
@@ -49,7 +50,7 @@ export default function Scorecard({ pocId, user }: { pocId: string; user: User }
           <span className="grow">
             by <strong>{so.signer_name}</strong> on {new Date(so.created_at).toLocaleDateString()}
             <span className="muted small"> · signed “{so.typed_signature}”</span>
-            {so.note && <div className="small muted">{so.note}</div>}
+            {so.note && <div className="small muted prose-view"><Prose text={so.note} /></div>}
           </span>
         </div>
       ))}
@@ -370,11 +371,11 @@ function SignoffCard({ pocId, user, reports, signoffs, busy, onIssue, onSigned }
         (checksum <span style={{ fontFamily: "var(--font-mono)" }}>{latest.sha256.slice(0, 12)}</span>) and cannot be undone.</span>
       </p>
       {err && <div className="err">{err}</div>}
+      <ProseField label="Note (optional)" value={note} readOnly={false}
+        onChange={setNote} onSave={setNote} />
       <div className="row">
-        <input placeholder="Type your full name to sign" style={{ width: 260 }}
+        <input placeholder="Type your full name to sign" className="grow"
           value={name} onChange={(e) => setName(e.target.value)} />
-        <input placeholder="Note (optional)" className="grow"
-          value={note} onChange={(e) => setNote(e.target.value)} />
         <button className="primary" disabled={signing || !name.trim()}>
           {signing ? "Signing…" : "Formally accept"}
         </button>

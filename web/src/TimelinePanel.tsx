@@ -1,9 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
-import { api, canAuthor, MEETING_KIND_LABEL, MEETING_KINDS, type ActionItem, type Meeting, type MeetingSeries, type POC, type Requirement, type ReportMeta, type Signoff, type User } from "./api";
+import {
+  api, canAuthor, MEETING_KIND_LABEL, MEETING_KINDS,
+  type ActionItem, type Meeting, type MeetingSeries, type POC, type Requirement,
+  type ReportMeta, type Signoff, type Stakeholder, type User,
+} from "./api";
+import Attendees from "./Attendees";
 import RunPanel from "./RunPanel";
 import ConfirmButton from "./ConfirmButton";
 import { Sheet } from "./mobile";
 import { useNarrow } from "./mobile";
+import ProseField from "./ProseField";
 
 /**
  * Two views of the same dates: a Gantt for spans (action items run from
@@ -23,6 +29,7 @@ export default function TimelinePanel({ pocId, user, requirements, onChanged }: 
   const [poc, setPOC] = useState<POC | null>(null);
   const [reports, setReports] = useState<ReportMeta[]>([]);
   const [signoffs, setSignoffs] = useState<Signoff[]>([]);
+  const [roster, setRoster] = useState<Stakeholder[]>([]);
   const [err, setErr] = useState("");
   const [loading, setLoading] = useState(true);
   // Which recurring schedules are showing their individual sessions. Lives here
@@ -41,8 +48,10 @@ export default function TimelinePanel({ pocId, user, requirements, onChanged }: 
       api.listReports(pocId).catch(() => [] as ReportMeta[]),
       api.listSignoffs(pocId).catch(() => [] as Signoff[]),
       api.listMeetingSeries(pocId).catch(() => [] as MeetingSeries[]),
-    ]).then(([d, a, p, r, so, sr]) => {
+      api.listStakeholders(pocId),
+    ]).then(([d, a, p, r, so, sr, stakeholders]) => {
       setDemos(d); setItems(a); setPOC(p); setReports(r); setSignoffs(so); setSeries(sr);
+      setRoster(stakeholders);
     });
 
   useEffect(() => {
@@ -80,10 +89,10 @@ export default function TimelinePanel({ pocId, user, requirements, onChanged }: 
     <>
       <div className="row" style={{ marginBottom: 16, flexWrap: "wrap" }}>
         <div className="seg">
+          <button aria-pressed={view === "manage"} onClick={() => setView("manage")}>Manage</button>
           <button aria-pressed={view === "agenda"} onClick={() => setView("agenda")}>Agenda</button>
           <button aria-pressed={view === "gantt"} onClick={() => setView("gantt")}>Gantt</button>
           <button aria-pressed={view === "calendar"} onClick={() => setView("calendar")}>Calendar</button>
-          <button aria-pressed={view === "manage"} onClick={() => setView("manage")}>Manage</button>
         </div>
         <span className="small muted grow">
           {view === "gantt" && canEdit
@@ -133,7 +142,8 @@ export default function TimelinePanel({ pocId, user, requirements, onChanged }: 
           <Sheet title={demo ? demo.title || "Meeting" : item!.title || "Action item"}
             onClose={() => { setEdit(null); void reload(); }}>
             {demo && <DemoEditor pocId={pocId} demo={demo} requirements={requirements}
-              canEdit={canEdit} onDeleted={done} onSaved={() => { void reload(); onChanged(); }} />}
+              canEdit={canEdit} roster={roster} previous={previousOccurrence(demo, demos)}
+              onDeleted={done} onSaved={async () => { await reload(); onChanged(); }} />}
             {item && <ActionEditor pocId={pocId} item={item}
               canEdit={canEdit} onDeleted={done} onSaved={() => { void reload(); onChanged(); }} />}
           </Sheet>
@@ -147,6 +157,20 @@ export default function TimelinePanel({ pocId, user, requirements, onChanged }: 
 
 const DAY = 86_400_000;
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+
+/** The nearest earlier session in this recurring series, for copying attendance. */
+function previousOccurrence(current: Meeting, meetings: Meeting[]): Meeting | null {
+  if (!current.series_id || !current.scheduled_for) return null;
+  const currentTime = new Date(current.scheduled_for).getTime();
+  return meetings
+    .filter((meeting) =>
+      meeting.series_id === current.series_id &&
+      meeting.id !== current.id &&
+      !!meeting.scheduled_for &&
+      new Date(meeting.scheduled_for).getTime() < currentTime)
+    .sort((a, b) =>
+      new Date(b.scheduled_for!).getTime() - new Date(a.scheduled_for!).getTime())[0] ?? null;
+}
 const iso = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 /** Parse a YYYY-MM-DD as local time, not UTC. */
@@ -921,15 +945,25 @@ function Calendar({ demos, items, milestones: mils, target, onOpen }: {
 
 /** The demo, editable in a sheet: fields save on change, coverage is the
  *  checkbox list, delivery is just the status -- same semantics as Manage. */
-function DemoEditor({ pocId, demo, requirements, canEdit, onDeleted, onSaved }: {
+function DemoEditor({
+  pocId, demo, requirements, canEdit, roster, previous, onDeleted, onSaved,
+}: {
   pocId: string; demo: Meeting; requirements: Requirement[]; canEdit: boolean;
-  onDeleted: () => void; onSaved: () => void;
+  roster: Stakeholder[]; previous: Meeting | null;
+  onDeleted: () => void; onSaved: () => Promise<void>;
 }) {
   const [err, setErr] = useState("");
   const covered = new Set(demo.requirement_ids);
-  const save = (patch: Partial<Meeting>) =>
-    api.updateMeeting(pocId, demo.id, patch).then(onSaved)
-      .catch((e) => setErr(e instanceof Error ? e.message : "Could not save"));
+  const run = async (fn: () => Promise<unknown>) => {
+    setErr("");
+    try {
+      await fn();
+      await onSaved();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Could not save");
+    }
+  };
+  const save = (patch: Partial<Meeting>) => run(() => api.updateMeeting(pocId, demo.id, patch));
   const ro = !canEdit;
   // Only a demo demonstrates anything, so only a demo offers the coverage list.
   const isDemo = demo.kind === "demo";
@@ -976,11 +1010,10 @@ function DemoEditor({ pocId, demo, requirements, canEdit, onDeleted, onSaved }: 
                nothing, so no requirement dates changed.`}
         </p>
       )}
-      <div>
-        <label>Notes</label>
-        <textarea defaultValue={demo.notes} readOnly={ro}
-          onBlur={(e) => e.target.value !== demo.notes && void save({ notes: e.target.value })} />
-      </div>
+      <ProseField label="Notes" value={demo.notes} readOnly={ro}
+        onSave={(v) => void save({ notes: v })} />
+      <Attendees d={demo} pocId={pocId} staff={canEdit} roster={roster}
+        previous={previous} onRun={run} />
       {isDemo && (
         <div>
           <label>Covers {covered.size} requirement{covered.size === 1 ? "" : "s"}</label>

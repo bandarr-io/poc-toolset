@@ -1,6 +1,7 @@
 package store_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/bandarr-io/poc-toolset/internal/store"
@@ -46,6 +47,23 @@ func TestMeetingRejectsUnknownKind(t *testing.T) {
 	s, ctx, _, op, _, poc := setupPOC(t)
 	if _, err := s.CreateMeeting(ctx, op, poc.ID, "Mystery", "seance"); err == nil {
 		t.Fatal("an unknown meeting kind was accepted")
+	}
+}
+
+func TestMeetingNotesAreSanitized(t *testing.T) {
+	s, ctx, _, op, _, poc := setupPOC(t)
+	meeting, err := s.CreateMeeting(ctx, op, poc.ID, "Rich notes", "demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	notes := `<p>Customer saw <strong>four alerts</strong>.</p><script>alert("x")</script>`
+	updated, err := s.UpdateMeeting(ctx, op, poc.ID, meeting.ID, store.MeetingInput{Notes: &notes})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(updated.Notes, "<script") ||
+		!strings.Contains(updated.Notes, "<strong>four alerts</strong>") {
+		t.Fatalf("meeting notes were not sanitized correctly: %q", updated.Notes)
 	}
 }
 

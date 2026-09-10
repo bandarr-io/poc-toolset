@@ -592,7 +592,8 @@ func (s *Store) CreateUseCase(ctx context.Context, u User, pocID string, uc UseC
 		`INSERT INTO use_cases (poc_id, ref, name, elastic_feature_alignment, poc_example, additional_notes, position)
 		 VALUES ($1, $2, $3, $4, $5, $6, $7)
 		 RETURNING id, poc_id, ref, name, elastic_feature_alignment, poc_example, additional_notes, position, updated_at`,
-		pocID, uc.Ref, strings.TrimSpace(uc.Name), uc.ElasticFeatureAlignment, uc.POCExample, uc.AdditionalNotes, uc.Position).
+		pocID, uc.Ref, strings.TrimSpace(uc.Name), richtext.Sanitize(uc.ElasticFeatureAlignment),
+		richtext.Sanitize(uc.POCExample), richtext.Sanitize(uc.AdditionalNotes), uc.Position).
 		Scan(&uc.ID, &uc.POCID, &uc.Ref, &uc.Name, &uc.ElasticFeatureAlignment, &uc.POCExample, &uc.AdditionalNotes, &uc.Position, &uc.UpdatedAt)
 	if err != nil {
 		return UseCase{}, fmt.Errorf("create use case: %w", err)
@@ -609,8 +610,9 @@ func (s *Store) UpdateUseCase(ctx context.Context, u User, pocID, ucID string, u
 	q := `UPDATE use_cases SET ref = $3, name = $4, elastic_feature_alignment = $5,
 	             poc_example = $6, additional_notes = $7, position = $8
 	       WHERE poc_id = $1 AND id = $2`
-	args := []any{pocID, ucID, uc.Ref, strings.TrimSpace(uc.Name), uc.ElasticFeatureAlignment,
-		uc.POCExample, uc.AdditionalNotes, uc.Position}
+	args := []any{pocID, ucID, uc.Ref, strings.TrimSpace(uc.Name),
+		richtext.Sanitize(uc.ElasticFeatureAlignment), richtext.Sanitize(uc.POCExample),
+		richtext.Sanitize(uc.AdditionalNotes), uc.Position}
 	if expected != nil {
 		args = append(args, *expected)
 		q += fmt.Sprintf(" AND updated_at = $%d", len(args))

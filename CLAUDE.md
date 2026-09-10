@@ -199,6 +199,14 @@ if it fails, tenancy is broken, whatever else passes.
   it is a convenience over the loaded rows and deliberately ignores active filters.
 - Comments are visible to everyone on the engagement, customers included. Elastic
   prose the customer must not see belongs in `elastic_only_notes`.
+- Customer-facing narrative fields use the shared `ProseField`: requirement
+  descriptions and demo plans, use-case prose, meeting notes, question context
+  and answers, comments, and sign-off notes. The editor persists a small HTML
+  allowlist in the existing text columns. Every store write sanitizes with
+  `richtext.Sanitize`; every app read uses `Prose`; every PDF read uses
+  `writeProse`. Plain text remains valid for legacy rows. Adding a rich-text
+  input without all three paths is incomplete -- unsanitized HTML is unsafe,
+  and HTML sent through `MultiCell` prints as tags.
 - An operator cannot delete a customer's comment; authors delete their own, admins
   delete any. The thread is a record, not something one side edits.
 - Delivering a demo is the only thing that should set `demonstrated_on` in bulk. It
@@ -247,6 +255,10 @@ if it fails, tenancy is broken, whatever else passes.
   cloned and does not ride a template -- named people are engagement facts,
   and a template carrying them into every future engagement would be worse
   than useless.
+- A stakeholder has at most one optional `team_id`. It is an app-only
+  organizational label, not report content. The composite foreign key keeps the
+  assignment inside the engagement; deleting a team clears `team_id` and leaves
+  the stakeholder. Since stakeholders do not clone, neither does the mapping.
 - Attendance counts are queries. `attendee_count` on a meeting and `attended`
   on a stakeholder are both computed, never columns.
 - Anywhere a recurring series would repeat itself on the timeline it collapses

@@ -28,13 +28,13 @@ const STAFF_TAB_GROUPS: [string, [Tab, string, IconName][]][] = [
   ["Build", [
     ["requirements", "Requirements", "requirements"],
     ["usecases", "Use cases", "usecases"],
+    ["people", "Stakeholders", "people"],
     ["teams", "Teams", "teams"],
     ["library", "Library", "library"],
   ]],
   ["Run", [
     ["timeline", "Schedule", "timeline"],
     ["questions", "Questions", "questions"],
-    ["people", "People", "people"],
     ["sync", "Sync", "sync"],
   ]],
   ["Prove", [
@@ -47,7 +47,7 @@ const CUSTOMER_TABS: [Tab, string, IconName][] = [
   ["scorecard", "Scorecard", "scorecard"], ["sync", "Sync", "sync"],
   ["requirements", "Requirements", "requirements"],
   ["questions", "Questions", "questions"],
-  ["people", "People", "people"],
+  ["people", "Stakeholders", "people"],
   ["timeline", "Schedule", "timeline"],
   ["usecases", "Use cases", "usecases"],
 ];

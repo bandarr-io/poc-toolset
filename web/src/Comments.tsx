@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import ConfirmButton from "./ConfirmButton";
 import { api, type Comment, type User } from "./api";
+import ProseField, { Prose } from "./ProseField";
 
 /**
  * A comment thread on one requirement or one question. Both sides read the
@@ -58,19 +59,15 @@ export default function Comments({
               </ConfirmButton>
             )}
           </div>
-          <div style={{ whiteSpace: "pre-wrap" }}>{c.body}</div>
+          <div className="prose-view"><Prose text={c.body} /></div>
         </div>
       ))}
 
       <div className="row" style={{ alignItems: "flex-end", gap: 8 }}>
-        <textarea
-          className="grow" style={{ minHeight: 44 }} placeholder="Add a comment…"
-          value={body} onChange={(e) => setBody(e.target.value)}
-          onKeyDown={(e) => {
-            // Enter posts; Shift+Enter is a newline. Comments are usually one line.
-            if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void post(); }
-          }}
-        />
+        <div className="grow">
+          <ProseField label="Add a comment" value={body} readOnly={false}
+            onChange={setBody} onSave={setBody} />
+        </div>
         <button className="primary" disabled={busy || !body.trim()} onClick={post}>Post</button>
       </div>
     </div>

@@ -17,7 +17,8 @@ import (
 // authoring surface.
 
 const stakeholderSelect = `
-    SELECT s.id, s.poc_id, s.name, s.email, s.role, s.org_side, s.created_at, s.updated_at,
+    SELECT s.id, s.poc_id, s.name, s.email, s.role, s.org_side, s.team_id,
+           s.created_at, s.updated_at,
            (SELECT count(*) FROM meeting_attendees a
               JOIN meetings m ON m.id = a.meeting_id
              WHERE a.stakeholder_id = s.id AND m.status = 'delivered')
@@ -26,7 +27,7 @@ const stakeholderSelect = `
 func scanStakeholder(sc interface{ Scan(...any) error }) (Stakeholder, error) {
 	var p Stakeholder
 	err := sc.Scan(&p.ID, &p.POCID, &p.Name, &p.Email, &p.Role, &p.OrgSide,
-		&p.CreatedAt, &p.UpdatedAt, &p.Attended)
+		&p.TeamID, &p.CreatedAt, &p.UpdatedAt, &p.Attended)
 	return p, err
 }
 
@@ -86,12 +87,16 @@ func (s *Store) CreateStakeholder(ctx context.Context, u User, pocID string, in 
 	if !OneOf(side, ValidOrgSide) {
 		return Stakeholder{}, fmt.Errorf("org_side must be one of %s", strings.Join(ValidOrgSide, ", "))
 	}
+	teamID, err := s.stakeholderTeamValue(ctx, pocID, in.TeamID)
+	if err != nil {
+		return Stakeholder{}, err
+	}
 
 	var id string
 	if err := s.db.QueryRowContext(ctx,
-		`INSERT INTO stakeholders (poc_id, name, email, role, org_side, created_by)
-		 VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
-		pocID, name, deref(in.Email), deref(in.Role), side, u.ID).Scan(&id); err != nil {
+		`INSERT INTO stakeholders (poc_id, name, email, role, org_side, team_id, created_by)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+		pocID, name, deref(in.Email), deref(in.Role), side, teamID, u.ID).Scan(&id); err != nil {
 		return Stakeholder{}, fmt.Errorf("create stakeholder: %w", err)
 	}
 	return s.GetStakeholder(ctx, u, pocID, id)
@@ -129,6 +134,13 @@ func (s *Store) UpdateStakeholder(ctx context.Context, u User, pocID, id string,
 		}
 		add("org_side", *in.OrgSide)
 	}
+	if in.TeamID != nil {
+		teamID, err := s.stakeholderTeamValue(ctx, pocID, in.TeamID)
+		if err != nil {
+			return Stakeholder{}, err
+		}
+		add("team_id", teamID)
+	}
 	if len(set) == 0 {
 		return Stakeholder{}, fmt.Errorf("nothing to update")
 	}
@@ -158,4 +170,23 @@ func deref(p *string) string {
 		return ""
 	}
 	return strings.TrimSpace(*p)
+}
+
+// stakeholderTeamValue turns the API's empty-string clear into SQL NULL and
+// verifies that a non-empty team belongs to this engagement before writing it.
+func (s *Store) stakeholderTeamValue(ctx context.Context, pocID string, teamID *string) (any, error) {
+	if teamID == nil || strings.TrimSpace(*teamID) == "" {
+		return nil, nil
+	}
+	id := strings.TrimSpace(*teamID)
+	var exists bool
+	if err := s.db.QueryRowContext(ctx,
+		`SELECT EXISTS (SELECT 1 FROM teams WHERE poc_id = $1 AND id = $2)`,
+		pocID, id).Scan(&exists); err != nil {
+		return nil, fmt.Errorf("check stakeholder team: %w", err)
+	}
+	if !exists {
+		return nil, ErrNotFound
+	}
+	return id, nil
 }

@@ -7,13 +7,19 @@ import (
 )
 
 func publicStakeholder(p store.Stakeholder) map[string]any {
-	return map[string]any{
+	out := map[string]any{
 		"id": p.ID, "name": p.Name, "email": p.Email, "role": p.Role,
 		"org_side": p.OrgSide,
 		// Sessions this person actually turned up to. A query, never a column.
 		"attended":   p.Attended,
 		"updated_at": p.UpdatedAt,
 	}
+	if p.TeamID.Valid {
+		out["team_id"] = p.TeamID.String
+	} else {
+		out["team_id"] = nil
+	}
+	return out
 }
 
 // stakeholderReq is a patch: an absent field is left alone, so correcting a
@@ -23,11 +29,12 @@ type stakeholderReq struct {
 	Email   *string `json:"email"`
 	Role    *string `json:"role"`
 	OrgSide *string `json:"org_side"`
+	TeamID  *string `json:"team_id"`
 }
 
 func (r stakeholderReq) input() store.StakeholderInput {
 	return store.StakeholderInput{
-		Name: r.Name, Email: r.Email, Role: r.Role, OrgSide: r.OrgSide,
+		Name: r.Name, Email: r.Email, Role: r.Role, OrgSide: r.OrgSide, TeamID: r.TeamID,
 	}
 }
 
