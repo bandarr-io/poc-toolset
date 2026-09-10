@@ -147,6 +147,12 @@ func (s *Store) clonePOC(ctx context.Context, u User, sourceID, customerName, sl
 	// same rule requirements follow. Meetings are engagement facts and are not
 	// copied at all, like demos -- nor are recurring schedules, which are dates
 	// by definition and so are exactly what a clone must clear.
+	//
+	// Stakeholders are not copied either. A roster is named people at one
+	// customer, which is the definition of an engagement fact, and a template
+	// carrying real names into every future engagement would be worse than
+	// useless. Attendance goes with them, being a fact about a meeting that
+	// was not copied.
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO open_questions (poc_id, question, context, owner_side, position, created_by)
 		SELECT $2, question, context, owner_side, position, $3

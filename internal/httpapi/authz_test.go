@@ -48,7 +48,7 @@ func setupWorld(t *testing.T) *world {
 	}
 	if _, err := pool.Exec(`TRUNCATE audit_events, sessions, password_resets, evidence, reports,
 		comments, use_case_requirements, meeting_attendees, meeting_requirements, meetings,
-		meeting_series, open_questions, action_items,
+		meeting_series, open_questions, action_items, stakeholders,
 		requirement_teams, requirements, use_cases, sections, teams, catalog_entries,
 		poc_memberships, pocs, allowed_emails, users RESTART IDENTITY CASCADE`); err != nil {
 		t.Fatalf("truncate: %v", err)
@@ -146,6 +146,12 @@ func TestRouteAuthorization(t *testing.T) {
 		{"customer create series", "POST", poc + "/meeting-series", w.customer, 403},
 		{"customer edit series", "PUT", poc + "/meeting-series/00000000-0000-0000-0000-000000000000", w.customer, 403},
 		{"customer delete series", "DELETE", poc + "/meeting-series/00000000-0000-0000-0000-000000000000", w.customer, 403},
+		// The roster is readable by the customer -- their own people are on it --
+		// but writing it is authoring, and authoring is staff-only.
+		{"customer read roster", "GET", poc + "/stakeholders", w.customer, 200},
+		{"customer add stakeholder", "POST", poc + "/stakeholders", w.customer, 403},
+		{"customer edit stakeholder", "PATCH", poc + "/stakeholders/00000000-0000-0000-0000-000000000000", w.customer, 403},
+		{"customer delete stakeholder", "DELETE", poc + "/stakeholders/00000000-0000-0000-0000-000000000000", w.customer, 403},
 		{"customer upload evidence", "POST", poc + "/evidence", w.customer, 403},
 		{"customer archive report", "POST", poc + "/reports", w.customer, 403},
 		{"customer clone", "POST", poc + "/clone", w.customer, 403},

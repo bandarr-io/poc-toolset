@@ -178,6 +178,13 @@ func (a *API) Routes() http.Handler {
 
 	// Open questions. Staff author them; whichever side owes the answer
 	// supplies it, so the answer route is open to customers too.
+	// The engagement's cast list. Readable by everyone on it -- the customer's
+	// own people are on it -- and written by staff, like the rest of authoring.
+	mux.HandleFunc("GET /api/pocs/{id}/stakeholders", a.requireAuth(a.listStakeholders))
+	mux.HandleFunc("POST /api/pocs/{id}/stakeholders", elastic(a.createStakeholder))
+	mux.HandleFunc("PATCH /api/pocs/{id}/stakeholders/{stakeholderID}", elastic(a.patchStakeholder))
+	mux.HandleFunc("DELETE /api/pocs/{id}/stakeholders/{stakeholderID}", elastic(a.deleteStakeholder))
+
 	mux.HandleFunc("GET /api/pocs/{id}/questions", a.requireAuth(a.listQuestions))
 	mux.HandleFunc("POST /api/pocs/{id}/questions", elastic(a.createQuestion))
 	mux.HandleFunc("PATCH /api/pocs/{id}/questions/{questionID}", elastic(a.patchQuestion))

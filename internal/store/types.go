@@ -378,14 +378,44 @@ type MeetingSeriesInput struct {
 	Timezone     string
 }
 
-// Attendee is one person in the room. Name is free text with an optional
-// account link, because attendees routinely have no login here.
+// Stakeholder is one person on the engagement's cast list: the roster
+// attendance is ticked off against. POC-scoped -- these are one customer's
+// people, so there is no shared-library case here.
+type Stakeholder struct {
+	ID        string
+	POCID     string
+	Name      string
+	Email     string
+	Role      string
+	OrgSide   string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+
+	// Meetings attended, computed in a query and never stored.
+	Attended int
+}
+
+// StakeholderInput carries writable fields; a nil pointer leaves the field
+// alone, so one field can change without the caller resending the rest.
+type StakeholderInput struct {
+	Name    *string
+	Email   *string
+	Role    *string
+	OrgSide *string
+}
+
+// Attendee is one person in the room. It either points at a stakeholder, in
+// which case the roster is the single source of the name, email, role, and
+// side -- or it carries its own name, for someone who turned up without being
+// on the list. Both paths are real, so neither is the special case.
 type Attendee struct {
-	ID      string
-	Name    string
-	Email   string
-	OrgSide string
-	UserID  sql.NullString
+	ID            string
+	Name          string
+	Email         string
+	Role          string
+	OrgSide       string
+	StakeholderID sql.NullString
+	UserID        sql.NullString
 }
 
 // Question is something that needs an answer but nothing demonstrated. It is

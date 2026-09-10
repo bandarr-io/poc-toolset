@@ -97,6 +97,21 @@ type ReportMeeting struct {
 	Attendees []string
 }
 
+// The attendee list as the customer should read it: name, and role in
+// parentheses when one is recorded. Reads the live roster while the person is
+// still on it and the snapshot taken at the time if they have since been
+// removed, so correcting a name or a job title fixes every session that person
+// attended rather than only the next report. Expects meeting_attendees as `a`
+// left-joined to stakeholders as `p`.
+const attendeeAgg = `
+    string_agg(
+        coalesce(nullif(p.name, ''), a.name) ||
+        case when coalesce(nullif(p.role, ''), a.role) <> ''
+             then ' (' || coalesce(nullif(p.role, ''), a.role) || ')'
+             else '' end,
+        '||' ORDER BY coalesce(nullif(p.org_side, ''), a.org_side),
+                     lower(coalesce(nullif(p.name, ''), a.name)))`
+
 // ReportEvent is one dated line of the engagement chronology. Built from
 // domain rows -- confirmations, deliveries, archives -- never the audit log,
 // so it is customer-safe by construction.
@@ -234,8 +249,10 @@ func (s *Store) ReportDataFor(ctx context.Context, u User, pocID string, final b
 	demoRows, err := s.db.QueryContext(ctx, `
 		SELECT d.id, d.title, d.delivered_on, d.notes,
 		       coalesce(string_agg(r.capability, '||' ORDER BY r.position), ''),
-		       coalesce((SELECT string_agg(a.name, '||' ORDER BY a.org_side, lower(a.name))
-		                   FROM meeting_attendees a WHERE a.meeting_id = d.id), '')
+		       coalesce((SELECT `+attendeeAgg+`
+		                   FROM meeting_attendees a
+		                   LEFT JOIN stakeholders p ON p.id = a.stakeholder_id
+		                  WHERE a.meeting_id = d.id), '')
 		  FROM meetings d
 		  LEFT JOIN meeting_requirements dr ON dr.meeting_id = d.id
 		  LEFT JOIN requirements r ON r.id = dr.requirement_id
@@ -463,9 +480,10 @@ func (s *Store) attachReportSeries(ctx context.Context, data *ReportData, pocID 
 func (s *Store) attachReportMeetings(ctx context.Context, data *ReportData, pocID string) error {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT m.title, m.kind, coalesce(m.delivered_on, m.scheduled_for::date),
-		       coalesce(string_agg(a.name, '||' ORDER BY a.org_side, lower(a.name)), '')
+		       coalesce(`+attendeeAgg+`, '')
 		  FROM meetings m
 		  LEFT JOIN meeting_attendees a ON a.meeting_id = m.id
+		  LEFT JOIN stakeholders p ON p.id = a.stakeholder_id
 		 WHERE m.poc_id = $1 AND m.internal_only = false AND m.status <> 'cancelled'
 		   AND m.series_id IS NULL
 		 GROUP BY m.id

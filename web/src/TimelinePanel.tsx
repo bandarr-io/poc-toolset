@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { api, canAuthor, MEETING_KIND_LABEL, MEETING_KINDS, type ActionItem, type Meeting, type POC, type Requirement, type ReportMeta, type Signoff, type User } from "./api";
+import { api, canAuthor, MEETING_KIND_LABEL, MEETING_KINDS, type ActionItem, type Meeting, type MeetingSeries, type POC, type Requirement, type ReportMeta, type Signoff, type User } from "./api";
 import RunPanel from "./RunPanel";
 import ConfirmButton from "./ConfirmButton";
 import { Sheet } from "./mobile";
@@ -18,20 +18,31 @@ export default function TimelinePanel({ pocId, user, requirements, onChanged }: 
   const [view, setView] = useState<"gantt" | "calendar" | "agenda" | "manage">(() => narrow ? "agenda" : "gantt");
   const [edit, setEdit] = useState<{ kind: "demo" | "action"; id: string } | null>(null);
   const [demos, setDemos] = useState<Meeting[]>([]);
+  const [series, setSeries] = useState<MeetingSeries[]>([]);
   const [items, setItems] = useState<ActionItem[]>([]);
   const [poc, setPOC] = useState<POC | null>(null);
   const [reports, setReports] = useState<ReportMeta[]>([]);
   const [signoffs, setSignoffs] = useState<Signoff[]>([]);
   const [err, setErr] = useState("");
   const [loading, setLoading] = useState(true);
+  // Which recurring schedules are showing their individual sessions. Lives here
+  // rather than in a view so expanding on the Gantt survives a hop to Agenda.
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+
+  const toggleSeries = (id: string) => setExpanded((prev) => {
+    const next = new Set(prev);
+    next.has(id) ? next.delete(id) : next.add(id);
+    return next;
+  });
 
   const reload = () =>
     Promise.all([
       api.listMeetings(pocId), api.listActions(pocId), api.getPOC(pocId),
       api.listReports(pocId).catch(() => [] as ReportMeta[]),
       api.listSignoffs(pocId).catch(() => [] as Signoff[]),
-    ]).then(([d, a, p, r, so]) => {
-      setDemos(d); setItems(a); setPOC(p); setReports(r); setSignoffs(so);
+      api.listMeetingSeries(pocId).catch(() => [] as MeetingSeries[]),
+    ]).then(([d, a, p, r, so, sr]) => {
+      setDemos(d); setItems(a); setPOC(p); setReports(r); setSignoffs(so); setSeries(sr);
     });
 
   useEffect(() => {
@@ -98,11 +109,13 @@ export default function TimelinePanel({ pocId, user, requirements, onChanged }: 
         <Gantt demos={demos} items={items} canEdit={canEdit} onMove={moveSpan}
           milestones={milestones(poc, reports, signoffs)}
           target={poc?.target_close_on ? fromISO(poc.target_close_on) : null}
+          series={series} expanded={expanded} onToggleSeries={toggleSeries}
           onOpen={setEdit} />
       ) : view === "agenda" ? (
         <Agenda demos={demos} items={items}
           milestones={milestones(poc, reports, signoffs)}
           target={poc?.target_close_on ? fromISO(poc.target_close_on) : null}
+          series={series} expanded={expanded} onToggleSeries={toggleSeries}
           onOpen={setEdit} />
       ) : (
         <Calendar demos={demos} items={items}
@@ -212,35 +225,58 @@ function TargetControl({ poc, canEdit, onChanged }: {
 /** Chronological list of everything dated -- the phone-first view. Events
  *  read as a story: past recedes, a Now break, the target close as the
  *  destination both sides steered toward. Status pills stay short. */
-function Agenda({ demos, items, milestones: mils, target, onOpen }: {
+function Agenda({
+  demos, items, milestones: mils, target, series, expanded, onToggleSeries, onOpen,
+}: {
   demos: Meeting[]; items: ActionItem[]; milestones: Milestone[]; target: Date | null;
+  series: MeetingSeries[]; expanded: Set<string>;
+  onToggleSeries: (id: string) => void;
   onOpen: (ref: OpenRef) => void;
 }) {
   const today = startOfDay(new Date());
-  type Kind = "milestone" | "demo" | "action" | "target";
+  type Kind = "milestone" | "demo" | "action" | "target" | "series";
   interface Entry {
     when: Date; kind: Kind; label: string; detail: string;
     status?: { text: string; cls: string }; mark?: string; open?: OpenRef;
+    toggle?: string; child?: boolean;
   }
   const entries: Entry[] = [];
   for (const m of mils) {
     entries.push({ when: m.when, kind: "milestone", label: m.label, detail: "" });
   }
-  for (const d of demos) {
-    const when = d.status === "delivered" && d.delivered_on ? fromISO(d.delivered_on)
-      : d.scheduled_for ? startOfDay(new Date(d.scheduled_for)) : null;
-    if (!when) continue;
+
+  const meetingEntry = (d: Meeting, child: boolean): Entry => {
     const status = d.status === "delivered" ? { text: "Delivered", cls: "ok" }
       : d.status === "cancelled" ? { text: "Cancelled", cls: "" }
       : undefined;
-    entries.push({
-      when, kind: "demo", label: d.title,
-      detail: d.requirement_ids.length
-        ? `${d.requirement_ids.length} requirement${d.requirement_ids.length === 1 ? "" : "s"}`
-        : "",
+    const bits: string[] = [];
+    if (d.requirement_ids.length) {
+      bits.push(`${d.requirement_ids.length} requirement${d.requirement_ids.length === 1 ? "" : "s"}`);
+    }
+    if (d.attendee_count > 0) bits.push(`${d.attendee_count} attended`);
+    return {
+      when: meetingDate(d)!, kind: "demo", label: d.title, detail: bits.join(" · "),
       status, mark: d.status === "delivered" ? "ok" : "",
-      open: { kind: "demo", id: d.id },
+      open: { kind: "demo", id: d.id }, child,
+    };
+  };
+
+  for (const g of groupMeetings(demos, series)) {
+    if (!g.series) {
+      entries.push(meetingEntry(g.meeting!, false));
+      continue;
+    }
+    const last = meetingDate(g.sessions[g.sessions.length - 1])!;
+    const sameDay = last.getTime() === g.when.getTime();
+    const fmt = (d: Date) => d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    entries.push({
+      when: g.when, kind: "series", label: g.series.title,
+      detail: seriesNote(g) + (sameDay ? "" : ` · ${fmt(g.when)} to ${fmt(last)}`),
+      toggle: g.series.id,
     });
+    if (expanded.has(g.series.id)) {
+      for (const s of g.sessions) entries.push(meetingEntry(s, true));
+    }
   }
   for (const a of items) {
     if (!a.due_on) continue;
@@ -265,35 +301,59 @@ function Agenda({ demos, items, milestones: mils, target, onOpen }: {
       status: countdown(target, today),
     });
   }
-  entries.sort((a, b) => a.when.getTime() - b.when.getTime());
-  const firstUpcoming = entries.findIndex((e) => e.when >= today);
+  // A session sorts by its series' date, not its own, so expanding a schedule
+  // opens the sessions underneath it instead of scattering them down the page.
+  // Ties keep insertion order, which already puts a series before its sessions.
+  const anchor = new Map<Entry, number>();
+  let group = 0;
+  for (const e of entries) {
+    if (e.kind === "series") group = e.when.getTime();
+    anchor.set(e, e.child ? group : e.when.getTime());
+  }
+  const ordered = entries
+    .map((e, i) => ({ e, i }))
+    .sort((a, b) => anchor.get(a.e)! === anchor.get(b.e)!
+      ? a.i - b.i
+      : anchor.get(a.e)! - anchor.get(b.e)!)
+    .map(({ e }) => e);
+
+  const firstUpcoming = ordered.findIndex((e) => e.when >= today);
 
   return (
     <div className="card agenda">
-      {entries.map((e, i) => (
-        <div key={i}>
-          {i === firstUpcoming && <div className="agenda-now">Now</div>}
-          <div
-            className={"agenda-event" + (e.kind === "target" ? " target" : "") + (e.when < today && e.kind !== "target" ? " past" : "")}
-            style={{ cursor: e.open ? "pointer" : undefined }}
-            onClick={e.open ? () => onOpen(e.open!) : undefined}
-            role={e.open ? "button" : undefined}
-          >
-            <span className="agenda-when">
-              {e.when.toLocaleDateString(undefined, { month: "short", day: "numeric" })}
-            </span>
-            <span className={`kind-mark ${e.kind}${e.mark ? " " + e.mark : ""}`} />
-            <span className="agenda-body">
-              <span className="agenda-title">
-                {e.open ? <a onClick={(ev) => ev.preventDefault()} href="#">{e.label}</a> : e.label}
+      {ordered.map((e, i) => {
+        const act = e.toggle ? () => onToggleSeries(e.toggle!) : e.open ? () => onOpen(e.open!) : undefined;
+        return (
+          <div key={i}>
+            {i === firstUpcoming && <div className="agenda-now">Now</div>}
+            <div
+              className={"agenda-event" + (e.kind === "target" ? " target" : "") + (e.when < today && e.kind !== "target" ? " past" : "")}
+              style={{ cursor: act ? "pointer" : undefined, paddingLeft: e.child ? 18 : undefined }}
+              onClick={act}
+              role={act ? "button" : undefined}
+            >
+              <span className="agenda-when">
+                {e.when.toLocaleDateString(undefined, { month: "short", day: "numeric" })}
               </span>
-              {e.detail && <span className="muted small">{e.detail}</span>}
-            </span>
-            {e.status && <span className={e.status.cls ? `pill ${e.status.cls}` : "pill"}>{e.status.text}</span>}
+              <span className={`kind-mark ${e.kind}${e.mark ? " " + e.mark : ""}`} />
+              <span className="agenda-body">
+                <span className="agenda-title">
+                  {e.toggle
+                    ? <a onClick={(ev) => ev.preventDefault()} href="#">
+                        {expanded.has(e.toggle) ? "▾ " : "▸ "}{e.label}
+                      </a>
+                    : e.open
+                      ? <a onClick={(ev) => ev.preventDefault()} href="#">{e.label}</a>
+                      : e.label}
+                </span>
+                {e.detail && <span className="muted small">{e.detail}</span>}
+              </span>
+              {e.status && <span className={e.status.cls ? `pill ${e.status.cls}` : "pill"}>{e.status.text}</span>}
+            </div>
           </div>
-        </div>
-      ))}
-      {entries.length === 0 && <p className="muted small">Nothing has dates yet.</p>}
+        );
+      })}
+      {ordered.length === 0 && <p className="muted small">Nothing has dates yet.</p>}
     </div>
   );
 }
@@ -304,7 +364,7 @@ type OpenRef = { kind: "demo" | "action"; id: string };
 
 interface Span {
   label: string;
-  kind: "milestone" | "demo" | "action";
+  kind: "milestone" | "demo" | "action" | "series";
   start: Date;
   end: Date;
   point: boolean;
@@ -314,6 +374,9 @@ interface Span {
   draggable: boolean;
   demo?: Meeting;
   item?: ActionItem;
+  series?: MeetingSeries;
+  /** An occurrence shown beneath its series, indented to read as a child. */
+  child?: boolean;
 }
 
 interface DragState {
@@ -324,11 +387,75 @@ interface DragState {
 }
 
 /** Unfinished work with a date. Without predecessor links this is the honest
- *  critical path: the latest of these dates is what currently governs close. */
+ *  critical path: the latest of these dates is what currently governs close.
+ *
+ *  A recurring session is deliberately excluded, series bar and occurrences
+ *  alike. Office hours scheduled to the last day of the engagement would
+ *  otherwise always be the latest unfinished date and so always "govern close",
+ *  which is both wrong -- a cadence is not a deliverable -- and unstable, since
+ *  merely expanding a series would change the forecast. */
 function onThePath(s: Span): boolean {
+  if (s.kind === "series" || s.child) return false;
   if (s.kind === "demo") return s.demo?.status === "scheduled";
   if (s.kind === "action") return s.item?.status !== "done" && !!s.item?.due_on;
   return false;
+}
+
+/** When a meeting sits on the timeline: the day it was held, else its slot. */
+function meetingDate(d: Meeting): Date | null {
+  if (d.status === "delivered" && d.delivered_on) return fromISO(d.delivered_on);
+  return d.scheduled_for ? startOfDay(new Date(d.scheduled_for)) : null;
+}
+
+/**
+ * Group the meetings into what the timeline should show as rows: one entry per
+ * recurring schedule, plus every one-off. A fortnight of daily office hours is
+ * one row that says so, not fourteen rows saying the same thing -- and the
+ * sessions are still there underneath when the question is "what did we
+ * actually do, and when".
+ */
+interface MeetingGroup {
+  when: Date;
+  series?: MeetingSeries;
+  /** Dated occurrences of the series, chronological. Empty for a one-off. */
+  sessions: Meeting[];
+  meeting?: Meeting;
+}
+
+function groupMeetings(demos: Meeting[], series: MeetingSeries[]): MeetingGroup[] {
+  const out: MeetingGroup[] = [];
+
+  for (const sr of series) {
+    const sessions = demos
+      .filter((d) => d.series_id === sr.id && meetingDate(d))
+      .sort((a, b) => meetingDate(a)!.getTime() - meetingDate(b)!.getTime());
+    if (sessions.length === 0) continue;
+    out.push({ when: meetingDate(sessions[0])!, series: sr, sessions });
+  }
+
+  // An occurrence whose series was deleted keeps its date and becomes a one-off,
+  // which is exactly what deleting a series is defined to leave behind.
+  const grouped = new Set(series.map((s) => s.id));
+  for (const d of demos) {
+    if (d.series_id && grouped.has(d.series_id)) continue;
+    const when = meetingDate(d);
+    if (!when) continue;
+    out.push({ when, sessions: [], meeting: d });
+  }
+
+  return out.sort((a, b) => a.when.getTime() - b.when.getTime());
+}
+
+/** "15 sessions · 9 held", and the span they cover. */
+function seriesNote(g: MeetingGroup): string {
+  const held = g.sessions.filter((s) => s.status === "delivered").length;
+  const n = g.sessions.length;
+  let note = `${n} session${n === 1 ? "" : "s"}`;
+  if (held > 0) note += ` · ${held} held`;
+  const people = new Set(
+    g.sessions.flatMap((s) => s.attendees.map((a) => a.stakeholder_id ?? a.name))).size;
+  if (people > 0) note += ` · ${people} ${people === 1 ? "person" : "people"}`;
+  return note;
 }
 
 function GanttTrack({
@@ -380,11 +507,14 @@ function GanttTrack({
 }
 
 function Gantt({
-  demos, items, canEdit, onMove, milestones: mils, target, onOpen,
+  demos, items, canEdit, onMove, milestones: mils, target,
+  series, expanded, onToggleSeries, onOpen,
 }: {
   demos: Meeting[]; items: ActionItem[]; canEdit: boolean;
   onMove: (s: Span, days: number) => Promise<void>;
   milestones: Milestone[]; target: Date | null;
+  series: MeetingSeries[]; expanded: Set<string>;
+  onToggleSeries: (id: string) => void;
   onOpen: (ref: OpenRef) => void;
 }) {
   const today = startOfDay(new Date());
@@ -398,25 +528,45 @@ function Gantt({
         cls: "milestone", note: "", draggable: false,
       });
     }
-    for (const d of demos) {
-      const when = d.status === "delivered" && d.delivered_on
-        ? fromISO(d.delivered_on)
-        : d.scheduled_for ? startOfDay(new Date(d.scheduled_for)) : null;
-      if (!when) continue;
+
+    const meetingSpan = (d: Meeting, child: boolean): Span => ({
+      label: d.title, kind: "demo", start: meetingDate(d)!, end: meetingDate(d)!,
+      point: true, cls: demoClass(d),
+      note: (() => {
+        const bits: string[] = [];
+        if (d.status === "delivered") bits.push("Delivered");
+        if (d.status === "cancelled") bits.push("Cancelled");
+        const n = d.requirement_ids.length;
+        if (n) bits.push(`${n} req${n === 1 ? "" : "s"}`);
+        if (d.attendee_count > 0) bits.push(`${d.attendee_count} attended`);
+        return bits.join(" · ");
+      })(),
+      draggable: d.status === "scheduled",
+      demo: d, child,
+    });
+
+    // Series first as one bar, then its sessions beneath when expanded, so a
+    // schedule reads as one thing that can be opened rather than as noise.
+    for (const g of groupMeetings(demos, series)) {
+      if (!g.series) {
+        out.push(meetingSpan(g.meeting!, false));
+        continue;
+      }
+      const last = meetingDate(g.sessions[g.sessions.length - 1])!;
+      const allDone = g.sessions.every((s) => s.status !== "scheduled");
       out.push({
-        label: d.title, kind: "demo", start: when, end: when, point: true,
-        cls: demoClass(d),
-        note: (() => {
-          const n = d.requirement_ids.length;
-          const req = n ? `${n} req${n === 1 ? "" : "s"}` : "";
-          if (d.status === "delivered") return req ? `Delivered · ${req}` : "Delivered";
-          if (d.status === "cancelled") return "Cancelled";
-          return req;
-        })(),
-        draggable: d.status === "scheduled",
-        demo: d,
+        label: g.series.title, kind: "series",
+        start: g.when, end: last, point: false,
+        cls: allDone ? "ok" : "violet",
+        note: seriesNote(g),
+        draggable: false,
+        series: g.series,
       });
+      if (expanded.has(g.series.id)) {
+        for (const s of g.sessions) out.push(meetingSpan(s, true));
+      }
     }
+
     for (const a of items) {
       const created = startOfDay(new Date(a.created_at));
       const due = a.due_on ? fromISO(a.due_on) : null;
@@ -436,11 +586,18 @@ function Gantt({
         item: a,
       });
     }
-    // Milestones first, then demos, then actions -- each chronological.
-    const rank = { milestone: 0, demo: 1, action: 2 } as const;
-    return out.sort((x, y) =>
-      x.kind === y.kind ? x.start.getTime() - y.start.getTime() : rank[x.kind] - rank[y.kind]);
-  }, [demos, items, mils, today]);
+    // Milestones first, then meetings, then actions. The meetings were built in
+    // order by groupMeetings and must not be re-sorted here: a sort on start
+    // date alone would scatter a series' sessions away from the row they belong
+    // under. Only the three bands are ordered.
+    const band = (s: Span) => s.kind === "milestone" ? 0 : s.kind === "action" ? 2 : 1;
+    return out
+      .map((s, i) => ({ s, i }))
+      .sort((x, y) => band(x.s) === band(y.s)
+        ? (band(x.s) === 1 ? x.i - y.i : x.s.start.getTime() - y.s.start.getTime())
+        : band(x.s) - band(y.s))
+      .map(({ s }) => s);
+  }, [demos, items, mils, series, expanded, today]);
 
   if (spans.length === 0) return <div className="card muted">Nothing has dates yet.</div>;
 
@@ -487,7 +644,10 @@ function Gantt({
     else void onMove(spans[i], days);
   }
   function openSpan(sp: Span) {
-    if (sp.demo) onOpen({ kind: "demo", id: sp.demo.id });
+    // A series bar has no editor of its own: the thing to do with a schedule on
+    // the timeline is look inside it.
+    if (sp.series) onToggleSeries(sp.series.id);
+    else if (sp.demo) onOpen({ kind: "demo", id: sp.demo.id });
     else if (sp.item) onOpen({ kind: "action", id: sp.item.id });
   }
 
@@ -528,6 +688,7 @@ function Gantt({
   const recedes = (s: Span) =>
     (s.kind === "milestone" && s.start < today)
     || (s.kind === "demo" && (s.cls === "ok" || s.cls === "muted"))
+    || (s.kind === "series" && s.cls === "ok")
     || (s.kind === "action" && s.cls === "ok");
   const closeNote = !forecast || !target ? (close?.text ?? "")
     : slipDays > 0 ? `Pushes ${slipDays}d past`
@@ -549,7 +710,16 @@ function Gantt({
         <div className={"gantt-row"
           + (recedes(s) && !governs(s, i) ? " past" : "")
           + (governs(s, i) ? (slipDays > 0 ? " critical slipping" : " critical") : "")} key={i}>
-          <div className="gantt-label" title={s.label}>
+          <div className="gantt-label" title={s.label}
+            style={s.child ? { paddingLeft: 18 } : undefined}>
+            {s.series ? (
+              <button type="button" className="link"
+                style={{ padding: 0, marginRight: 2 }}
+                title={expanded.has(s.series.id) ? "Hide the sessions" : "Show each session"}
+                onClick={() => onToggleSeries(s.series!.id)}>
+                {expanded.has(s.series.id) ? "▾" : "▸"}
+              </button>
+            ) : null}
             <span className={mark(s)} />
             <span className="gantt-label-text">{s.label}</span>
           </div>

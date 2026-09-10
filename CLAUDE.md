@@ -231,6 +231,32 @@ if it fails, tenancy is broken, whatever else passes.
   report chronology (one line with the session count and span), the demo log,
   the sync view's "coming up" (next occurrence only), and search. A series is
   never cloned -- it is dates by definition, and dates are what a clone clears.
+- Attendance is recorded against a `stakeholders` roster, not retyped per
+  meeting. A `meeting_attendees` row either points at a stakeholder or carries
+  its own name for somebody who was not on the list; both paths are real, and
+  every row written before the roster existed is the second kind. A linked row
+  still snapshots the name, role, and side, so the live roster wins while the
+  person is on it -- correcting a spelling fixes every session they attended --
+  and the snapshot is what survives if they are later removed. Hence
+  `ON DELETE SET NULL (stakeholder_id)`, with the column list, for the reason
+  the series FK documents. Tidying the cast list must never anonymise a record
+  of who was in the room.
+- The roster is POC-scoped: these are one customer's people, so there is no
+  shared-library case of the kind `catalog_entries` exists for. It is readable
+  by the customer, whose own people are on it, and writable by staff. It is not
+  cloned and does not ride a template -- named people are engagement facts,
+  and a template carrying them into every future engagement would be worse
+  than useless.
+- Attendance counts are queries. `attendee_count` on a meeting and `attended`
+  on a stakeholder are both computed, never columns.
+- Anywhere a recurring series would repeat itself on the timeline it collapses
+  to one row -- a bar spanning first to last occurrence, expandable to the
+  sessions underneath. A series is excluded from `onThePath`, occurrences
+  included: office hours running to the target close would otherwise always be
+  the latest unfinished date and so always "govern close", and expanding a
+  series must not change the forecast. The Calendar is the exception and needs
+  no collapsing, because a month grid already puts each occurrence on its own
+  day.
 - A question carries a comment thread and evidence, the same as a requirement.
   `comments` and `evidence` each have a nullable `question_id` and a check
   constraint that a row attaches to at most one parent -- a requirement, a

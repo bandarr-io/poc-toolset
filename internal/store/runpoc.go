@@ -72,9 +72,23 @@ func (s *Store) attachAttendees(ctx context.Context, pocID string, meetings []Me
 	if len(meetings) == 0 {
 		return nil
 	}
+	// When a row points at the roster, the roster is the answer: renaming
+	// somebody or correcting their title fixes every session they attended
+	// rather than only the next one. An ad-hoc row falls back to its own
+	// columns, which is also what every row written before stakeholders existed
+	// has.
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT id, meeting_id, name, email, org_side, user_id
-		   FROM meeting_attendees WHERE poc_id = $1 ORDER BY org_side, lower(name)`, pocID)
+		`SELECT a.id, a.meeting_id,
+		        coalesce(nullif(p.name, ''),     a.name),
+		        coalesce(nullif(p.email, ''),    a.email),
+		        coalesce(nullif(p.role, ''),     a.role),
+		        coalesce(nullif(p.org_side, ''), a.org_side),
+		        a.stakeholder_id, a.user_id
+		   FROM meeting_attendees a
+		   LEFT JOIN stakeholders p ON p.id = a.stakeholder_id
+		  WHERE a.poc_id = $1
+		  ORDER BY coalesce(nullif(p.org_side, ''), a.org_side),
+		           lower(coalesce(nullif(p.name, ''), a.name))`, pocID)
 	if err != nil {
 		return fmt.Errorf("list attendees: %w", err)
 	}
@@ -84,7 +98,8 @@ func (s *Store) attachAttendees(ctx context.Context, pocID string, meetings []Me
 	for rows.Next() {
 		var a Attendee
 		var meetingID string
-		if err := rows.Scan(&a.ID, &meetingID, &a.Name, &a.Email, &a.OrgSide, &a.UserID); err != nil {
+		if err := rows.Scan(&a.ID, &meetingID, &a.Name, &a.Email, &a.Role, &a.OrgSide,
+			&a.StakeholderID, &a.UserID); err != nil {
 			return err
 		}
 		byMeeting[meetingID] = append(byMeeting[meetingID], a)
@@ -302,7 +317,36 @@ func (s *Store) SetAttendees(ctx context.Context, u User, pocID, meetingID strin
 		pocID, meetingID); err != nil {
 		return Meeting{}, fmt.Errorf("clear attendees: %w", err)
 	}
+	seen := map[string]bool{}
 	for _, a := range in {
+		// A roster entry needs no name of its own; the join supplies it. The
+		// insert still checks (poc_id, stakeholder_id) against stakeholders, so
+		// another engagement's person cannot be added here.
+		if a.StakeholderID.Valid && a.StakeholderID.String != "" {
+			if seen[a.StakeholderID.String] {
+				continue // present once; the unique index would reject the second
+			}
+			seen[a.StakeholderID.String] = true
+			// Selecting from stakeholders does two jobs: it snapshots the
+			// details for after the person is removed from the roster, and it
+			// matches on poc_id, so another engagement's stakeholder inserts
+			// nothing rather than being quietly accepted.
+			res, err := tx.ExecContext(ctx,
+				`INSERT INTO meeting_attendees
+				     (poc_id, meeting_id, stakeholder_id, name, email, role, org_side)
+				 SELECT $1, $2, p.id, p.name, p.email, p.role, p.org_side
+				   FROM stakeholders p
+				  WHERE p.poc_id = $1 AND p.id = $3`,
+				pocID, meetingID, a.StakeholderID.String)
+			if err != nil {
+				return Meeting{}, fmt.Errorf("add attendee: %w", err)
+			}
+			if n, _ := res.RowsAffected(); n == 0 {
+				return Meeting{}, fmt.Errorf("no such stakeholder on this engagement")
+			}
+			continue
+		}
+
 		name := strings.TrimSpace(a.Name)
 		if name == "" {
 			continue
@@ -315,9 +359,10 @@ func (s *Store) SetAttendees(ctx context.Context, u User, pocID, meetingID strin
 			return Meeting{}, fmt.Errorf("org_side must be one of %s", strings.Join(ValidOrgSide, ", "))
 		}
 		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO meeting_attendees (poc_id, meeting_id, name, email, org_side)
-			 VALUES ($1, $2, $3, $4, $5)`,
-			pocID, meetingID, name, strings.TrimSpace(a.Email), side); err != nil {
+			`INSERT INTO meeting_attendees (poc_id, meeting_id, name, email, role, org_side)
+			 VALUES ($1, $2, $3, $4, $5, $6)`,
+			pocID, meetingID, name, strings.TrimSpace(a.Email),
+			strings.TrimSpace(a.Role), side); err != nil {
 			return Meeting{}, fmt.Errorf("add attendee %s: %w", name, err)
 		}
 	}

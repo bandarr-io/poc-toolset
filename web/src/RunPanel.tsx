@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import ConfirmButton from "./ConfirmButton";
 import {
-  api, LABEL, MEETING_KIND_LABEL, MEETING_KINDS, ORG_SIDE_LABEL,
-  type ActionItem, type Attendee, type Meeting, type MeetingKind,
-  type MeetingSeries, type OrgSide, type Requirement, type User,
+  api, LABEL, MEETING_KIND_LABEL, MEETING_KINDS,
+  type ActionItem, type Meeting, type MeetingKind,
+  type MeetingSeries, type Requirement, type Stakeholder, type User,
 } from "./api";
+import Attendees from "./Attendees";
 import EvidencePanel from "./EvidencePanel";
 import MeetingSeriesForm from "./MeetingSeriesForm";
 import SeriesGroup from "./SeriesGroup";
@@ -24,6 +25,7 @@ export default function RunPanel({
   const [demos, setDemos] = useState<Meeting[]>([]);
   const [series, setSeries] = useState<MeetingSeries[]>([]);
   const [items, setItems] = useState<ActionItem[]>([]);
+  const [roster, setRoster] = useState<Stakeholder[]>([]);
   const [demoTitle, setDemoTitle] = useState("");
   const [demoKind, setDemoKind] = useState<MeetingKind>("demo");
   const [itemTitle, setItemTitle] = useState("");
@@ -34,10 +36,11 @@ export default function RunPanel({
   const staff = user.role !== "customer_user";
 
   const reload = async () => {
-    const [d, sr, a] = await Promise.all([
+    const [d, sr, a, people] = await Promise.all([
       api.listMeetings(pocId), api.listMeetingSeries(pocId), api.listActions(pocId),
+      api.listStakeholders(pocId),
     ]);
-    setDemos(d); setSeries(sr); setItems(a);
+    setDemos(d); setSeries(sr); setItems(a); setRoster(people);
   };
 
   useEffect(() => { reload().catch((e) => setErr(e.message)).finally(() => setLoading(false)); }, [pocId]);
@@ -98,7 +101,7 @@ export default function RunPanel({
           office hours is otherwise fourteen cards saying the same thing. */}
       {series.map((sr) => (
         <SeriesGroup key={sr.id} series={sr} pocId={pocId} staff={staff}
-          requirements={requirements}
+          requirements={requirements} roster={roster}
           occurrences={demos.filter((d) => d.series_id === sr.id)}
           onEdit={() => setEditingSeries(sr)}
           onRun={run} />
@@ -106,7 +109,7 @@ export default function RunPanel({
 
       {demos.filter((d) => !d.series_id).map((d) => (
         <MeetingCard key={d.id} d={d} pocId={pocId} staff={staff} requirements={requirements}
-          onRun={run} />
+          roster={roster} previous={null} onRun={run} />
       ))}
 
       <h2>Action items and blockers</h2>
@@ -185,10 +188,13 @@ export default function RunPanel({
   );
 }
 
-function MeetingCard({
-  d, pocId, staff, requirements, onRun,
+export function MeetingCard({
+  d, pocId, staff, requirements, roster, previous, onRun,
 }: {
   d: Meeting; pocId: string; staff: boolean; requirements: Requirement[];
+  roster: Stakeholder[];
+  /** The prior session of the same series, for "same as last session". */
+  previous: Meeting | null;
   onRun: (fn: () => Promise<unknown>) => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
@@ -248,7 +254,8 @@ function MeetingCard({
             <textarea defaultValue={d.notes} readOnly={!staff}
               onBlur={(e) => e.target.value !== d.notes && onRun(() => api.updateMeeting(pocId, d.id, { notes: e.target.value }))} />
           </div>
-          <Attendees d={d} pocId={pocId} staff={staff} onRun={onRun} />
+          <Attendees d={d} pocId={pocId} staff={staff} roster={roster}
+            previous={previous} onRun={onRun} />
           <EvidencePanel pocId={pocId} meetingId={d.id} canEdit={staff} />
           {isDemo && (
             <div>
@@ -273,61 +280,6 @@ function MeetingCard({
             </div>
           )}
         </>
-      )}
-    </div>
-  );
-}
-
-/** Who was in the room. Names are free text: attendees routinely have no
- *  account here. The roster is replaced wholesale on each change. */
-function Attendees({
-  d, pocId, staff, onRun,
-}: {
-  d: Meeting; pocId: string; staff: boolean;
-  onRun: (fn: () => Promise<unknown>) => Promise<void>;
-}) {
-  const [name, setName] = useState("");
-  const [side, setSide] = useState<OrgSide>("customer");
-
-  const save = (next: Attendee[]) => onRun(() => api.setAttendees(pocId, d.id, next));
-
-  return (
-    <div>
-      <label>Attendees</label>
-      {d.attendees.length === 0 ? (
-        <p className="muted small">Nobody recorded yet.</p>
-      ) : (
-        <div className="pills" style={{ marginBottom: 6 }}>
-          {d.attendees.map((a) => (
-            <span key={a.id ?? a.name} className="pill">
-              {a.name}
-              <span className="muted"> · {ORG_SIDE_LABEL[a.org_side]}</span>
-              {staff && (
-                <button type="button" className="link" title={`Remove ${a.name}`}
-                  style={{ marginLeft: 4 }}
-                  onClick={() => save(d.attendees.filter((x) => x !== a))}>×</button>
-              )}
-            </span>
-          ))}
-        </div>
-      )}
-      {staff && (
-        <form className="row" style={{ gap: 8 }} onSubmit={(e) => {
-          e.preventDefault();
-          if (!name.trim()) return;
-          void save([...d.attendees, { name: name.trim(), email: "", org_side: side }]);
-          setName("");
-        }}>
-          <input className="grow" placeholder="Name" style={{ maxWidth: 240 }}
-            value={name} onChange={(e) => setName(e.target.value)} />
-          <select style={{ width: 130 }} value={side}
-            onChange={(e) => setSide(e.target.value as OrgSide)}>
-            <option value="customer">Customer</option>
-            <option value="elastic">Elastic</option>
-            <option value="partner">Partner</option>
-          </select>
-          <button className="link" disabled={!name.trim()}>+ Add</button>
-        </form>
       )}
     </div>
   );

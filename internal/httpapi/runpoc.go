@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"database/sql"
 	"net/http"
 
 	"github.com/bandarr-io/poc-toolset/internal/store"
@@ -9,9 +10,16 @@ import (
 func publicMeeting(d store.Meeting) map[string]any {
 	attendees := make([]map[string]any, 0, len(d.Attendees))
 	for _, at := range d.Attendees {
-		attendees = append(attendees, map[string]any{
-			"id": at.ID, "name": at.Name, "email": at.Email, "org_side": at.OrgSide,
-		})
+		one := map[string]any{
+			"id": at.ID, "name": at.Name, "email": at.Email,
+			"role": at.Role, "org_side": at.OrgSide,
+		}
+		if at.StakeholderID.Valid {
+			one["stakeholder_id"] = at.StakeholderID.String
+		} else {
+			one["stakeholder_id"] = nil
+		}
+		attendees = append(attendees, one)
 	}
 	out := map[string]any{
 		"id": d.ID, "title": d.Title, "kind": d.Kind, "internal_only": d.InternalOnly,
@@ -19,6 +27,8 @@ func publicMeeting(d store.Meeting) map[string]any {
 		"status":        d.Status, "location": d.Location, "notes": d.Notes,
 		"requirement_ids": orEmpty(d.RequirementIDs),
 		"attendees":       attendees,
+		// The count the SA actually asks for. Derived, never stored.
+		"attendee_count": len(d.Attendees),
 	}
 	if d.SeriesID.Valid {
 		out["series_id"] = d.SeriesID.String
@@ -193,9 +203,13 @@ func (a *API) putAttendees(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFrom(r.Context())
 	var req struct {
 		Attendees []struct {
-			Name    string `json:"name"`
-			Email   string `json:"email"`
-			OrgSide string `json:"org_side"`
+			// Either a roster reference, which supplies everything else, or a
+			// name for somebody who was not on the list.
+			StakeholderID string `json:"stakeholder_id"`
+			Name          string `json:"name"`
+			Email         string `json:"email"`
+			Role          string `json:"role"`
+			OrgSide       string `json:"org_side"`
 		} `json:"attendees"`
 	}
 	if err := decode(r, &req); err != nil {
@@ -204,7 +218,12 @@ func (a *API) putAttendees(w http.ResponseWriter, r *http.Request) {
 	}
 	in := make([]store.Attendee, 0, len(req.Attendees))
 	for _, at := range req.Attendees {
-		in = append(in, store.Attendee{Name: at.Name, Email: at.Email, OrgSide: at.OrgSide})
+		in = append(in, store.Attendee{
+			Name: at.Name, Email: at.Email, Role: at.Role, OrgSide: at.OrgSide,
+			StakeholderID: sql.NullString{
+				String: at.StakeholderID, Valid: at.StakeholderID != "",
+			},
+		})
 	}
 	pocID := r.PathValue("id")
 	d, err := a.store.SetAttendees(r.Context(), u, pocID, r.PathValue("meetingID"), in)

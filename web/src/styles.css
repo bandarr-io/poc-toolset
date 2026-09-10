@@ -1596,6 +1596,13 @@ input.section-name:hover, input.section-name:focus {
 }
 .kind-mark.demo { background: var(--elastic-blue); }
 .kind-mark.demo.ok { background: var(--ok); }
+/* A recurring schedule: a ring rather than a dot, so one glance separates "this
+   repeats" from "this happened once". */
+.kind-mark.series {
+  background: var(--white);
+  border: 2px solid var(--elastic-blue);
+}
+.kind-mark.series.ok { border-color: var(--ok); }
 .kind-mark.action {
   width: 8px;
   height: 8px;

@@ -469,8 +469,10 @@ func (c *doc) demoLog() {
 		}
 		if len(d.Attendees) > 0 {
 			p.SetFont("Helvetica", "I", 8)
-			p.MultiCell(bodyW, 4.0,
-				c.tr("Attended by "+clip(strings.Join(d.Attendees, ", "), 160)), "", "L", false)
+			// The count leads because it is the question asked first -- how well
+			// attended was this? -- and the names answer the follow-up.
+			p.MultiCell(bodyW, 4.0, c.tr(fmt.Sprintf("Attended by %d: %s",
+				len(d.Attendees), clip(strings.Join(d.Attendees, ", "), 150))), "", "L", false)
 		}
 		if len(d.EvidenceFiles) > 0 {
 			p.SetFont("Helvetica", "I", 8)
