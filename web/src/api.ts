@@ -456,6 +456,7 @@ export interface TwentyContext {
   roles: { id: string; role_type: string; influence: string; relationship: string; person: TwentyPerson }[];
   calls: {
     id: string; name: string; date: string; type: string; status: string; has_transcript: boolean;
+    transcript_chars: number;
     attendees: { name: string; person_id: string }[];
   }[];
   claims: { id: string; name: string; context: string; status: string; raised_at: string }[];
@@ -467,6 +468,7 @@ export interface TwentyPanelData {
   evaluation_name: string;
   context: TwentyContext | null;
   imports: { twenty_kind: TwentyKind; twenty_id: string; local_kind: string; local_id: string }[];
+  draft_limit?: number;
   error?: string;
 }
 

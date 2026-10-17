@@ -132,7 +132,25 @@ func (a *API) getTwenty(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, out)
 		return
 	}
+	// Sizes let the panel keep a draft's selection under the limit. Only
+	// calls whose text is actually loaded count as having a transcript; a
+	// failure here costs the sizes, not the panel.
+	ids := []string{}
+	for _, c := range cx.Calls {
+		if c.HasTranscript {
+			ids = append(ids, c.ID)
+		}
+	}
+	if sizes, err := a.crm.TranscriptSizes(r.Context(), ids); err != nil {
+		slog.Warn("twenty: transcript sizes", "err", err)
+	} else {
+		for i := range cx.Calls {
+			cx.Calls[i].TranscriptChars = sizes[cx.Calls[i].ID]
+			cx.Calls[i].HasTranscript = sizes[cx.Calls[i].ID] > 0
+		}
+	}
 	out["context"] = cx
+	out["draft_limit"] = maxTranscriptChars
 	writeJSON(w, http.StatusOK, out)
 }
 

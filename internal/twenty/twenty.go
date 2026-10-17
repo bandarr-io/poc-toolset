@@ -32,6 +32,7 @@ type CRM interface {
 	Evaluation(ctx context.Context, id string) (Evaluation, error)
 	Context(ctx context.Context, evaluationID string) (Context, error)
 	Transcripts(ctx context.Context, callIDs []string) (map[string]string, error)
+	TranscriptSizes(ctx context.Context, callIDs []string) (map[string]int, error)
 	RecordOutcome(ctx context.Context, evaluationID string, w Writeback) error
 }
 
@@ -99,7 +100,11 @@ type Call struct {
 	Type          string     `json:"type"`
 	Status        string     `json:"status"`
 	HasTranscript bool       `json:"has_transcript"`
-	Attendees     []Attendee `json:"attendees"`
+	// TranscriptChars is the loaded transcript's length, filled only for the
+	// panel (see Client.TranscriptSizes) so a draft's selection can be kept
+	// under the size limit before it is sent.
+	TranscriptChars int        `json:"transcript_chars"`
+	Attendees       []Attendee `json:"attendees"`
 }
 
 type Attendee struct {
@@ -532,6 +537,21 @@ func (c *Client) Transcripts(ctx context.Context, callIDs []string) (map[string]
 		}
 	}
 	return res, nil
+}
+
+// TranscriptSizes reports each loaded transcript's length. Twenty's API has no
+// length function, so this reads the text and keeps only its size; on the
+// Pi's local network that is a megabyte or so for a large deal.
+func (c *Client) TranscriptSizes(ctx context.Context, callIDs []string) (map[string]int, error) {
+	texts, err := c.Transcripts(ctx, callIDs)
+	if err != nil {
+		return nil, err
+	}
+	sizes := make(map[string]int, len(texts))
+	for id, t := range texts {
+		sizes[id] = len(t)
+	}
+	return sizes, nil
 }
 
 func (c *Client) RecordOutcome(ctx context.Context, evaluationID string, w Writeback) error {

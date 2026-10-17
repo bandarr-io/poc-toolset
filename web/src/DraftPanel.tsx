@@ -123,6 +123,12 @@ export function ProposalReview({ pocId, sections, proposal, onDone, onCancel, ca
   const [accepting, setAccepting] = useState(false);
   const [err, setErr] = useState("");
   const prop = proposal;
+  const keys = [
+    ...prop.sections.flatMap((s, si) => s.requirements.map((_, ri) => `r${si}.${ri}`)),
+    ...(prop.use_cases ?? []).map((_, ui) => `u${ui}`),
+  ];
+  const allPicked = keys.length > 0 && keys.every((k) => picked[k]);
+  const setAll = (on: boolean) => setPicked(Object.fromEntries(keys.map((k) => [k, on])));
 
   async function accept() {
     if (!prop) return;
@@ -166,6 +172,14 @@ export function ProposalReview({ pocId, sections, proposal, onDone, onCancel, ca
       {err && <div className="err">{err}</div>}
       {prop.sections.length === 0 && (prop.use_cases ?? []).length === 0 && (
         <p className="muted small">The copilot found nothing new to propose.</p>
+      )}
+      {keys.length > 1 && (
+        <div className="row small" style={{ marginBottom: 8 }}>
+          <button className="link" onClick={() => setAll(!allPicked)}>
+            {allPicked ? "Select none" : "Select all"}
+          </button>
+          <span className="muted">{Object.values(picked).filter(Boolean).length} of {keys.length} selected</span>
+        </div>
       )}
       {prop.sections.map((sec, si) => (
         <div key={si} style={{ marginBottom: 10 }}>

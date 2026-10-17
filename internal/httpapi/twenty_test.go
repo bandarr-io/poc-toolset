@@ -102,6 +102,21 @@ func (f *fakeCRM) Transcripts(_ context.Context, ids []string) (map[string]strin
 	return out, nil
 }
 
+func (f *fakeCRM) TranscriptSizes(ctx context.Context, ids []string) (map[string]int, error) {
+	f.mu.Lock()
+	asked := len(f.asked)
+	f.mu.Unlock()
+	texts, err := f.Transcripts(ctx, ids)
+	f.mu.Lock()
+	f.asked = f.asked[:asked] // sizing is not a draft read
+	f.mu.Unlock()
+	sizes := map[string]int{}
+	for id, t := range texts {
+		sizes[id] = len(t)
+	}
+	return sizes, err
+}
+
 func (f *fakeCRM) RecordOutcome(_ context.Context, id string, w twenty.Writeback) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -282,6 +297,13 @@ func TestTwentyIntegration(t *testing.T) {
 	}
 	if imps, _ := out["imports"].([]any); len(imps) != 4 {
 		t.Fatalf("imports: want 4, got %v", out["imports"])
+	}
+	calls := out["context"].(map[string]any)["calls"].([]any)
+	if c0 := calls[0].(map[string]any); c0["transcript_chars"].(float64) < 50 || c0["has_transcript"] != true {
+		t.Fatalf("panel call is missing its transcript size: %v", c0)
+	}
+	if out["draft_limit"].(float64) != 400000 {
+		t.Fatalf("draft limit not reported: %v", out["draft_limit"])
 	}
 
 	// Add all: people first (the duplicate role is one person, the already

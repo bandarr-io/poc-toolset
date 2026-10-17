@@ -53,7 +53,7 @@ export default function TwentyPanel({ pocId, user, sections, onChanged }: {
       {cx && (
         <>
           <CallsCard pocId={pocId} cx={cx} imported={imported} staff={staff} aiOn={aiOn}
-            sections={sections} onChanged={() => { void load(); onChanged(); }} />
+            sections={sections} limit={data.draft_limit ?? 400_000} onChanged={() => { void load(); onChanged(); }} />
           <PeopleCard pocId={pocId} cx={cx} imported={imported} staff={staff} onChanged={load} />
           <ClaimsCard pocId={pocId} cx={cx} imported={imported} staff={staff} sections={sections}
             onChanged={() => { void load(); onChanged(); }} />
@@ -306,8 +306,10 @@ function AddButton({ done, busy, staff, label, onClick }: {
   return <button disabled={busy} onClick={onClick}>{busy ? "Adding…" : label}</button>;
 }
 
-function CallsCard({ pocId, cx, imported, staff, aiOn, sections, onChanged }: CardProps & {
-  aiOn: boolean; sections: Section[];
+const kchars = (n: number) => `${Math.round(n / 1000)}K`;
+
+function CallsCard({ pocId, cx, imported, staff, aiOn, sections, limit, onChanged }: CardProps & {
+  aiOn: boolean; sections: Section[]; limit: number;
 }) {
   const { busy, err, note, add, addAll } = useImport(pocId, onChanged);
   const [picked, setPicked] = useState<Record<string, boolean>>({});
@@ -318,6 +320,25 @@ function CallsCard({ pocId, cx, imported, staff, aiOn, sections, onChanged }: Ca
   const [missing, setMissing] = useState<string[]>([]);
   const chosen = Object.keys(picked).filter((k) => picked[k]);
   const [calls, more] = useShowAll(cx.calls);
+  const withText = cx.calls.filter((c) => c.has_transcript);
+  const size = (id: string) => cx.calls.find((c) => c.id === id)?.transcript_chars ?? 0;
+  const chosenChars = chosen.reduce((n, id) => n + size(id), 0);
+  const totalChars = withText.reduce((n, c) => n + c.transcript_chars, 0);
+  const allFit = totalChars <= limit;
+
+  // Select all takes every call with a transcript when they fit in one
+  // draft; otherwise the newest ones that do (the list is newest first),
+  // skipping any single call too large to fit beside the others.
+  function selectAll() {
+    const next: Record<string, boolean> = {};
+    let used = 0;
+    for (const c of withText) {
+      if (used + c.transcript_chars > limit) continue;
+      next[c.id] = true;
+      used += c.transcript_chars;
+    }
+    setPicked(next);
+  }
 
   async function draft() {
     setDrafting(true); setDraftErr(""); setMissing([]);
@@ -339,8 +360,17 @@ function CallsCard({ pocId, cx, imported, staff, aiOn, sections, onChanged }: Ca
         {!proposal && (
           <AddAll staff={staff} remaining={remaining} busy={busy === "*"} onConfirm={() => addAll("call")} />
         )}
+        {staff && aiOn && !proposal && withText.length > 0 && (
+          chosen.length > 0
+            ? <button disabled={drafting} onClick={() => setPicked({})}>Clear selection</button>
+            : <button disabled={drafting} onClick={selectAll}
+                title={allFit ? "Tick every call that has a transcript"
+                  : `All ${withText.length} transcripts total ${kchars(totalChars)}, over the ${kchars(limit)} a draft can read`}>
+                {allFit ? `Select all ${withText.length}` : "Select newest that fit"}
+              </button>
+        )}
         {staff && aiOn && !proposal && (
-          <button className="primary" disabled={drafting || chosen.length === 0} onClick={draft}
+          <button className="primary" disabled={drafting || chosen.length === 0 || chosenChars > limit} onClick={draft}
             title="Read the selected calls' transcripts and propose success criteria, each with a quote">
             {drafting ? "Reading transcripts… (this can take a few minutes)"
               : `✨ Draft success criteria from ${chosen.length || "selected"} call${chosen.length === 1 ? "" : "s"}`}
@@ -357,6 +387,12 @@ function CallsCard({ pocId, cx, imported, staff, aiOn, sections, onChanged }: Ca
       </p>
       {err && <div className="err">{err}</div>}
       {note && !err && <p className="small">{note}</p>}
+      {staff && aiOn && !proposal && chosen.length > 0 && (
+        <p className={chosenChars > limit ? "err" : "small"}>
+          {chosen.length} selected · {kchars(chosenChars)} of the {kchars(limit)} characters one draft can read
+          {chosenChars > limit && ". Untick some calls to draft."}
+        </p>
+      )}
       {draftErr && <div className="err">{draftErr}</div>}
       {proposal ? (
         <div className="card" style={{ background: "var(--bg-subtle)" }}>
@@ -383,7 +419,7 @@ function CallsCard({ pocId, cx, imported, staff, aiOn, sections, onChanged }: Ca
                 <div className="muted small">
                   {[day(c.date), humanize(c.type), humanize(c.status),
                     c.attendees.length ? `${c.attendees.length} attended` : "",
-                    c.has_transcript ? "transcript" : "no transcript"].filter(Boolean).join(" · ")}
+                    c.has_transcript ? `transcript, ${kchars(c.transcript_chars)}` : "no transcript"].filter(Boolean).join(" · ")}
                 </div>
               </span>
               <AddButton done={imported.has(`call:${c.id}`)} busy={busy === c.id} staff={staff}
