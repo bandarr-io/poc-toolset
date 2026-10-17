@@ -3,9 +3,8 @@
 Rules that must hold regardless of what is being built. If a change requires breaking
 one of these, that is a plan-level decision — raise it, don't work around it.
 
-Rationale for the architectural choices lives in
-`.cursor/plans/poc_operating_system_3ba2ca7f.plan.md`. This file is the short version
-that gets enforced.
+The original planning document that held the rationale was never committed and no
+longer exists. This file is what survives of it, and it is what gets enforced.
 
 ## Portability rules
 
@@ -14,8 +13,12 @@ If the tool gets adopted, it moves to an Elastic-provided environment. That move
 pivot these five rules exist to protect -- follow them and it stays a config change
 rather than a migration.
 
-Consequence: no real customer engagement data lives on the development box. Treat
-anything entered there as disposable test content until the app has a permanent home.
+The original consequence was that no real customer engagement data lives on the
+development box. That was overridden by an accepted risk on 2026-08-23: real Leidos
+engagement data lives there, on the basis that the box is reachable only over
+Tailscale, backups run nightly with an off-site pull, and the data is POC-stage.
+Revisit at the Elastic-hosted move. Any new customer's data on the box is a fresh
+decision, not covered by that acceptance.
 
 1. **All configuration comes from environment variables.** No hardcoded hosts, ports,
    paths, credentials, or URLs. No config values that differ between local and deployed
@@ -52,7 +55,9 @@ Settled during planning. Changing any of these is a re-plan, not a refactor.
   only allowlisted addresses get in, by either door. Doors: local accounts with
   Argon2, and (user-directed reversal of the original no-SSO line) Google Workspace
   sign-in for staff. SSO authenticates; it never bypasses the allowlist.
-- **Roles:** exactly three — `elastic_admin`, `elastic_operator`, `customer_user`.
+- **Roles:** exactly four global roles: `elastic_admin`, `elastic_operator`,
+  `elastic_viewer` (read-only staff), `customer_user`. Per-engagement membership
+  roles sit on top of them; see Data handling.
 - **No importer.** The app is where POCs are authored. There is no xlsx or CSV import
   path, and adding one is a non-goal.
 - **Rollups are always computed.** No stored counts, no cached totals, ever. The
@@ -61,8 +66,9 @@ Settled during planning. Changing any of these is a re-plan, not a refactor.
 
 ## Data handling
 
-- No customer file uploads in v1. Evidence attachments are on the roadmap and are the
-  largest sensitivity surface in the product.
+- Evidence attachments are the largest sensitivity surface in the product. They go
+  through `internal/blob` (never local disk, per rule 5). Staff upload and delete;
+  customers view only, enforced in the store. Images, video, PDF, text; 200MB cap.
 - Access and mutation are logged to `AuditEvent`. "The customer confirmed requirement X
   on date Y" is the record the POC exists to produce.
 - Delete-a-POC is real and complete, not a soft-delete flag: admin-only, typed

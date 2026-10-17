@@ -285,24 +285,23 @@ Add `?narrow` to any URL to see the phone layout on a desktop.
 
 ## Who sees what
 
-| | Admin | Operator | Customer |
-|---|---|---|---|
-| Engagements | all | those they're a member of | their one |
-| Edit content | ✓ | ✓ | — |
-| Comment | ✓ | ✓ | ✓ |
-| Confirm requirements | (see note) | (see note) | ✓ |
-| Formally accept the report | — | — | ✓ |
-| Elastic-only notes | ✓ | ✓ | never |
-| Templates, Library, Insights | ✓ | ✓ | — |
-| Users, roles, audit log | ✓ | — | — |
+| | Admin | Operator | Read-only staff | Customer |
+|---|---|---|---|---|
+| Engagements | all | those they're a member of | all | their own |
+| Edit content | ✓ | as owner or contributor | ✗ | ✗ |
+| Comment | ✓ | ✓ | ✓ | ✓ |
+| Confirm requirements | ✗ | ✗ | ✗ | signatory only |
+| Formally accept the report | ✗ | ✗ | ✗ | signatory only |
+| Elastic-only notes | ✓ | ✓ | ✓ | never |
+| Templates, Library, Insights | ✓ | ✓ | view only | ✗ |
+| Users, roles, audit log | ✓ | ✗ | ✗ | ✗ |
 
 Two rules hold this together: **assume the customer reads everything on the
 engagement except Elastic-only notes**, and treat confirmations as the
 customer's to give — Elastic marking something confirmed on the customer's
 behalf destroys the only thing the record is for.
 
-*Note on confirmations:* the confirmation control is shown only to customer
-accounts, and formal sign-off on the final report is enforced as customer-only
-in the server. Requirement-level confirmation is not yet enforced that way — a
-staff member could record one through the API — but the row stores who did it,
-so the record still names the actual confirmer.
+*Note on confirmations:* both requirement confirmation and formal sign-off are
+enforced in the server, not just hidden in the UI. Only a customer who holds the
+signatory role on that engagement can give either; staff, and customers added
+as viewers, are refused even through the API.

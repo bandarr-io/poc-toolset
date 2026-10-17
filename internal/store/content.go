@@ -500,8 +500,9 @@ func (s *Store) DeleteRequirement(ctx context.Context, u User, pocID, reqID stri
 	return s.deleteScoped(ctx, u, pocID, "requirements", reqID)
 }
 
-// ConfirmRequirement is the one content write a customer may perform. Elastic
-// staff can also record a confirmation on the customer's behalf.
+// ConfirmRequirement is the one content write a customer may perform, and
+// only a customer signatory may perform it. Staff cannot confirm on the
+// customer's behalf.
 func (s *Store) ConfirmRequirement(ctx context.Context, u User, pocID, reqID, state string) (Requirement, error) {
 	if err := s.canRead(ctx, u, pocID); err != nil {
 		return Requirement{}, err

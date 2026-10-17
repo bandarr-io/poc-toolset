@@ -14,8 +14,9 @@ engagement.
 - **`CONSTRAINTS.md`** — rules that must hold. Read before writing code, and before
   any change touching config, storage, the filesystem, or deployment. Breaking one is
   a plan-level decision, not a judgment call.
-- **`.cursor/plans/poc_operating_system_3ba2ca7f.plan.md`** — what is being built, why,
-  the data model, the build order, and the explicit non-goals.
+- The original planning document (`.cursor/plans/poc_operating_system_*.plan.md`)
+  was never committed and no longer exists. Its locked decisions and non-goals
+  survive in `CONSTRAINTS.md`; the build history is the Status section below.
 
 ## Stack
 
@@ -47,8 +48,8 @@ Steps 1 and 2 of the build order are complete.
 - **Step 1** proved the deploy path: the container binds `$PORT`, reaches Postgres,
   runs embedded migrations, and logs to stdout.
 - **Step 2** added identity, tenancy, and audit: Argon2id passwords, allowlist-gated
-  registration, opaque server-side sessions, three roles, POC-scoped access, and the
-  audit log. `internal/store/store_test.go` proves the scoping isolates.
+  registration, opaque server-side sessions, three roles (since widened; see
+  "Email and access" below), POC-scoped access, and the audit log. `internal/store/store_test.go` proves the scoping isolates.
 
 Deployed to the development box `nexus` (Raspberry Pi 5, aarch64) at
 `http://nexus:8080` over Tailscale. See `deploy/pi/README.md`.
@@ -73,8 +74,15 @@ Deployed to the development box `nexus` (Raspberry Pi 5, aarch64) at
   retention, deploy/pi/backup.sh); portfolio aggregates on the engagement list
   with an active/closed/archived lifecycle; immutable report archive in
   Postgres (insert and read only); staff-only activity feed from the audit log;
-  copy-as-markdown weekly digest. Automated digest email still waits on an
-  SES/Resend account.
+  copy-as-markdown weekly digest.
+- **Email and access** (2026-08-25/26): mail sends through SES (`internal/mail`):
+  invites, self-service password reset, and the weekly digest, with a
+  per-person opt-out and a guard against bouncing demo accounts. Granular RBAC
+  adds a fourth global role, `elastic_viewer` (read-only staff who see every
+  engagement and change nothing), and per-engagement membership roles: `owner`,
+  `contributor`, `observer` for staff; `signatory`, `viewer` for customers.
+  Only a customer signatory may confirm a requirement or sign the report, both
+  enforced in the store. The rules live in `CONSTRAINTS.md` under Data handling.
 - **Post-v1**: use cases link to the requirements they exercise
   (`use_case_requirements`). The report renders "Exercises N requirements, M
   confirmed" under each use case; links travel with a clone (they are shape, not
