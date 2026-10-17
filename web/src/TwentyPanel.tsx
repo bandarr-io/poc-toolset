@@ -4,6 +4,7 @@ import {
   type TwentyKind, type TwentyPanelData, type User,
 } from "./api";
 import { ProposalReview } from "./DraftPanel";
+import ConfirmButton from "./ConfirmButton";
 
 /**
  * CRM: the engagement's deal as Twenty holds it. Staff-only, and reached
@@ -250,8 +251,9 @@ type CardProps = {
 function useImport(pocId: string, onChanged: () => void) {
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
+  const [note, setNote] = useState("");
   async function add(kind: TwentyKind, id: string, sectionId?: string) {
-    setBusy(id); setErr("");
+    setBusy(id); setErr(""); setNote("");
     try {
       await api.importTwenty(pocId, kind, id, sectionId);
       onChanged();
@@ -261,7 +263,39 @@ function useImport(pocId: string, onChanged: () => void) {
       setBusy("");
     }
   }
-  return { busy, err, add };
+  // One server call adds every remaining record of the kind; the server
+  // reads Twenty once for the lot.
+  async function addAll(kind: TwentyKind, sectionId?: string) {
+    setBusy("*"); setErr(""); setNote("");
+    try {
+      const r = await api.importAllTwenty(pocId, kind, sectionId);
+      const msg = `Added ${r.added}.` + (r.failed.length
+        ? ` ${r.failed.length} could not be added: ${r.failed.map((f) => `${f.name} (${f.error})`).join("; ")}`
+        : "");
+      if (r.failed.length) setErr(msg); else setNote(msg);
+      onChanged();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Could not add them");
+    } finally {
+      setBusy("");
+    }
+  }
+  return { busy, err, note, add, addAll };
+}
+
+// AddAll is the card-level button: hidden when nothing is left to add, and a
+// second click confirms, since it can create dozens of rows at once.
+function AddAll({ staff, remaining, busy, onConfirm }: {
+  staff: boolean; remaining: number; busy: boolean; onConfirm: () => void;
+}) {
+  if (!staff || remaining === 0) return null;
+  if (busy) return <button disabled>Adding…</button>;
+  return (
+    <ConfirmButton className="" armedLabel={`Add ${remaining}?`} onConfirm={onConfirm}
+      title="Add every item in this list that is not already added">
+      Add all {remaining}
+    </ConfirmButton>
+  );
 }
 
 function AddButton({ done, busy, staff, label, onClick }: {
@@ -275,8 +309,9 @@ function AddButton({ done, busy, staff, label, onClick }: {
 function CallsCard({ pocId, cx, imported, staff, aiOn, sections, onChanged }: CardProps & {
   aiOn: boolean; sections: Section[];
 }) {
-  const { busy, err, add } = useImport(pocId, onChanged);
+  const { busy, err, note, add, addAll } = useImport(pocId, onChanged);
   const [picked, setPicked] = useState<Record<string, boolean>>({});
+  const remaining = cx.calls.filter((c) => !imported.has(`call:${c.id}`)).length;
   const [drafting, setDrafting] = useState(false);
   const [draftErr, setDraftErr] = useState("");
   const [proposal, setProposal] = useState<DraftProposal | null>(null);
@@ -301,6 +336,9 @@ function CallsCard({ pocId, cx, imported, staff, aiOn, sections, onChanged }: Ca
     <div className="card">
       <div className="row" style={{ flexWrap: "wrap" }}>
         <h2 className="grow" style={{ margin: 0 }}>Calls ({cx.calls.length})</h2>
+        {!proposal && (
+          <AddAll staff={staff} remaining={remaining} busy={busy === "*"} onConfirm={() => addAll("call")} />
+        )}
         {staff && aiOn && !proposal && (
           <button className="primary" disabled={drafting || chosen.length === 0} onClick={draft}
             title="Read the selected calls' transcripts and propose success criteria, each with a quote">
@@ -314,9 +352,11 @@ function CallsCard({ pocId, cx, imported, staff, aiOn, sections, onChanged }: Ca
         customer said. The deal's decision criteria and capability claims guide
         the draft, but every proposal must be backed by quotes from the calls;
         accepted quotes go to the requirement's Elastic-only notes. Adding a call to the
-        schedule makes it an internal-only meeting until you change that.
+        schedule makes it an internal-only meeting until you change that. Add people
+        first: a call's attendees join only if they are already stakeholders.
       </p>
       {err && <div className="err">{err}</div>}
+      {note && !err && <p className="small">{note}</p>}
       {draftErr && <div className="err">{draftErr}</div>}
       {proposal ? (
         <div className="card" style={{ background: "var(--bg-subtle)" }}>
@@ -358,16 +398,22 @@ function CallsCard({ pocId, cx, imported, staff, aiOn, sections, onChanged }: Ca
 }
 
 function PeopleCard({ pocId, cx, imported, staff, onChanged }: CardProps) {
-  const { busy, err, add } = useImport(pocId, onChanged);
+  const { busy, err, note, add, addAll } = useImport(pocId, onChanged);
   const [roles, more] = useShowAll(cx.roles);
+  const remaining = new Set(cx.roles.filter((r) => r.person.id && r.person.name && !imported.has(`person:${r.person.id}`))
+    .map((r) => r.person.id)).size;
   return (
     <div className="card">
-      <h2 style={{ marginTop: 0 }}>People ({cx.roles.length})</h2>
+      <div className="row" style={{ flexWrap: "wrap" }}>
+        <h2 className="grow" style={{ margin: 0 }}>People ({cx.roles.length})</h2>
+        <AddAll staff={staff} remaining={remaining} busy={busy === "*"} onConfirm={() => addAll("person")} />
+      </div>
       <p className="muted small">
         Deal roles and influence are Elastic's read and stay here; adding a
         person to Stakeholders carries only their name, email, and title.
       </p>
       {err && <div className="err">{err}</div>}
+      {note && !err && <p className="small">{note}</p>}
       <ul className="twenty-list">
         {roles.map((r) => (
           <li key={r.id} className="row" style={{ alignItems: "baseline" }}>
@@ -393,7 +439,7 @@ function PeopleCard({ pocId, cx, imported, staff, onChanged }: CardProps) {
 }
 
 function ClaimsCard({ pocId, cx, imported, staff, sections, onChanged }: CardProps & { sections: Section[] }) {
-  const { busy, err, add } = useImport(pocId, onChanged);
+  const { busy, err, note, add, addAll } = useImport(pocId, onChanged);
   const [section, setSection] = useState("");
   const target = section || sections[0]?.id || "";
   const [claims, more] = useShowAll(cx.claims);
@@ -409,11 +455,17 @@ function ClaimsCard({ pocId, cx, imported, staff, sections, onChanged }: CardPro
             </select>
           </label>
         )}
+        {target && (
+          <AddAll staff={staff} busy={busy === "*"} onConfirm={() => addAll("claim", target)}
+            remaining={cx.claims.filter((c) => !imported.has(`claim:${c.id}`)).length} />
+        )}
       </div>
       <p className="muted small">
         What was said about what Elastic can do, waiting to be proven. Adding one
-        makes it a requirement; the full claim goes to its Elastic-only notes.
+        makes it a requirement in the section chosen above; the full claim goes
+        to its Elastic-only notes.
       </p>
+      {note && !err && <p className="small">{note}</p>}
       {staff && sections.length === 0 && (
         <p className="muted small">Create a section on Requirements first, then add claims into it.</p>
       )}
@@ -440,15 +492,20 @@ function ClaimsCard({ pocId, cx, imported, staff, sections, onChanged }: CardPro
 }
 
 function SignalsCard({ pocId, cx, imported, staff, onChanged }: CardProps) {
-  const { busy, err, add } = useImport(pocId, onChanged);
+  const { busy, err, note, add, addAll } = useImport(pocId, onChanged);
   if (cx.signals.length === 0) return null;
   return (
     <div className="card">
-      <h2 style={{ marginTop: 0 }}>Product signals ({cx.signals.length})</h2>
+      <div className="row" style={{ flexWrap: "wrap" }}>
+        <h2 className="grow" style={{ margin: 0 }}>Product signals ({cx.signals.length})</h2>
+        <AddAll staff={staff} busy={busy === "*"} onConfirm={() => addAll("signal")}
+          remaining={cx.signals.filter((s) => !imported.has(`signal:${s.id}`)).length} />
+      </div>
       <p className="muted small">
         Gaps and requests the customer raised. Adding one opens a question Elastic owes an answer to.
       </p>
       {err && <div className="err">{err}</div>}
+      {note && !err && <p className="small">{note}</p>}
       <ul className="twenty-list">
         {cx.signals.map((s) => (
           <li key={s.id} className="row" style={{ alignItems: "baseline" }}>

@@ -132,6 +132,7 @@ func (a *API) Routes() http.Handler {
 	mux.HandleFunc("GET /api/pocs/{id}/twenty", staffRead(a.getTwenty))
 	mux.HandleFunc("PUT /api/pocs/{id}/twenty", elastic(a.setTwenty))
 	mux.HandleFunc("POST /api/pocs/{id}/twenty/import", elastic(a.importTwenty))
+	mux.HandleFunc("POST /api/pocs/{id}/twenty/import-all", elastic(a.importAllTwenty))
 	mux.HandleFunc("PUT /api/pocs/{id}/target", elastic(a.setTarget))
 
 	mux.HandleFunc("GET /api/pocs/{id}/teams", a.requireAuth(a.listTeams))

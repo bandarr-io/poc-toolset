@@ -800,6 +800,9 @@ export const api = {
     put<{ evaluation_id: string; evaluation_name: string }>(`/api/pocs/${poc}/twenty`, { evaluation_id }),
   importTwenty: (poc: string, kind: TwentyKind, twenty_id: string, section_id?: string) =>
     post<{ id: string }>(`/api/pocs/${poc}/twenty/import`, { kind, twenty_id, section_id: section_id ?? "" }),
+  importAllTwenty: (poc: string, kind: TwentyKind, section_id?: string) =>
+    post<{ added: number; skipped: number; failed: { name: string; error: string }[] }>(
+      `/api/pocs/${poc}/twenty/import-all`, { kind, section_id: section_id ?? "" }),
 
   requirementHistory: (poc: string, req: string) =>
     get<{ events: AuditRow[] }>(`/api/pocs/${poc}/requirements/${req}/history`)

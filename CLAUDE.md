@@ -342,6 +342,10 @@ if it fails, tenancy is broken, whatever else passes.
   that persists is the short quotes the SA accepts, written to Elastic-only
   notes. Quotes are checked against the transcript server-side (`verified`);
   an unverified quote is flagged, not dropped.
+- "Add all" on a CRM card is one server call (`import-all`) that reads Twenty
+  once and runs each row through the same `importOne` as a single add. Adding
+  rows one by one from the browser would re-read the context per row and run
+  past Twenty's 100-requests-a-minute limit on a large deal.
 - `twenty_imports` remembers where an imported row came from so the panel can
   say "Added". It is provenance, not a sync: nothing re-reads Twenty to update
   an imported row, and deleting the local row makes it importable again.

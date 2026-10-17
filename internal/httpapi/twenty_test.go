@@ -29,6 +29,9 @@ const (
 	foreignCal = "44444444-4444-4444-8444-444444444444"
 	claimID    = "55555555-5555-4555-8555-555555555555"
 	signalID   = "66666666-6666-4666-8666-666666666666"
+	person2    = "77777777-7777-4777-8777-777777777777"
+	call2      = "88888888-8888-4888-8888-888888888888"
+	signal2    = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
 )
 
 // fakeCRM is one deal in Twenty, plus a second evaluation whose call must
@@ -71,12 +74,18 @@ func (f *fakeCRM) Context(ctx context.Context, id string) (twenty.Context, error
 	return twenty.Context{
 		Evaluation: ev,
 		Roles: []twenty.DealRole{{ID: "dr-1", RoleType: "DETRACTOR", Influence: "HIGH",
-			Person: twenty.Person{ID: personID, Name: "Pat Jones", JobTitle: "SOC Manager", Email: "pat@globex.example"}}},
+			Person: twenty.Person{ID: personID, Name: "Pat Jones", JobTitle: "SOC Manager", Email: "pat@globex.example"}},
+			{ID: "dr-2", RoleType: "CHAMPION", Person: twenty.Person{ID: person2, Name: "Sam Lee", JobTitle: "CISO", Email: "sam@globex.example"}},
+			// The same person in a second role is still one stakeholder.
+			{ID: "dr-3", RoleType: "ECONOMIC_BUYER", Person: twenty.Person{ID: person2, Name: "Sam Lee", JobTitle: "CISO", Email: "sam@globex.example"}}},
 		Calls: []twenty.Call{{ID: callID, Name: "Globex discovery", Date: "2026-10-01", Type: "TECHNICAL_DISCOVERY",
 			Status: "COMPLETED", HasTranscript: true,
-			Attendees: []twenty.Attendee{{Name: "Pat Jones", PersonID: personID}, {Name: "Walk In"}}}},
+			Attendees: []twenty.Attendee{{Name: "Pat Jones", PersonID: personID}, {Name: "Walk In"}}},
+			{ID: call2, Name: "Globex workshop", Date: "2026-10-08", Type: "WORKSHOP", Status: "PLANNED",
+				Attendees: []twenty.Attendee{{Name: "Sam Lee", PersonID: person2}, {Name: "Pat Jones", PersonID: personID}}}},
 		Claims:  []twenty.Claim{{ID: claimID, Name: "Ingest 2TB/day of firewall logs", Context: "LIVE_IN_MEETING", Status: "AWAITING", RaisedAt: "2026-10-01"}},
-		Signals: []twenty.Signal{{ID: signalID, Name: "Federated search over S3", Area: "Search", Priority: "HIGH", Status: "RAISED"}},
+		Signals: []twenty.Signal{{ID: signalID, Name: "Federated search over S3", Area: "Search", Priority: "HIGH", Status: "RAISED"},
+			{ID: signal2, Name: "FedRAMP High", Area: "Compliance", Priority: "MEDIUM", Status: "RAISED"}},
 	}, nil
 }
 
@@ -275,6 +284,33 @@ func TestTwentyIntegration(t *testing.T) {
 		t.Fatalf("imports: want 4, got %v", out["imports"])
 	}
 
+	// Add all: people first (the duplicate role is one person, the already
+	// added one is skipped), then calls, whose attendees find both people.
+	code, out = call(srv.URL, op, "POST", p+"/twenty/import-all", `{"kind":"person"}`)
+	if code != 200 || out["added"] != float64(1) || out["skipped"] != float64(1) {
+		t.Fatalf("add all people: %d %v", code, out)
+	}
+	code, out = call(srv.URL, op, "POST", p+"/twenty/import-all", `{"kind":"call"}`)
+	if code != 200 || out["added"] != float64(1) || out["skipped"] != float64(1) {
+		t.Fatalf("add all calls: %d %v", code, out)
+	}
+	meetings, _ = st.ListMeetings(ctx, opU, poc.ID)
+	var workshop *store.Meeting
+	for i := range meetings {
+		if meetings[i].Title == "Globex workshop" {
+			workshop = &meetings[i]
+		}
+	}
+	if workshop == nil || len(workshop.Attendees) != 2 || workshop.Status != "scheduled" || !workshop.InternalOnly {
+		t.Fatalf("added-all call: %+v", workshop)
+	}
+	if code, _ := call(srv.URL, op, "POST", p+"/twenty/import-all", `{"kind":"claim"}`); code != http.StatusBadRequest {
+		t.Fatalf("add all claims without a section: %d", code)
+	}
+	if code, _ := call(srv.URL, cust, "POST", p+"/twenty/import-all", `{"kind":"person"}`); code != http.StatusForbidden {
+		t.Fatalf("customer ran add all: %d", code)
+	}
+
 	// Draft from calls: a foreign call id is refused before anything is read.
 	if code, _ := call(srv.URL, op, "POST", p+"/ai/draft-calls", `{"call_ids":["`+foreignCal+`"]}`); code != http.StatusBadRequest {
 		t.Fatalf("drafted from another deal's call: %d", code)
@@ -353,5 +389,10 @@ func TestTwentyIntegration(t *testing.T) {
 	call(srv.URL, op, "PATCH", p, `{"status":"closed"}`)
 	if len(crm.writes) != 2 {
 		t.Fatalf("overwrote an outcome recorded in Twenty: %+v", crm.writes[len(crm.writes)-1])
+	}
+
+	// A closed engagement refuses add all: the lock stops the run.
+	if code, _ := call(srv.URL, op, "POST", p+"/twenty/import-all", `{"kind":"signal"}`); code != http.StatusConflict {
+		t.Fatalf("add all on a closed engagement: want 409, got %d", code)
 	}
 }
