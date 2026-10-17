@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -23,19 +24,32 @@ import (
 	"github.com/bandarr-io/poc-toolset/internal/store"
 )
 
-// fakeAI returns a canned completion and records what it was asked.
+// fakeAI returns a canned completion and records what it was asked. When
+// respond is set it chooses the reply per call. It is safe for the parallel
+// calls a batched transcript draft makes.
 type fakeAI struct {
+	mu         sync.Mutex
 	lastSystem string
 	lastUser   string
 	reply      string
+	respond    func(system, user string) string
+	users      []string // every user message, in arrival order
 }
 
 func (f *fakeAI) Complete(_ context.Context, system, user string, _ int) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.lastSystem, f.lastUser = system, user
+	f.users = append(f.users, user)
+	if f.respond != nil {
+		return f.respond(system, user), nil
+	}
 	return f.reply, nil
 }
 
 func (f *fakeAI) CompleteDoc(_ context.Context, system, user string, doc []byte, mediaType string, _ int) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.lastSystem, f.lastUser = system, user+" [doc:"+mediaType+"]"
 	return f.reply, nil
 }

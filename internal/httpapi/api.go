@@ -30,6 +30,7 @@ type API struct {
 	blob    blob.Store // nil when object storage is not configured
 	ai      ai.Client  // nil when the copilot is not configured
 	crm     twenty.CRM // nil when the Twenty integration is not configured
+	jobs    *draftJobs // transcript drafts running in the background
 	mail    mail.Sender
 }
 
@@ -44,6 +45,7 @@ func NewWithAI(s *store.Store, cfg config.Config, bs blob.Store, aic ai.Client) 
 		limiter: auth.NewLimiter(10, 15*time.Minute),
 		blob:    bs,
 		ai:      aic,
+		jobs:    newDraftJobs(),
 		mail: mail.NewFor(context.Background(), cfg.MailProvider, mail.Config{
 			Host: cfg.SMTPHost, Port: cfg.SMTPPort,
 			Username: cfg.SMTPUsername, Password: cfg.SMTPPassword,
@@ -215,6 +217,7 @@ func (a *API) Routes() http.Handler {
 	mux.HandleFunc("POST /api/pocs/{id}/ai/draft-file", elastic(a.aiDraftFile))
 	mux.HandleFunc("POST /api/pocs/{id}/ai/brief", elastic(a.aiBrief))
 	mux.HandleFunc("POST /api/pocs/{id}/ai/draft-calls", elastic(a.aiDraftCalls))
+	mux.HandleFunc("GET /api/pocs/{id}/ai/draft-calls/{job}", elastic(a.aiDraftCallsJob))
 	mux.HandleFunc("GET /api/pocs/{id}/requirements/{reqID}/history", staffRead(a.requirementHistory))
 	mux.HandleFunc("POST /api/pocs/{id}/clone", elastic(a.clonePOC))
 	mux.HandleFunc("GET /api/insights", staffRead(a.insights))
@@ -377,6 +380,7 @@ func (a *API) SweepLimiter(ctx context.Context) {
 			return
 		case <-t.C:
 			a.limiter.Sweep()
+			a.jobs.sweep() // finished transcript drafts, an hour after they end
 		}
 	}
 }

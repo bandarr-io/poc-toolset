@@ -81,9 +81,9 @@ func (f *fakeCRM) Context(ctx context.Context, id string) (twenty.Context, error
 		Calls: []twenty.Call{{ID: callID, Name: "Globex discovery", Date: "2026-10-01", Type: "TECHNICAL_DISCOVERY",
 			Status: "COMPLETED", HasTranscript: true,
 			Attendees: []twenty.Attendee{{Name: "Pat Jones", PersonID: personID}, {Name: "Walk In"}}},
-			{ID: call2, Name: "Globex workshop", Date: "2026-10-08", Type: "WORKSHOP", Status: "PLANNED",
+			{ID: call2, Name: "Globex workshop", Date: "2026-10-08", Type: "WORKSHOP", Status: "PLANNED", HasTranscript: true,
 				Attendees: []twenty.Attendee{{Name: "Sam Lee", PersonID: person2}, {Name: "Pat Jones", PersonID: personID}}}},
-		Claims:  []twenty.Claim{{ID: claimID, Name: "Ingest 2TB/day of firewall logs", Context: "LIVE_IN_MEETING", Status: "AWAITING", RaisedAt: "2026-10-01"}},
+		Claims: []twenty.Claim{{ID: claimID, Name: "Ingest 2TB/day of firewall logs", Context: "LIVE_IN_MEETING", Status: "AWAITING", RaisedAt: "2026-10-01"}},
 		Signals: []twenty.Signal{{ID: signalID, Name: "Federated search over S3", Area: "Search", Priority: "HIGH", Status: "RAISED"},
 			{ID: signal2, Name: "FedRAMP High", Area: "Compliance", Priority: "MEDIUM", Status: "RAISED"}},
 	}, nil
@@ -97,6 +97,9 @@ func (f *fakeCRM) Transcripts(_ context.Context, ids []string) (map[string]strin
 	for _, id := range ids {
 		if id == callID {
 			out[id] = "PAT: We absolutely need to search a year of firewall logs in under five seconds.\nDAN: Understood."
+		}
+		if id == call2 {
+			out[id] = "SAM: Every analyst must sign in through our Okta tenant, that one is not negotiable."
 		}
 	}
 	return out, nil
@@ -302,7 +305,7 @@ func TestTwentyIntegration(t *testing.T) {
 	if c0 := calls[0].(map[string]any); c0["transcript_chars"].(float64) < 50 || c0["has_transcript"] != true {
 		t.Fatalf("panel call is missing its transcript size: %v", c0)
 	}
-	if out["draft_limit"].(float64) != 400000 {
+	if out["draft_limit"].(float64) != 2_500_000 {
 		t.Fatalf("draft limit not reported: %v", out["draft_limit"])
 	}
 
@@ -340,10 +343,30 @@ func TestTwentyIntegration(t *testing.T) {
 	if len(crm.asked) != 0 {
 		t.Fatalf("a refused draft still fetched transcripts: %v", crm.asked)
 	}
-	code, out = call(srv.URL, op, "POST", p+"/ai/draft-calls", `{"call_ids":["`+callID+`"]}`)
-	if code != 200 {
-		t.Fatalf("draft from calls: %d %v", code, out)
+	// A draft runs in the background: the POST starts it, the panel polls.
+	runDraft := func(ids string) map[string]any {
+		t.Helper()
+		code, out := call(srv.URL, op, "POST", p+"/ai/draft-calls", `{"call_ids":[`+ids+`]}`)
+		if code != http.StatusAccepted {
+			t.Fatalf("start draft: %d %v", code, out)
+		}
+		job := out["job_id"].(string)
+		if code, _ := call(srv.URL, other, "GET", p+"/ai/draft-calls/"+job, ""); code != http.StatusNotFound {
+			t.Fatalf("someone else read the draft job: %d", code)
+		}
+		for i := 0; i < 200; i++ {
+			_, out = call(srv.URL, op, "GET", p+"/ai/draft-calls/"+job, "")
+			if out["status"] != "running" {
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		if out["status"] != "done" {
+			t.Fatalf("draft job: %v", out)
+		}
+		return out
 	}
+	out = runDraft(`"` + callID + `"`)
 	if !strings.Contains(ai.lastUser, "- Ingest 2TB/day") {
 		t.Fatal("the model was not told which requirements already exist")
 	}
@@ -369,6 +392,55 @@ func TestTwentyIntegration(t *testing.T) {
 	if ev[0].(map[string]any)["call_name"] != "Globex discovery" {
 		t.Fatalf("evidence was not labelled with its call: %v", ev[0])
 	}
+
+	// Several batches: each call is drafted on its own, then one merge pass.
+	// The merge output is still quote-checked against the transcripts.
+	restore := httpapi.SetDraftBatchChars(100)
+	defer restore()
+	ai.mu.Lock()
+	ai.users = nil
+	ai.respond = func(system, user string) string {
+		if strings.Contains(system, "merge several partial drafts") {
+			return `{"sections":[{"name":"Access","requirements":[{"capability":"SSO through the customer's Okta","priority":"critical",
+			  "key_requirement":false,"evidence":[{"call_id":"` + call2 + `","quote":"Every analyst must sign in through our Okta tenant"}]},
+			  {"capability":"Search a year of firewall logs in under 5s","priority":"critical","key_requirement":true,
+			  "evidence":[{"call_id":"` + callID + `","quote":"search a year of firewall logs in under five seconds"}]}]}]}`
+		}
+		return fakeAIReply
+	}
+	ai.mu.Unlock()
+	out = runDraft(`"` + callID + `","` + call2 + `"`)
+	ai.mu.Lock()
+	asks := append([]string(nil), ai.users...)
+	ai.mu.Unlock()
+	if len(asks) != 3 {
+		t.Fatalf("want 2 batch drafts and 1 merge, got %d model calls", len(asks))
+	}
+	batchesWithBoth := 0
+	for _, u := range asks[:2] {
+		if strings.Contains(u, `<call id="`+callID) && strings.Contains(u, `<call id="`+call2) {
+			batchesWithBoth++
+		}
+	}
+	if batchesWithBoth != 0 || out["batches_total"].(float64) != 2 {
+		t.Fatalf("calls were not split into batches: %v", out["batches_total"])
+	}
+	if strings.Contains(asks[2], "five seconds.\nDAN") {
+		t.Fatal("the merge pass was sent transcript text; it should see only the drafts")
+	}
+	merged := out["proposal"].(map[string]any)["sections"].([]any)[0].(map[string]any)["requirements"].([]any)
+	if len(merged) != 2 {
+		t.Fatalf("merged draft: %v", merged)
+	}
+	for _, m := range merged {
+		e := m.(map[string]any)["evidence"].([]any)[0].(map[string]any)
+		if e["verified"] != true {
+			t.Fatalf("merged evidence was not verified against its transcript: %v", e)
+		}
+	}
+	ai.mu.Lock()
+	ai.respond = nil
+	ai.mu.Unlock()
 
 	// Close with a pending verdict: only the end date is written.
 	mark := true

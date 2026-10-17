@@ -340,16 +340,57 @@ function CallsCard({ pocId, cx, imported, staff, aiOn, sections, limit, onChange
     setPicked(next);
   }
 
-  async function draft() {
-    setDrafting(true); setDraftErr(""); setMissing([]);
+  // The draft runs on the server; this polls it. The job id is kept for the
+  // tab session, so leaving the CRM tab and coming back picks a running or
+  // finished draft back up instead of losing it.
+  const jobKey = `twenty-draft-job:${pocId}`;
+  const [stage, setStage] = useState("");
+  const [notice, setNotice] = useState("");
+
+  const follow = useCallback(async (jobId: string) => {
+    setDrafting(true); setDraftErr(""); setStage("Starting…");
     try {
-      const r = await api.aiDraftCalls(pocId, chosen);
-      setProposal(r.proposal);
-      setMissing(r.missing_transcripts ?? []);
+      for (;;) {
+        const j = await api.aiDraftCallsJob(pocId, jobId);
+        setStage(j.batches_total > 1
+          ? `${j.stage} (${j.batches_done} of ${j.batches_total} batches read)`
+          : j.stage);
+        if (j.status === "done") {
+          setProposal(j.proposal ?? null);
+          setMissing(j.missing_transcripts ?? []);
+          setNotice(j.notice ?? "");
+          break;
+        }
+        if (j.status === "failed") {
+          setDraftErr(j.error ?? "Drafting failed");
+          break;
+        }
+        await new Promise((r) => setTimeout(r, 2500));
+      }
+    } catch (e) {
+      // A 404 means the server restarted or the job expired.
+      setDraftErr(e instanceof Error ? e.message : "Lost track of the draft; start it again");
+    } finally {
+      try { sessionStorage.removeItem(jobKey); } catch { /* storage unavailable */ }
+      setDrafting(false);
+      setStage("");
+    }
+  }, [pocId, jobKey]);
+
+  useEffect(() => {
+    let saved: string | null = null;
+    try { saved = sessionStorage.getItem(jobKey); } catch { /* storage unavailable */ }
+    if (saved) void follow(saved);
+  }, [jobKey, follow]);
+
+  async function draft() {
+    setDraftErr(""); setMissing([]); setNotice("");
+    try {
+      const j = await api.aiDraftCalls(pocId, chosen);
+      try { sessionStorage.setItem(jobKey, j.job_id); } catch { /* storage unavailable */ }
+      await follow(j.job_id);
     } catch (e) {
       setDraftErr(e instanceof Error ? e.message : "Drafting failed");
-    } finally {
-      setDrafting(false);
     }
   }
 
@@ -372,14 +413,15 @@ function CallsCard({ pocId, cx, imported, staff, aiOn, sections, limit, onChange
         {staff && aiOn && !proposal && (
           <button className="primary" disabled={drafting || chosen.length === 0 || chosenChars > limit} onClick={draft}
             title="Read the selected calls' transcripts and propose success criteria, each with a quote">
-            {drafting ? "Reading transcripts… (this can take a few minutes)"
+            {drafting ? `${stage || "Reading transcripts…"} This can take several minutes.`
               : `✨ Draft success criteria from ${chosen.length || "selected"} call${chosen.length === 1 ? "" : "s"}`}
           </button>
         )}
       </div>
       <p className="muted small">
-        Tick calls with a transcript to draft success criteria from what the
-        customer said. The deal's decision criteria and capability claims guide
+        Tick calls with a transcript, or select them all, to draft success criteria
+        from what the customer said. Large selections are read in batches and
+        merged into one draft. The deal's decision criteria and capability claims guide
         the draft, but every proposal must be backed by quotes from the calls;
         accepted quotes go to the requirement's Elastic-only notes. Adding a call to the
         schedule makes it an internal-only meeting until you change that. Add people
@@ -389,14 +431,17 @@ function CallsCard({ pocId, cx, imported, staff, aiOn, sections, limit, onChange
       {note && !err && <p className="small">{note}</p>}
       {staff && aiOn && !proposal && chosen.length > 0 && (
         <p className={chosenChars > limit ? "err" : "small"}>
-          {chosen.length} selected · {kchars(chosenChars)} of the {kchars(limit)} characters one draft can read
-          {chosenChars > limit && ". Untick some calls to draft."}
+          {chosen.length} selected · {kchars(chosenChars)} characters of transcript
+          {chosenChars > limit
+            ? `, over the ${kchars(limit)} one draft reads. Untick some calls.`
+            : chosenChars > 350_000 ? ". Read in batches and merged into one draft." : ""}
         </p>
       )}
       {draftErr && <div className="err">{draftErr}</div>}
       {proposal ? (
         <div className="card" style={{ background: "var(--bg-subtle)" }}>
           <h3 style={{ marginTop: 0 }}>Proposed success criteria</h3>
+          {notice && <p className="err">{notice}</p>}
           {missing.length > 0 && (
             <p className="muted small">Not read, because the transcript is not loaded into Twenty yet: {missing.join(", ")}.</p>
           )}

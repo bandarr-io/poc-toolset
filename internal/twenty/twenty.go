@@ -94,12 +94,12 @@ type DealRole struct {
 
 // Call is an saEngagement: one meeting the SA logged against the deal.
 type Call struct {
-	ID            string     `json:"id"`
-	Name          string     `json:"name"`
-	Date          string     `json:"date"`
-	Type          string     `json:"type"`
-	Status        string     `json:"status"`
-	HasTranscript bool       `json:"has_transcript"`
+	ID            string `json:"id"`
+	Name          string `json:"name"`
+	Date          string `json:"date"`
+	Type          string `json:"type"`
+	Status        string `json:"status"`
+	HasTranscript bool   `json:"has_transcript"`
 	// TranscriptChars is the loaded transcript's length, filled only for the
 	// panel (see Client.TranscriptSizes) so a draft's selection can be kept
 	// under the size limit before it is sent.

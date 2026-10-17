@@ -150,7 +150,7 @@ func (a *API) getTwenty(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	out["context"] = cx
-	out["draft_limit"] = maxTranscriptChars
+	out["draft_limit"] = maxDraftChars
 	writeJSON(w, http.StatusOK, out)
 }
 

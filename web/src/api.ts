@@ -425,6 +425,20 @@ export interface DraftEvidence {
   call_id: string; call_name?: string; call_date?: string; quote: string; verified: boolean;
 }
 
+// A transcript draft runs in the background: started by aiDraftCalls,
+// polled with aiDraftCallsJob until it is done or failed.
+export interface DraftJob {
+  job_id: string;
+  status: "running" | "done" | "failed";
+  stage: string;
+  batches_done: number;
+  batches_total: number;
+  missing_transcripts: string[] | null;
+  proposal?: DraftProposal;
+  notice?: string;
+  error?: string;
+}
+
 export interface DraftProposal {
   sections: {
     name: string;
@@ -790,8 +804,9 @@ export const api = {
   },
   aiBrief: (poc: string) => post<{ brief: string }>(`/api/pocs/${poc}/ai/brief`),
   aiDraftCalls: (poc: string, call_ids: string[]) =>
-    post<{ proposal: DraftProposal; missing_transcripts: string[] }>(
-      `/api/pocs/${poc}/ai/draft-calls`, { call_ids }),
+    post<DraftJob>(`/api/pocs/${poc}/ai/draft-calls`, { call_ids }),
+  aiDraftCallsJob: (poc: string, job: string) =>
+    get<DraftJob>(`/api/pocs/${poc}/ai/draft-calls/${job}`),
 
   twentyStatus: () => get<{ enabled: boolean }>("/api/twenty/status"),
   searchTwenty: (q: string) =>

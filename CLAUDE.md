@@ -338,6 +338,17 @@ if it fails, tenancy is broken, whatever else passes.
   never leave Twenty: importing a person carries name, email, and job title to
   the customer-visible roster and nothing else. Imported calls arrive
   `internal_only`, because the CRM logs internal tag-ups beside customer calls.
+- A transcript draft reads every selected call in one run, up to 2.5M
+  characters. Calls are packed oldest-first into batches of 350K (a call is
+  never split, so its quotes stay checkable), up to three batches are drafted
+  in parallel, and a merge pass that sees only the batch proposals, never the
+  transcripts, folds duplicates into one draft. If the merge fails, the
+  batches are joined by section name and the SA is told duplicates may remain.
+- The draft runs as an in-process background job (`draftJob`): the POST
+  starts it, the panel polls, and a finished job is swept after an hour. Jobs
+  live in memory, so a restart loses a running one; that is acceptable for a
+  proposal the SA can rerun, and it keeps the one-container rule. A hosting
+  move to several replicas would need the job state in Postgres.
 - Transcripts are read per request and never stored. The only transcript text
   that persists is the short quotes the SA accepts, written to Elastic-only
   notes. Quotes are checked against the transcript server-side (`verified`);

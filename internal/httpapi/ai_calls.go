@@ -2,20 +2,34 @@ package httpapi
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"regexp"
+	"sort"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
 	"github.com/bandarr-io/poc-toolset/internal/store"
+	"github.com/bandarr-io/poc-toolset/internal/twenty"
 )
 
-// maxTranscriptChars caps one draft's source. A single long call runs to
-// ~180K characters, and the model has to read every word to quote it, so
-// the cap is the total across the selected calls rather than per call.
-const maxTranscriptChars = 400_000
+// A transcript draft reads every selected call, however many. The model can
+// only read so much at once, so the calls are packed into batches of at most
+// draftBatchChars, each batch is drafted on its own (a few at a time), and a
+// final pass merges the batches' proposals into one. maxDraftChars bounds a
+// single run (the largest deal today is ~1.3M characters).
+const maxDraftChars = 2_500_000
+
+// draftBatchChars is a variable so tests can force several batches.
+var draftBatchChars = 350_000
+
+const draftConcurrency = 3
 
 const draftCallsSystem = `You read recorded call transcripts between Elastic and
 a customer, and propose the success criteria for the customer's POC: what
@@ -66,10 +80,146 @@ strong candidate for a requirement. But:
 - They are Elastic-internal. Never copy their wording, ratings, names of
   people, or commercial detail into "capability" or "description".`
 
-// aiDraftCalls drafts success criteria from the transcripts of calls on the
-// linked Twenty deal. Transcripts are read for this request and dropped:
-// nothing of them is stored except the short quotes the SA accepts, which
-// land in Elastic-only notes.
+const consolidateSystem = `You merge several partial drafts of one customer's POC
+success criteria into a single draft. Each partial draft was written from a
+different batch of call transcripts with the same customer, so the same
+criterion often appears more than once in different words. Output STRICT JSON
+only -- no markdown fences, no commentary -- in the same shape as the drafts:
+
+{"sections":[{"name":"...","requirements":[{"capability":"...","description":"...",
+"priority":"critical|high|medium|low|unset","key_requirement":false,
+"evidence":[{"call_id":"...","quote":"..."}]}]}],
+"use_cases":[{"name":"...","description":"...","evidence":[{"call_id":"...","quote":"..."}]}]}
+
+Rules:
+- Merge rows that ask for the same thing to be proven into one row. Keep the
+  clearest, most specific capability wording; combine descriptions only where
+  that adds detail.
+- A merged row's evidence is the union of its sources' evidence, at most 3
+  items, preferring quotes from different calls. Copy each evidence item
+  EXACTLY as given. Never edit a quote or a call_id, and never write a new one.
+- Never add a row that is in no partial draft. Drop a row only when it
+  duplicates another row or one of the existing requirements listed.
+- "priority" is the highest among the merged rows. "key_requirement" is true
+  if any merged row had it true.
+- Group requirements into 3-8 sections named for capability areas, reusing an
+  existing section name where one fits.
+- Merge use cases the same way.
+- "capability" and "description" are shown to the customer: keep them neutral
+  and professional.`
+
+// draftJob is one transcript draft running in the background. A run can take
+// several minutes, longer than a request should be held open through the
+// proxy, so the POST starts it and the panel polls. Jobs live in memory: a
+// restart loses a running one and the SA starts it again. Nothing in a job is
+// a record -- the proposal becomes rows only when the SA accepts it.
+type draftJob struct {
+	mu           sync.Mutex
+	id           string
+	pocID        string
+	userID       string
+	status       string // running | done | failed
+	stage        string
+	batchesDone  int
+	batchesTotal int
+	proposal     *DraftProposal
+	missing      []string
+	notice       string
+	err          string
+	finished     time.Time
+}
+
+func (j *draftJob) set(f func(j *draftJob)) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	f(j)
+}
+
+func (j *draftJob) view() map[string]any {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	out := map[string]any{
+		"job_id": j.id, "status": j.status, "stage": j.stage,
+		"batches_done": j.batchesDone, "batches_total": j.batchesTotal,
+		"missing_transcripts": j.missing,
+	}
+	if j.proposal != nil {
+		out["proposal"] = j.proposal
+	}
+	if j.notice != "" {
+		out["notice"] = j.notice
+	}
+	if j.err != "" {
+		out["error"] = j.err
+	}
+	return out
+}
+
+type draftJobs struct {
+	mu sync.Mutex
+	m  map[string]*draftJob
+}
+
+func newDraftJobs() *draftJobs { return &draftJobs{m: map[string]*draftJob{}} }
+
+func (d *draftJobs) add(j *draftJob) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.m[j.id] = j
+}
+
+func (d *draftJobs) get(id string) *draftJob {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.m[id]
+}
+
+// sweep drops jobs finished more than an hour ago.
+func (d *draftJobs) sweep() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for id, j := range d.m {
+		j.mu.Lock()
+		old := j.status != "running" && time.Since(j.finished) > time.Hour
+		j.mu.Unlock()
+		if old {
+			delete(d.m, id)
+		}
+	}
+}
+
+type draftCall struct {
+	id, name, date string
+	text           string
+}
+
+// planBatches packs calls, oldest first, into batches of at most
+// draftBatchChars. A call larger than that travels alone rather than being
+// cut: a quote from half a transcript cannot be checked against the rest.
+func planBatches(calls []draftCall) [][]draftCall {
+	sort.SliceStable(calls, func(i, k int) bool { return calls[i].date < calls[k].date })
+	var out [][]draftCall
+	var cur []draftCall
+	size := 0
+	for _, c := range calls {
+		if len(cur) > 0 && size+len(c.text) > draftBatchChars {
+			out = append(out, cur)
+			cur, size = nil, 0
+		}
+		cur = append(cur, c)
+		size += len(c.text)
+	}
+	if len(cur) > 0 {
+		out = append(out, cur)
+	}
+	return out
+}
+
+// aiDraftCalls starts a draft of success criteria from the transcripts of
+// calls on the linked Twenty deal. Everything that can be refused is checked
+// here, before the job starts; the job itself only talks to the model.
+// Transcripts are read for the run and dropped: nothing of them is stored
+// except the short quotes the SA accepts, which land in Elastic-only notes.
 func (a *API) aiDraftCalls(w http.ResponseWriter, r *http.Request) {
 	if a.ai == nil {
 		writeErr(w, http.StatusServiceUnavailable, "the copilot is not configured")
@@ -99,10 +249,9 @@ func (a *API) aiDraftCalls(w http.ResponseWriter, r *http.Request) {
 
 	// Every id must be a call on this deal. A call id from another deal is
 	// refused here, however it was obtained.
-	type callMeta struct{ name, date string }
-	onDeal := map[string]callMeta{}
+	onDeal := map[string]twenty.Call{}
 	for _, c := range cx.Calls {
-		onDeal[c.ID] = callMeta{c.Name, c.Date}
+		onDeal[c.ID] = c
 	}
 	ids := []string{}
 	seen := map[string]bool{}
@@ -123,23 +272,26 @@ func (a *API) aiDraftCalls(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	missing := []string{}
+	calls := []draftCall{}
 	total := 0
 	for _, id := range ids {
+		c := onDeal[id]
 		if t, ok := texts[id]; ok {
 			total += len(t)
+			calls = append(calls, draftCall{id: id, name: c.Name, date: c.Date, text: t})
 		} else {
-			missing = append(missing, onDeal[id].name)
+			missing = append(missing, c.Name)
 		}
 	}
-	if len(texts) == 0 {
+	if len(calls) == 0 {
 		writeErr(w, http.StatusBadRequest,
 			"none of the selected calls has its transcript loaded into Twenty yet")
 		return
 	}
-	if total > maxTranscriptChars {
+	if total > maxDraftChars {
 		writeErr(w, http.StatusBadRequest, fmt.Sprintf(
-			"the selected transcripts total %dK characters; the limit is %dK, so choose fewer calls",
-			total/1000, maxTranscriptChars/1000))
+			"the selected transcripts total %dK characters; one draft reads at most %dK",
+			total/1000, maxDraftChars/1000))
 		return
 	}
 
@@ -153,106 +305,252 @@ func (a *API) aiDraftCalls(w http.ResponseWriter, r *http.Request) {
 		writeStoreErr(w, err, "not found")
 		return
 	}
-	var b strings.Builder
-	// Elastic's own notes on the deal come first, fenced, so the prompt can
-	// tell the model they inform but never appear in customer-facing text.
-	opp := cx.Evaluation.Opportunity
-	if opp.DecisionCriteria != "" || len(cx.Claims) > 0 {
-		b.WriteString("<elastic_internal>\n")
-		if opp.DecisionCriteria != "" {
-			b.WriteString("MEDDPICC decision criteria")
-			if opp.DecisionCriteriaStrength != "" {
-				b.WriteString(" (rated " + strings.ToLower(opp.DecisionCriteriaStrength) + ")")
-			}
-			b.WriteString(":\n" + opp.DecisionCriteria + "\n\n")
-		}
-		if len(cx.Claims) > 0 {
-			b.WriteString("Capability claims (status in brackets):\n")
-			for _, c := range cx.Claims {
-				fmt.Fprintf(&b, "- [%s] %s\n", strings.ToLower(c.Status), c.Name)
-			}
-		}
-		b.WriteString("</elastic_internal>\n\n")
-	}
-	b.WriteString("Existing sections:\n")
+	var existing strings.Builder
+	existing.WriteString("Existing sections:\n")
 	for _, s := range secs {
-		b.WriteString("- " + s.Name + "\n")
+		existing.WriteString("- " + s.Name + "\n")
 	}
-	b.WriteString("\nExisting requirements (do not repeat these):\n")
+	existing.WriteString("\nExisting requirements (do not repeat these):\n")
 	for _, rq := range reqs {
-		b.WriteString("- " + rq.Capability + "\n")
-	}
-	b.WriteString("\n")
-	for _, id := range ids {
-		t, ok := texts[id]
-		if !ok {
-			continue
-		}
-		m := onDeal[id]
-		fmt.Fprintf(&b, "<call id=%q name=%q date=%q>\n%s\n</call>\n\n", id, m.name, m.date, t)
+		existing.WriteString("- " + rq.Capability + "\n")
 	}
 
-	ctx, cancel := context.WithTimeout(r.Context(), 4*time.Minute)
-	defer cancel()
-	raw, err := a.ai.Complete(ctx, draftCallsSystem, b.String(), 16000)
-	if err != nil {
-		writeErr(w, http.StatusBadGateway, "the copilot did not answer: "+err.Error())
+	// Elastic's own notes on the deal come first, fenced, so the prompt can
+	// tell the model they inform but never appear in customer-facing text.
+	var header strings.Builder
+	opp := cx.Evaluation.Opportunity
+	if opp.DecisionCriteria != "" || len(cx.Claims) > 0 {
+		header.WriteString("<elastic_internal>\n")
+		if opp.DecisionCriteria != "" {
+			header.WriteString("MEDDPICC decision criteria")
+			if opp.DecisionCriteriaStrength != "" {
+				header.WriteString(" (rated " + strings.ToLower(opp.DecisionCriteriaStrength) + ")")
+			}
+			header.WriteString(":\n" + opp.DecisionCriteria + "\n\n")
+		}
+		if len(cx.Claims) > 0 {
+			header.WriteString("Capability claims (status in brackets):\n")
+			for _, c := range cx.Claims {
+				fmt.Fprintf(&header, "- [%s] %s\n", strings.ToLower(c.Status), c.Name)
+			}
+		}
+		header.WriteString("</elastic_internal>\n\n")
+	}
+	header.WriteString(existing.String())
+	header.WriteString("\n")
+
+	batches := planBatches(calls)
+	idBytes := make([]byte, 12)
+	_, _ = rand.Read(idBytes)
+	job := &draftJob{
+		id: hex.EncodeToString(idBytes), pocID: pocID, userID: u.ID,
+		status: "running", stage: "Reading transcripts",
+		batchesTotal: len(batches), missing: missing,
+	}
+	a.jobs.add(job)
+
+	auditBase := map[string]any{
+		"calls": ids, "chars": total, "batches": len(batches),
+		"claims_in_context": len(cx.Claims), "decision_criteria_in_context": opp.DecisionCriteria != "",
+	}
+	go a.runDraftJob(job, u, calls, batches, header.String(), existing.String(), auditBase, a.clientIP(r))
+
+	writeJSON(w, http.StatusAccepted, job.view())
+}
+
+// aiDraftCallsJob reports a running draft. Only the person who started it, on
+// the engagement it was started for, can read it.
+func (a *API) aiDraftCallsJob(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFrom(r.Context())
+	j := a.jobs.get(r.PathValue("job"))
+	if j == nil || j.pocID != r.PathValue("id") || j.userID != u.ID {
+		writeErr(w, http.StatusNotFound, "not found")
 		return
 	}
-	prop, perr := parseDraft(raw)
-	if perr != nil {
-		writeErr(w, http.StatusBadGateway, "the copilot returned something unusable; try again")
-		return
+	writeJSON(w, http.StatusOK, j.view())
+}
+
+func (a *API) runDraftJob(job *draftJob, u store.User, calls []draftCall, batches [][]draftCall,
+	header, existing string, auditDetail map[string]any, ip string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
+	defer cancel()
+
+	fail := func(msg string) {
+		job.set(func(j *draftJob) { j.status, j.err, j.finished = "failed", msg, time.Now() })
+		auditDetail["error"] = msg
+		a.audit(ctx, store.AuditEntry{ActorID: u.ID, ActorEmail: u.Email, POCID: job.pocID,
+			Action: "ai.draft_calls", Detail: auditDetail, IP: ip})
+	}
+
+	// One model call per batch, a few at a time, each retried once.
+	results := make([]DraftProposal, len(batches))
+	errs := make([]error, len(batches))
+	sem := make(chan struct{}, draftConcurrency)
+	var wg sync.WaitGroup
+	for i, batch := range batches {
+		wg.Add(1)
+		go func(i int, batch []draftCall) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			var b strings.Builder
+			b.WriteString(header)
+			if len(batches) > 1 {
+				fmt.Fprintf(&b, "This is batch %d of %d; the other batches are drafted separately and merged.\n\n", i+1, len(batches))
+			}
+			for _, c := range batch {
+				fmt.Fprintf(&b, "<call id=%q name=%q date=%q>\n%s\n</call>\n\n", c.id, c.name, c.date, c.text)
+			}
+			for attempt := 0; attempt < 2; attempt++ {
+				raw, err := a.ai.Complete(ctx, draftCallsSystem, b.String(), 16000)
+				if err == nil {
+					var prop DraftProposal
+					if prop, err = parseDraft(raw); err == nil {
+						results[i], errs[i] = prop, nil
+						break
+					}
+				}
+				errs[i] = err
+				slog.Warn("transcript draft batch", "batch", i+1, "attempt", attempt+1, "err", err)
+			}
+			job.set(func(j *draftJob) {
+				j.batchesDone++
+				j.stage = fmt.Sprintf("Read %d of %d batches", j.batchesDone, j.batchesTotal)
+			})
+		}(i, batch)
+	}
+	wg.Wait()
+	for i, err := range errs {
+		if err != nil {
+			fail(fmt.Sprintf("the copilot could not draft batch %d of %d: %v", i+1, len(batches), err))
+			return
+		}
+	}
+
+	prop := results[0]
+	if len(results) > 1 {
+		job.set(func(j *draftJob) { j.stage = "Merging the batches into one draft" })
+		merged, err := a.consolidate(ctx, existing, results)
+		if err != nil {
+			// The batches are still good; show them merged by section name
+			// rather than lose the run, and say so.
+			slog.Warn("transcript draft consolidation", "err", err)
+			merged = mergeBySection(results)
+			job.set(func(j *draftJob) {
+				j.notice = "The batches could not be merged automatically, so similar rows from different calls may repeat. Untick the duplicates."
+			})
+		}
+		prop = merged
 	}
 
 	// The model's quotes are checked against the transcripts here, so the
 	// review screen can say which ones are real. A quote that is not found is
 	// kept and flagged rather than dropped: the SA decides.
+	byID := map[string]draftCall{}
 	norm := map[string]string{}
-	for id, t := range texts {
-		norm[id] = normalizeQuote(t)
+	for _, c := range calls {
+		byID[c.id] = c
+		norm[c.id] = normalizeQuote(c.text)
 	}
+	quotes, verified := 0, 0
 	check := func(ev []DraftEvidence) []DraftEvidence {
 		out := ev[:0]
 		for _, e := range ev {
-			m, ok := onDeal[e.CallID]
-			if !ok || !seen[e.CallID] {
+			c, ok := byID[e.CallID]
+			if !ok {
 				continue // cites a call that was not supplied
 			}
-			e.CallName, e.CallDate = m.name, m.date
+			e.CallName, e.CallDate = c.name, c.date
 			q := normalizeQuote(e.Quote)
 			e.Verified = q != "" && strings.Contains(norm[e.CallID], q)
+			quotes++
+			if e.Verified {
+				verified++
+			}
 			out = append(out, e)
 		}
 		return out
 	}
-	quotes, verified := 0, 0
 	for si := range prop.Sections {
 		for ri := range prop.Sections[si].Requirements {
-			ev := check(prop.Sections[si].Requirements[ri].Evidence)
-			prop.Sections[si].Requirements[ri].Evidence = ev
-			for _, e := range ev {
-				quotes++
-				if e.Verified {
-					verified++
-				}
-			}
+			prop.Sections[si].Requirements[ri].Evidence = check(prop.Sections[si].Requirements[ri].Evidence)
 		}
 	}
 	for ui := range prop.UseCases {
 		prop.UseCases[ui].Evidence = check(prop.UseCases[ui].Evidence)
 	}
 
-	a.audit(r.Context(), store.AuditEntry{
-		ActorID: u.ID, ActorEmail: u.Email, POCID: pocID, Action: "ai.draft_calls",
-		Detail: map[string]any{
-			"calls": ids, "chars": total, "sections": len(prop.Sections),
-			"claims_in_context": len(cx.Claims), "decision_criteria_in_context": opp.DecisionCriteria != "",
-			"quotes": quotes, "verified_quotes": verified,
-		},
-		IP: a.clientIP(r),
+	job.set(func(j *draftJob) {
+		j.status, j.stage, j.proposal, j.finished = "done", "Done", &prop, time.Now()
 	})
-	writeJSON(w, http.StatusOK, map[string]any{"proposal": prop, "missing_transcripts": missing})
+	auditDetail["sections"], auditDetail["quotes"], auditDetail["verified_quotes"] = len(prop.Sections), quotes, verified
+	a.audit(ctx, store.AuditEntry{ActorID: u.ID, ActorEmail: u.Email, POCID: job.pocID,
+		Action: "ai.draft_calls", Detail: auditDetail, IP: ip})
+}
+
+// consolidate asks the model to merge the batches' proposals into one,
+// retrying once. Its input is the proposals alone, not the transcripts.
+func (a *API) consolidate(ctx context.Context, existing string, parts []DraftProposal) (DraftProposal, error) {
+	var b strings.Builder
+	b.WriteString(existing)
+	b.WriteString("\n")
+	for i, p := range parts {
+		js, err := json.Marshal(p)
+		if err != nil {
+			return DraftProposal{}, err
+		}
+		fmt.Fprintf(&b, "<draft batch=\"%d\">\n%s\n</draft>\n\n", i+1, js)
+	}
+	var err error
+	for attempt := 0; attempt < 2; attempt++ {
+		var raw string
+		raw, err = a.ai.Complete(ctx, consolidateSystem, b.String(), 32000)
+		if err == nil {
+			var prop DraftProposal
+			if prop, err = parseDraft(raw); err == nil {
+				return prop, nil
+			}
+		}
+	}
+	return DraftProposal{}, err
+}
+
+// mergeBySection is the fallback when consolidation fails: the batches'
+// sections joined by name, with exact duplicate capabilities dropped.
+func mergeBySection(parts []DraftProposal) DraftProposal {
+	var out DraftProposal
+	idx := map[string]int{}
+	seenCap := map[string]bool{}
+	seenUC := map[string]bool{}
+	for _, p := range parts {
+		for _, s := range p.Sections {
+			key := strings.ToLower(strings.TrimSpace(s.Name))
+			i, ok := idx[key]
+			if !ok {
+				i = len(out.Sections)
+				idx[key] = i
+				s2 := s
+				s2.Requirements = nil
+				out.Sections = append(out.Sections, s2)
+			}
+			for _, rq := range s.Requirements {
+				c := strings.ToLower(strings.TrimSpace(rq.Capability))
+				if seenCap[c] {
+					continue
+				}
+				seenCap[c] = true
+				out.Sections[i].Requirements = append(out.Sections[i].Requirements, rq)
+			}
+		}
+		for _, uc := range p.UseCases {
+			n := strings.ToLower(strings.TrimSpace(uc.Name))
+			if !seenUC[n] {
+				seenUC[n] = true
+				out.UseCases = append(out.UseCases, uc)
+			}
+		}
+	}
+	return out
 }
 
 func writeTwentyOrStoreErr(w http.ResponseWriter, err error) {
