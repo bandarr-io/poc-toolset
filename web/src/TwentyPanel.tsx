@@ -195,9 +195,18 @@ function EvaluationCard({ data, canLink, pocId, onChanged }: {
         </dl>
       )}
       {nextStep && (
-        <div className="twenty-facts" style={{ display: "block" }}>
-          <dt>Next step</dt><dd>{nextStep}</dd>
+        <div className="twenty-note">
+          <div className="twenty-note-label">Next step</div>
+          <div>{nextStep}</div>
         </div>
+      )}
+      {opp?.decision_criteria && (
+        <details className="twenty-note">
+          <summary>
+            Decision criteria{opp.decision_criteria_strength ? ` (${humanize(opp.decision_criteria_strength)})` : ""}
+          </summary>
+          <div>{opp.decision_criteria}</div>
+        </details>
       )}
       <p className="muted small" style={{ marginBottom: 0 }}>
         Closing this engagement records its actual end date on the evaluation, and
@@ -277,8 +286,9 @@ function CallsCard({ pocId, cx, imported, staff, aiOn, sections, onChanged }: Ca
       </div>
       <p className="muted small">
         Tick calls with a transcript to draft success criteria from what the
-        customer said. Each proposal carries the quotes behind it; accepted
-        quotes go to the requirement's Elastic-only notes. Adding a call to the
+        customer said. The deal's decision criteria and capability claims guide
+        the draft, but every proposal must be backed by quotes from the calls;
+        accepted quotes go to the requirement's Elastic-only notes. Adding a call to the
         schedule makes it an internal-only meeting until you change that.
       </p>
       {err && <div className="err">{err}</div>}

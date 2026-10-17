@@ -1643,3 +1643,9 @@ input.section-name:hover, input.section-name:focus {
 .twenty-facts dd { margin: 2px 0 0; overflow-wrap: anywhere; }
 .evidence { margin: 4px 0 2px; padding-left: 16px; color: var(--text-dim); }
 .evidence li { margin: 2px 0; overflow-wrap: anywhere; }
+.twenty-note { margin: 0 0 12px; overflow-wrap: anywhere; }
+.twenty-note-label, .twenty-note summary {
+  font-size: 11px; color: var(--text-dim); text-transform: uppercase; letter-spacing: .04em;
+}
+.twenty-note summary { cursor: pointer; }
+.twenty-note > div:last-child { white-space: pre-wrap; margin-top: 2px; }

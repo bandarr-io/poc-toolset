@@ -53,7 +53,18 @@ Rules:
   outcome. Be conservative.
 - "use_cases" are end-to-end workflows the customer described wanting to see.
   Omit the array if there are none.
-- Fewer, faithful rows beat exhaustive speculation.`
+- Fewer, faithful rows beat exhaustive speculation.
+
+You may also be given Elastic's own CRM notes for this deal, inside
+<elastic_internal>: the MEDDPICC decision criteria (the SA's analysis of how
+the customer will decide) and capability claims (things said about what
+Elastic can do, still to be proven). Use them to recognize what matters and
+to phrase capabilities consistently -- a claim the transcripts support is a
+strong candidate for a requirement. But:
+- They are not evidence. Every row still needs quotes from the transcripts,
+  and a criterion or claim the transcripts do not support is not proposed.
+- They are Elastic-internal. Never copy their wording, ratings, names of
+  people, or commercial detail into "capability" or "description".`
 
 // aiDraftCalls drafts success criteria from the transcripts of calls on the
 // linked Twenty deal. Transcripts are read for this request and dropped:
@@ -143,6 +154,26 @@ func (a *API) aiDraftCalls(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var b strings.Builder
+	// Elastic's own notes on the deal come first, fenced, so the prompt can
+	// tell the model they inform but never appear in customer-facing text.
+	opp := cx.Evaluation.Opportunity
+	if opp.DecisionCriteria != "" || len(cx.Claims) > 0 {
+		b.WriteString("<elastic_internal>\n")
+		if opp.DecisionCriteria != "" {
+			b.WriteString("MEDDPICC decision criteria")
+			if opp.DecisionCriteriaStrength != "" {
+				b.WriteString(" (rated " + strings.ToLower(opp.DecisionCriteriaStrength) + ")")
+			}
+			b.WriteString(":\n" + opp.DecisionCriteria + "\n\n")
+		}
+		if len(cx.Claims) > 0 {
+			b.WriteString("Capability claims (status in brackets):\n")
+			for _, c := range cx.Claims {
+				fmt.Fprintf(&b, "- [%s] %s\n", strings.ToLower(c.Status), c.Name)
+			}
+		}
+		b.WriteString("</elastic_internal>\n\n")
+	}
 	b.WriteString("Existing sections:\n")
 	for _, s := range secs {
 		b.WriteString("- " + s.Name + "\n")
@@ -216,6 +247,7 @@ func (a *API) aiDraftCalls(w http.ResponseWriter, r *http.Request) {
 		ActorID: u.ID, ActorEmail: u.Email, POCID: pocID, Action: "ai.draft_calls",
 		Detail: map[string]any{
 			"calls": ids, "chars": total, "sections": len(prop.Sections),
+			"claims_in_context": len(cx.Claims), "decision_criteria_in_context": opp.DecisionCriteria != "",
 			"quotes": quotes, "verified_quotes": verified,
 		},
 		IP: a.clientIP(r),

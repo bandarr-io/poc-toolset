@@ -68,6 +68,11 @@ type Opportunity struct {
 	NextStepDate     string `json:"next_step_date"`
 	CompanyName      string `json:"company_name"`
 	AccountExecutive string `json:"account_executive"`
+	// DecisionCriteria is the MEDDPICC decision-criteria note, as markdown,
+	// with the SA's strength rating. Elastic-internal analysis: it informs
+	// the transcript draft but never becomes customer-visible text.
+	DecisionCriteria         string `json:"decision_criteria"`
+	DecisionCriteriaStrength string `json:"decision_criteria_strength"`
 }
 
 type Person struct {
@@ -302,6 +307,10 @@ func (c *Client) Evaluation(ctx context.Context, id string) (Evaluation, error) 
 				AccountExecutive *struct {
 					Name *fullName `json:"name"`
 				} `json:"accountExecutive"`
+				DecisionCriteria *struct {
+					Markdown string `json:"markdown"`
+				} `json:"meddpiccDecisionCriteria"`
+				DecisionCriteriaStrength string `json:"meddpiccDecisionCriteriaStrength"`
 			} `json:"opportunity"`
 		} `json:"technicalEvaluation"`
 	}
@@ -312,7 +321,8 @@ func (c *Client) Evaluation(ctx context.Context, id string) (Evaluation, error) 
 	  technicalEvaluation(filter: {id: {eq: $id}}) {
 	    id name evaluationType plannedEndDate actualEndDate outcome criteriaDocumentedAt criteriaConfirmedAt
 	    opportunity { id name stage closeDate amount { amountMicros currencyCode } aeOwner primarySa
-	      nextStep nextStepDate company { name } accountExecutive { name { firstName lastName } } } } }`,
+	      nextStep nextStepDate company { name } accountExecutive { name { firstName lastName } }
+	      meddpiccDecisionCriteria { markdown } meddpiccDecisionCriteriaStrength } } }`,
 		map[string]any{"id": id}, &out)
 	if err != nil {
 		// A single-record query for a missing id is an error, not a null.
@@ -344,6 +354,10 @@ func (c *Client) Evaluation(ctx context.Context, id string) (Evaluation, error) 
 		if o.AccountExecutive != nil {
 			ev.Opportunity.AccountExecutive = o.AccountExecutive.Name.String()
 		}
+		if o.DecisionCriteria != nil {
+			ev.Opportunity.DecisionCriteria = strings.TrimSpace(o.DecisionCriteria.Markdown)
+		}
+		ev.Opportunity.DecisionCriteriaStrength = o.DecisionCriteriaStrength
 	}
 	return ev, nil
 }

@@ -52,7 +52,8 @@ func (f *fakeCRM) Evaluation(_ context.Context, id string) (twenty.Evaluation, e
 	switch id {
 	case evalID:
 		return twenty.Evaluation{ID: evalID, Name: f.evalName, Outcome: f.outcome, ActualEndDate: f.endDate,
-			Opportunity: twenty.Opportunity{ID: "opp-1", Name: "Globex SIEM"}}, nil
+			Opportunity: twenty.Opportunity{ID: "opp-1", Name: "Globex SIEM",
+				DecisionCriteria: "Sub-5s search over a year of data decides it", DecisionCriteriaStrength: "WEAK"}}, nil
 	case otherEval:
 		return twenty.Evaluation{ID: otherEval, Name: "Someone else's POC"}, nil
 	}
@@ -285,8 +286,19 @@ func TestTwentyIntegration(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("draft from calls: %d %v", code, out)
 	}
-	if !strings.Contains(ai.lastUser, "Ingest 2TB/day") {
+	if !strings.Contains(ai.lastUser, "- Ingest 2TB/day") {
 		t.Fatal("the model was not told which requirements already exist")
+	}
+	// The deal's own notes reach the model, fenced as Elastic-internal.
+	internal := ai.lastUser[strings.Index(ai.lastUser, "<elastic_internal>"):strings.Index(ai.lastUser, "</elastic_internal>")]
+	if !strings.Contains(internal, "Sub-5s search over a year of data decides it") || !strings.Contains(internal, "(rated weak)") {
+		t.Fatalf("decision criteria missing from the prompt's internal block: %q", internal)
+	}
+	if !strings.Contains(internal, "[awaiting] Ingest 2TB/day of firewall logs") {
+		t.Fatalf("claims missing from the prompt's internal block: %q", internal)
+	}
+	if !strings.Contains(ai.lastSystem, "They are not evidence") {
+		t.Fatal("the system prompt does not tell the model the CRM notes are not evidence")
 	}
 	prop := out["proposal"].(map[string]any)
 	ev := prop["sections"].([]any)[0].(map[string]any)["requirements"].([]any)[0].(map[string]any)["evidence"].([]any)

@@ -450,6 +450,7 @@ export interface TwentyContext {
       id: string; name: string; stage: string; close_date: string; amount_micros: number; currency: string;
       ae_owner: string; primary_sa: string; next_step: string; next_step_date: string;
       company_name: string; account_executive: string;
+      decision_criteria: string; decision_criteria_strength: string;
     };
   };
   roles: { id: string; role_type: string; influence: string; relationship: string; person: TwentyPerson }[];
