@@ -18,6 +18,12 @@ func TestLiveReads(t *testing.T) {
 	c := New(url, key)
 	ctx := context.Background()
 
+	every, err := c.SearchEvaluations(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("empty search lists %d evaluations", len(every))
+
 	hits, err := c.SearchEvaluations(ctx, os.Getenv("TWENTY_LIVE_QUERY"))
 	if err != nil {
 		t.Fatal(err)

@@ -62,11 +62,9 @@ func (a *API) twentySearch(w http.ResponseWriter, r *http.Request) {
 	if !a.requireCRM(w) {
 		return
 	}
+	// An empty q lists every evaluation, so the picker can show them all
+	// before anything is typed and narrow the list locally per keystroke.
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
-	if len(q) < 2 {
-		writeJSON(w, http.StatusOK, map[string]any{"evaluations": []twenty.EvaluationSummary{}})
-		return
-	}
 	hits, err := a.crm.SearchEvaluations(r.Context(), q)
 	if err != nil {
 		writeCRMErr(w, err)

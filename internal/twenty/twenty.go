@@ -246,9 +246,10 @@ func (c *Client) SearchEvaluations(ctx context.Context, q string) ([]EvaluationS
 		}] `json:"technicalEvaluations"`
 	}
 	// Search the evaluation name; most evaluations are named for the deal, so
-	// this also finds them by customer.
+	// this also finds them by customer. An empty q matches every evaluation,
+	// which is how the picker lists them all before anything is typed.
 	err := c.gql(ctx, `query($q: String!) {
-	  technicalEvaluations(first: 25, filter: {name: {ilike: $q}}, orderBy: {name: AscNullsLast}) {
+	  technicalEvaluations(first: 200, filter: {name: {ilike: $q}}, orderBy: {name: AscNullsLast}) {
 	    edges { node { id name evaluationType opportunity { name } } } } }`,
 		map[string]any{"q": "%" + strings.TrimSpace(q) + "%"}, &out)
 	if err != nil {

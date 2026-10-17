@@ -91,17 +91,36 @@ const day = (iso: string) => (iso ? iso.slice(0, 10) : "");
 
 function LinkPicker({ pocId, canLink, onLinked }: { pocId: string; canLink: boolean; onLinked: () => void }) {
   const [q, setQ] = useState("");
-  const [hits, setHits] = useState<TwentyEvaluationHit[]>([]);
+  const [all, setAll] = useState<TwentyEvaluationHit[] | null>(null);
+  const [remote, setRemote] = useState<TwentyEvaluationHit[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
+  // Every evaluation is loaded up front (a workspace has tens, not
+  // thousands), so the list shows before anything is typed and narrows on
+  // each keystroke without a round trip.
   useEffect(() => {
-    if (q.trim().length < 2) { setHits([]); return; }
+    if (!canLink) return;
+    api.searchTwenty("").then(setAll).catch((e) => setErr(e instanceof Error ? e.message : "Could not reach Twenty"));
+  }, [canLink]);
+
+  // If the up-front load hit the server's cap, the local list may be
+  // incomplete, so typed searches also go to the server.
+  const capped = (all?.length ?? 0) >= 200;
+  useEffect(() => {
+    if (!capped || q.trim().length < 2) { setRemote(null); return; }
     const t = setTimeout(() => {
-      api.searchTwenty(q).then(setHits).catch((e) => setErr(e instanceof Error ? e.message : "Search failed"));
-    }, 250);
+      api.searchTwenty(q).then(setRemote).catch(() => {});
+    }, 200);
     return () => clearTimeout(t);
-  }, [q]);
+  }, [q, capped]);
+
+  // Every typed word must appear in the evaluation name, the deal, or the type.
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const hits = (remote ?? all ?? []).filter((h) => {
+    const hay = `${h.name} ${h.opportunity_name} ${h.evaluation_type}`.toLowerCase();
+    return words.every((w) => hay.includes(w));
+  });
 
   async function link(id: string) {
     setBusy(true); setErr("");
@@ -128,7 +147,13 @@ function LinkPicker({ pocId, canLink, onLinked }: { pocId: string; canLink: bool
       ) : (
         <>
           {err && <div className="err">{err}</div>}
-          <input placeholder="Search evaluations by name…" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input autoFocus placeholder="Filter by evaluation, deal, or customer…" value={q}
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter" && hits.length === 1 && !busy) void link(hits[0].id); }} />
+          {all === null && !err && <p className="muted small">Loading evaluations from Twenty…</p>}
+          {all !== null && hits.length === 0 && (
+            <p className="muted small">No evaluation matches "{q}".</p>
+          )}
           {hits.length > 0 && (
             <ul className="twenty-list" style={{ marginTop: 8 }}>
               {hits.map((h) => (
