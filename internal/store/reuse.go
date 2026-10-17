@@ -178,6 +178,16 @@ func catalogGuard(u User) error {
 	return nil
 }
 
+// catalogWriteGuard is catalogGuard for anything that changes the library.
+// IsElastic includes read-only staff, who browse the library but never add to
+// it or prune it.
+func catalogWriteGuard(u User) error {
+	if !u.Role.CanAuthor() {
+		return ErrNotAllowed
+	}
+	return nil
+}
+
 const catalogSelect = `
     SELECT id, kind, title, description, demo_plan, fit, section_hint,
            source_poc_id, added_by_name, times_used, created_at
@@ -225,7 +235,7 @@ func (s *Store) ListCatalog(ctx context.Context, u User, kind string) ([]Catalog
 // AddRequirementToCatalog promotes a requirement into the shared library.
 // elastic_only_notes are deliberately not copied: they are about one customer.
 func (s *Store) AddRequirementToCatalog(ctx context.Context, u User, pocID, reqID string) (CatalogEntry, error) {
-	if err := catalogGuard(u); err != nil {
+	if err := catalogWriteGuard(u); err != nil {
 		return CatalogEntry{}, err
 	}
 	r, err := s.GetRequirement(ctx, u, pocID, reqID)
@@ -256,7 +266,7 @@ func (s *Store) AddRequirementToCatalog(ctx context.Context, u User, pocID, reqI
 }
 
 func (s *Store) AddUseCaseToCatalog(ctx context.Context, u User, pocID, ucID string) (CatalogEntry, error) {
-	if err := catalogGuard(u); err != nil {
+	if err := catalogWriteGuard(u); err != nil {
 		return CatalogEntry{}, err
 	}
 	ucs, err := s.ListUseCases(ctx, u, pocID)
@@ -296,7 +306,7 @@ func (s *Store) AddUseCaseToCatalog(ctx context.Context, u User, pocID, ucID str
 // internal notes. Both describe one customer's situation, and a recycled
 // answer is worse than no answer -- it looks researched and is not.
 func (s *Store) AddQuestionToCatalog(ctx context.Context, u User, pocID, questionID string) (CatalogEntry, error) {
-	if err := catalogGuard(u); err != nil {
+	if err := catalogWriteGuard(u); err != nil {
 		return CatalogEntry{}, err
 	}
 	q, err := s.GetQuestion(ctx, u, pocID, questionID)
@@ -326,7 +336,7 @@ func (s *Store) AddQuestionToCatalog(ctx context.Context, u User, pocID, questio
 // InsertFromCatalog copies a catalog entry into an engagement. Requirements need
 // a target section; use cases and questions do not.
 func (s *Store) InsertFromCatalog(ctx context.Context, u User, pocID, entryID, sectionID string) error {
-	if err := catalogGuard(u); err != nil {
+	if err := catalogWriteGuard(u); err != nil {
 		return err
 	}
 	if err := s.canEdit(ctx, u, pocID); err != nil {
@@ -385,7 +395,7 @@ func (s *Store) InsertFromCatalog(ctx context.Context, u User, pocID, entryID, s
 }
 
 func (s *Store) DeleteCatalogEntry(ctx context.Context, u User, entryID string) error {
-	if err := catalogGuard(u); err != nil {
+	if err := catalogWriteGuard(u); err != nil {
 		return err
 	}
 	res, err := s.db.ExecContext(ctx, `DELETE FROM catalog_entries WHERE id = $1`, entryID)

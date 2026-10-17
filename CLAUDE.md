@@ -310,5 +310,7 @@ if it fails, tenancy is broken, whatever else passes.
   engagement list, portfolio, and search. Save-as-template and use-a-template
   are both `clonePOC`, so clone's carry/clear rules are template rules too.
 - `catalog_entries` is deliberately not POC-scoped. Only Elastic staff may read or
-  write it, enforced in `catalogGuard` as well as at the route. `elastic_only_notes`
-  are never promoted into it -- they concern one customer's situation.
+  write it, enforced in the store as well as at the route: `catalogGuard` for
+  reads, `catalogWriteGuard` (authoring roles only, so not read-only staff) for
+  writes. `elastic_only_notes` are never promoted into it -- they concern one
+  customer's situation.

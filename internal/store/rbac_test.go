@@ -99,6 +99,21 @@ func TestEngagementRoles(t *testing.T) {
 	if _, err := s.CreatePOC(ctx, leadership, "Nope", "nope-rbac"); !errors.Is(err, store.ErrNotAllowed) {
 		t.Fatalf("read-only staff created an engagement: %v", err)
 	}
+	// The library is a staff surface, so read-only staff browse it, but they
+	// add nothing to it and remove nothing from it.
+	entry, err := s.AddRequirementToCatalog(ctx, admin, poc.ID, req.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ListCatalog(ctx, leadership, ""); err != nil {
+		t.Fatalf("read-only staff cannot browse the library: %v", err)
+	}
+	if _, err := s.AddRequirementToCatalog(ctx, leadership, poc.ID, req.ID); !errors.Is(err, store.ErrNotAllowed) {
+		t.Fatalf("read-only staff promoted to the library: %v", err)
+	}
+	if err := s.DeleteCatalogEntry(ctx, leadership, entry.ID); !errors.Is(err, store.ErrNotAllowed) {
+		t.Fatalf("read-only staff deleted a library entry: %v", err)
+	}
 	if err := s.AddMemberAs(ctx, admin, poc.ID, leadership.ID, store.MemContributor); err == nil {
 		t.Fatal("read-only staff was given an editing membership")
 	}
