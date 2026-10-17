@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api, type DraftProposal, type Requirement, type Section } from "./api";
+import { api, type DraftEvidence, type DraftProposal, type Requirement, type Section } from "./api";
 
 /**
  * Draft-from-document: paste customer prose, get a PROPOSED plan back, and
@@ -16,8 +16,6 @@ export function DraftPanel({ pocId, sections, onAccepted }: {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [prop, setProp] = useState<DraftProposal | null>(null);
-  const [picked, setPicked] = useState<Record<string, boolean>>({});
-  const [accepting, setAccepting] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -25,20 +23,12 @@ export function DraftPanel({ pocId, sections, onAccepted }: {
   }, []);
   if (!enabled) return null;
 
-  function selectAll(p: DraftProposal) {
-    const all: Record<string, boolean> = {};
-    p.sections.forEach((s, si) => s.requirements.forEach((_, ri) => { all[`r${si}.${ri}`] = true; }));
-    (p.use_cases ?? []).forEach((_, ui) => { all[`u${ui}`] = true; });
-    setPicked(all);
-  }
-
   async function draftFile(file: File | undefined | null) {
     if (!file) return;
     setBusy(true); setErr(""); setProp(null);
     try {
       const p = await api.aiDraftFile(pocId, file);
       setProp(p);
-      selectAll(p);
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Drafting failed");
     } finally {
@@ -52,48 +42,10 @@ export function DraftPanel({ pocId, sections, onAccepted }: {
     try {
       const p = await api.aiDraft(pocId, text);
       setProp(p);
-      selectAll(p);
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Drafting failed");
     } finally {
       setBusy(false);
-    }
-  }
-
-  async function accept() {
-    if (!prop) return;
-    setAccepting(true); setErr("");
-    try {
-      // Existing sections are matched by name so drafting into a started
-      // engagement extends it instead of duplicating structure.
-      const byName = new Map(sections.map((s) => [s.name.trim().toLowerCase(), s.id]));
-      for (const [si, sec] of prop.sections.entries()) {
-        const wanted = sec.requirements.filter((_, ri) => picked[`r${si}.${ri}`]);
-        if (wanted.length === 0) continue;
-        let secID = byName.get(sec.name.trim().toLowerCase());
-        if (!secID) {
-          const created = await api.createSection(pocId, sec.name, sections.length + 50 + si);
-          secID = created.id;
-          byName.set(sec.name.trim().toLowerCase(), secID);
-        }
-        for (const r of wanted) {
-          const row = await api.createRequirement(pocId, secID, r.capability);
-          await api.updateRequirement(pocId, row.id, {
-            description: r.description,
-            priority: (r.priority || "unset") as Requirement["priority"],
-            is_universal: r.key_requirement,
-          });
-        }
-      }
-      for (const [ui, uc] of (prop.use_cases ?? []).entries()) {
-        if (picked[`u${ui}`]) await api.createUseCase(pocId, { name: uc.name, poc_example: uc.description });
-      }
-      setProp(null); setText(""); setOpen(false);
-      onAccepted();
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : "Could not add the selected rows");
-    } finally {
-      setAccepting(false);
     }
   }
 
@@ -141,50 +93,152 @@ export function DraftPanel({ pocId, sections, onAccepted }: {
           </div>
         </>
       ) : (
-        <>
-          {prop.sections.map((sec, si) => (
-            <div key={si} style={{ marginBottom: 10 }}>
-              <div className="small" style={{ fontWeight: 650, marginBottom: 4 }}>
-                {sec.name}
-                {!sections.some((s) => s.name.trim().toLowerCase() === sec.name.trim().toLowerCase()) &&
-                  <span className="muted"> (new section)</span>}
-              </div>
-              {sec.requirements.map((r, ri) => (
-                <label className="row small" key={ri} style={{ alignItems: "baseline", padding: "2px 0" }}>
-                  <input type="checkbox" style={{ width: "auto" }}
-                    checked={!!picked[`r${si}.${ri}`]}
-                    onChange={(e) => setPicked((p) => ({ ...p, [`r${si}.${ri}`]: e.target.checked }))} />
-                  <span className="grow">
-                    <strong>{r.capability}</strong>
-                    {r.key_requirement && <span className="pill warn" style={{ marginLeft: 6 }}>KEY?</span>}
-                    <span className="muted"> · {r.priority}</span>
-                    {r.description && <div className="muted">{r.description}</div>}
-                  </span>
-                </label>
-              ))}
-            </div>
-          ))}
-          {(prop.use_cases ?? []).length > 0 && (
-            <div style={{ marginBottom: 10 }}>
-              <div className="small" style={{ fontWeight: 650, marginBottom: 4 }}>Use cases</div>
-              {(prop.use_cases ?? []).map((uc, ui) => (
-                <label className="row small" key={ui} style={{ alignItems: "baseline", padding: "2px 0" }}>
-                  <input type="checkbox" style={{ width: "auto" }} checked={!!picked[`u${ui}`]}
-                    onChange={(e) => setPicked((p) => ({ ...p, [`u${ui}`]: e.target.checked }))} />
-                  <span className="grow"><strong>{uc.name}</strong>
-                    {uc.description && <div className="muted">{uc.description}</div>}</span>
-                </label>
-              ))}
-            </div>
-          )}
-          <div className="row">
-            <button className="primary" disabled={accepting} onClick={accept}>
-              {accepting ? "Adding…" : `Add ${Object.values(picked).filter(Boolean).length} selected`}
-            </button>
-            <button onClick={() => setProp(null)}>Start over</button>
-          </div>
-        </>
+        <ProposalReview pocId={pocId} sections={sections} proposal={prop}
+          onDone={() => { setProp(null); setText(""); setOpen(false); onAccepted(); }}
+          onCancel={() => setProp(null)} cancelLabel="Start over" />
       )}
     </div>
   );
+}
+
+/**
+ * The review half of every draft: tick the rows you want, and accept them
+ * through the normal create APIs. Shared by the document draft and the
+ * transcript draft. When a row carries evidence (the transcript draft), the
+ * quotes are written to the requirement's Elastic-only notes -- they are
+ * verbatim customer speech from a recording, which is not for the customer
+ * record -- and a quote the server could not find in its transcript is
+ * flagged, so the SA checks it before relying on it.
+ */
+export function ProposalReview({ pocId, sections, proposal, onDone, onCancel, cancelLabel }: {
+  pocId: string; sections: Section[]; proposal: DraftProposal;
+  onDone: () => void; onCancel: () => void; cancelLabel: string;
+}) {
+  const [picked, setPicked] = useState<Record<string, boolean>>(() => {
+    const all: Record<string, boolean> = {};
+    proposal.sections.forEach((s, si) => s.requirements.forEach((_, ri) => { all[`r${si}.${ri}`] = true; }));
+    (proposal.use_cases ?? []).forEach((_, ui) => { all[`u${ui}`] = true; });
+    return all;
+  });
+  const [accepting, setAccepting] = useState(false);
+  const [err, setErr] = useState("");
+  const prop = proposal;
+
+  async function accept() {
+    if (!prop) return;
+    setAccepting(true); setErr("");
+    try {
+      // Existing sections are matched by name so drafting into a started
+      // engagement extends it instead of duplicating structure.
+      const byName = new Map(sections.map((s) => [s.name.trim().toLowerCase(), s.id]));
+      for (const [si, sec] of prop.sections.entries()) {
+        const wanted = sec.requirements.filter((_, ri) => picked[`r${si}.${ri}`]);
+        if (wanted.length === 0) continue;
+        let secID = byName.get(sec.name.trim().toLowerCase());
+        if (!secID) {
+          const created = await api.createSection(pocId, sec.name, sections.length + 50 + si);
+          secID = created.id;
+          byName.set(sec.name.trim().toLowerCase(), secID);
+        }
+        for (const r of wanted) {
+          const row = await api.createRequirement(pocId, secID, r.capability);
+          await api.updateRequirement(pocId, row.id, {
+            description: r.description,
+            priority: (r.priority || "unset") as Requirement["priority"],
+            is_universal: r.key_requirement,
+            ...(r.evidence?.length ? { elastic_only_notes: evidenceNote(r.evidence) } : {}),
+          });
+        }
+      }
+      for (const [ui, uc] of (prop.use_cases ?? []).entries()) {
+        if (picked[`u${ui}`]) await api.createUseCase(pocId, { name: uc.name, poc_example: uc.description });
+      }
+      onDone();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Could not add the selected rows");
+    } finally {
+      setAccepting(false);
+    }
+  }
+
+  return (
+    <>
+      {err && <div className="err">{err}</div>}
+      {prop.sections.length === 0 && (prop.use_cases ?? []).length === 0 && (
+        <p className="muted small">The copilot found nothing new to propose.</p>
+      )}
+      {prop.sections.map((sec, si) => (
+        <div key={si} style={{ marginBottom: 10 }}>
+          <div className="small" style={{ fontWeight: 650, marginBottom: 4 }}>
+            {sec.name}
+            {!sections.some((s) => s.name.trim().toLowerCase() === sec.name.trim().toLowerCase()) &&
+              <span className="muted"> (new section)</span>}
+          </div>
+          {sec.requirements.map((r, ri) => (
+            <label className="row small" key={ri} style={{ alignItems: "baseline", padding: "2px 0" }}>
+              <input type="checkbox" style={{ width: "auto" }}
+                checked={!!picked[`r${si}.${ri}`]}
+                onChange={(e) => setPicked((p) => ({ ...p, [`r${si}.${ri}`]: e.target.checked }))} />
+              <span className="grow">
+                <strong>{r.capability}</strong>
+                {r.key_requirement && <span className="pill warn" style={{ marginLeft: 6 }}>KEY?</span>}
+                <span className="muted"> · {r.priority}</span>
+                {r.description && <div className="muted">{r.description}</div>}
+                <EvidenceList evidence={r.evidence} />
+              </span>
+            </label>
+          ))}
+        </div>
+      ))}
+      {(prop.use_cases ?? []).length > 0 && (
+        <div style={{ marginBottom: 10 }}>
+          <div className="small" style={{ fontWeight: 650, marginBottom: 4 }}>Use cases</div>
+          {(prop.use_cases ?? []).map((uc, ui) => (
+            <label className="row small" key={ui} style={{ alignItems: "baseline", padding: "2px 0" }}>
+              <input type="checkbox" style={{ width: "auto" }} checked={!!picked[`u${ui}`]}
+                onChange={(e) => setPicked((p) => ({ ...p, [`u${ui}`]: e.target.checked }))} />
+              <span className="grow"><strong>{uc.name}</strong>
+                {uc.description && <div className="muted">{uc.description}</div>}
+                <EvidenceList evidence={uc.evidence} /></span>
+            </label>
+          ))}
+        </div>
+      )}
+      <div className="row">
+        <button className="primary" disabled={accepting} onClick={accept}>
+          {accepting ? "Adding…" : `Add ${Object.values(picked).filter(Boolean).length} selected`}
+        </button>
+        <button onClick={onCancel}>{cancelLabel}</button>
+      </div>
+    </>
+  );
+}
+
+function EvidenceList({ evidence }: { evidence?: DraftEvidence[] }) {
+  if (!evidence?.length) return null;
+  return (
+    <ul className="evidence">
+      {evidence.map((e, i) => (
+        <li key={i}>
+          <span className="muted">{[e.call_date, e.call_name].filter(Boolean).join(" · ")}: </span>
+          “{e.quote}”
+          {!e.verified && (
+            <span className="pill bad" style={{ marginLeft: 6 }}
+              title="This quote was not found word for word in the transcript. Check it before relying on it.">
+              NOT FOUND
+            </span>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// evidenceNote is the plain-text provenance written to Elastic-only notes.
+function evidenceNote(evidence: DraftEvidence[]): string {
+  const lines = evidence.map((e) => {
+    const where = [e.call_date, e.call_name].filter(Boolean).join(" ");
+    return `- ${where}: "${e.quote}"${e.verified ? "" : " (not found verbatim in the transcript; check it)"}`;
+  });
+  return "Drafted from call transcripts in Twenty.\n" + lines.join("\n");
 }

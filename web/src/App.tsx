@@ -31,6 +31,7 @@ const STAFF_TAB_GROUPS: [string, [Tab, string, IconName][]][] = [
     ["people", "Stakeholders", "people"],
     ["teams", "Teams", "teams"],
     ["library", "Library", "library"],
+    ["crm", "CRM", "crm"],
   ]],
   ["Run", [
     ["timeline", "Schedule", "timeline"],
@@ -42,7 +43,9 @@ const STAFF_TAB_GROUPS: [string, [Tab, string, IconName][]][] = [
     ["access", "Access", "access"],
   ]],
 ];
-const STAFF_TABS: [Tab, string, IconName][] = STAFF_TAB_GROUPS.flatMap(([, t]) => t);
+// The CRM tab exists only when the server has Twenty configured.
+const staffGroups = (crm: boolean) =>
+  STAFF_TAB_GROUPS.map(([g, t]) => [g, t.filter(([id]) => crm || id !== "crm")] as (typeof STAFF_TAB_GROUPS)[number]);
 const CUSTOMER_TABS: [Tab, string, IconName][] = [
   ["scorecard", "Scorecard", "scorecard"], ["sync", "Sync", "sync"],
   ["requirements", "Requirements", "requirements"],
@@ -68,6 +71,7 @@ export default function App() {
   });
   const [currentPOC, setCurrentPOC] = useState<POC | null>(null);
   const [pocs, setPOCs] = useState<POC[]>([]);
+  const [crmOn, setCrmOn] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
@@ -82,6 +86,10 @@ export default function App() {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  useEffect(() => {
+    if (user && isElastic(user)) api.twentyStatus().then((s) => setCrmOn(s.enabled)).catch(() => {});
+  }, [user]);
 
   // A 401 anywhere means the session expired: drop to the sign-in page rather
   // than letting every panel error in place.
@@ -153,7 +161,8 @@ export default function App() {
   if (loading) return <main className="muted">Loading…</main>;
   if (!user) return <Login onSignedIn={refresh} />;
 
-  const tabs = isElastic(user) ? STAFF_TABS : CUSTOMER_TABS;
+  const groups = staffGroups(crmOn);
+  const tabs = isElastic(user) ? groups.flatMap(([, t]) => t) : CUSTOMER_TABS;
 
   if (pocId && tab === ("readout" as Tab)) {
     return <ReadoutPanel pocId={pocId} onExit={() => navigate(`/pocs/${pocId}/scorecard`)} />;
@@ -235,7 +244,7 @@ export default function App() {
                   )}
                   {pocs.map((p) => <option key={p.id} value={p.id}>{p.customer_name}</option>)}
                 </select>
-                {(isElastic(user) ? STAFF_TAB_GROUPS : ([["", tabs]] as typeof STAFF_TAB_GROUPS)).map(([group, groupTabs]) => (
+                {(isElastic(user) ? groups : ([["", tabs]] as typeof STAFF_TAB_GROUPS)).map(([group, groupTabs]) => (
                   <div key={group}>
                     {group && <div className="msheet-label">{group}</div>}
                     <div className="msheet-grid">
@@ -351,7 +360,7 @@ export default function App() {
                 </>
               )}
               {isElastic(user) ? (
-                STAFF_TAB_GROUPS.map(([group, groupTabs]) => (
+                groups.map(([group, groupTabs]) => (
                   <div key={group}>
                     {!collapsed && <div className="side-sublabel">{group}</div>}
                     {groupTabs.map(([id, label, icon]) => (

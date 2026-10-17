@@ -19,6 +19,7 @@ import (
 	"github.com/bandarr-io/poc-toolset/internal/db"
 	"github.com/bandarr-io/poc-toolset/internal/httpapi"
 	"github.com/bandarr-io/poc-toolset/internal/store"
+	"github.com/bandarr-io/poc-toolset/internal/twenty"
 )
 
 func main() {
@@ -92,6 +93,10 @@ func run() error {
 		slog.Info("copilot enabled", "model", cfg.BedrockModelID)
 	}
 	api := httpapi.NewWithAI(st, cfg, bs, aic)
+	if cfg.TwentyURL != "" && cfg.TwentyAPIKey != "" {
+		api.SetCRM(twenty.New(cfg.TwentyURL, cfg.TwentyAPIKey))
+		slog.Info("twenty integration enabled", "url", cfg.TwentyURL)
+	}
 	go purgeSessions(ctx, st)
 	go api.SweepLimiter(ctx)
 

@@ -48,6 +48,11 @@ func (a *API) patchPOC(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, errBadInput.Error())
 		return
 	}
+	before, err := a.store.GetPOC(r.Context(), u, r.PathValue("id"))
+	if err != nil {
+		writeStoreErr(w, err, "could not update the engagement")
+		return
+	}
 	p, err := a.store.SetPOCStatus(r.Context(), u, r.PathValue("id"), req.Status)
 	if err != nil {
 		writeStoreErr(w, err, "could not update the engagement")
@@ -58,6 +63,11 @@ func (a *API) patchPOC(w http.ResponseWriter, r *http.Request) {
 		EntityType: "poc", EntityID: p.ID,
 		Detail: map[string]any{"status": p.Status}, IP: a.clientIP(r),
 	})
+	// Leaving active is the close, whether it lands on closed or archived.
+	// closed -> archived is not a second close and writes nothing.
+	if before.Status == "active" && p.Status != "active" {
+		a.twentyWriteback(r.Context(), u, p, a.clientIP(r))
+	}
 	writeJSON(w, http.StatusOK, publicPOC(p))
 }
 

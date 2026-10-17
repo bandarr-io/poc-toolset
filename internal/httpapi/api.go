@@ -17,6 +17,7 @@ import (
 	"github.com/bandarr-io/poc-toolset/internal/config"
 	"github.com/bandarr-io/poc-toolset/internal/mail"
 	"github.com/bandarr-io/poc-toolset/internal/store"
+	"github.com/bandarr-io/poc-toolset/internal/twenty"
 	"github.com/bandarr-io/poc-toolset/internal/webui"
 )
 
@@ -28,6 +29,7 @@ type API struct {
 	limiter *auth.Limiter
 	blob    blob.Store // nil when object storage is not configured
 	ai      ai.Client  // nil when the copilot is not configured
+	crm     twenty.CRM // nil when the Twenty integration is not configured
 	mail    mail.Sender
 }
 
@@ -124,6 +126,12 @@ func (a *API) Routes() http.Handler {
 	mux.HandleFunc("DELETE /api/pocs/{id}/logo", elastic(a.deletePOCLogo))
 	mux.HandleFunc("GET /api/pocs/{id}/opportunity", staffRead(a.getOpportunity))
 	mux.HandleFunc("PUT /api/pocs/{id}/opportunity", elastic(a.setOpportunity))
+	// Twenty CRM link: staff-only, like the Salesforce link above.
+	mux.HandleFunc("GET /api/twenty/status", staffRead(a.twentyStatus))
+	mux.HandleFunc("GET /api/twenty/evaluations", elastic(a.twentySearch))
+	mux.HandleFunc("GET /api/pocs/{id}/twenty", staffRead(a.getTwenty))
+	mux.HandleFunc("PUT /api/pocs/{id}/twenty", elastic(a.setTwenty))
+	mux.HandleFunc("POST /api/pocs/{id}/twenty/import", elastic(a.importTwenty))
 	mux.HandleFunc("PUT /api/pocs/{id}/target", elastic(a.setTarget))
 
 	mux.HandleFunc("GET /api/pocs/{id}/teams", a.requireAuth(a.listTeams))
@@ -205,6 +213,7 @@ func (a *API) Routes() http.Handler {
 	mux.HandleFunc("POST /api/pocs/{id}/ai/draft", elastic(a.aiDraft))
 	mux.HandleFunc("POST /api/pocs/{id}/ai/draft-file", elastic(a.aiDraftFile))
 	mux.HandleFunc("POST /api/pocs/{id}/ai/brief", elastic(a.aiBrief))
+	mux.HandleFunc("POST /api/pocs/{id}/ai/draft-calls", elastic(a.aiDraftCalls))
 	mux.HandleFunc("GET /api/pocs/{id}/requirements/{reqID}/history", staffRead(a.requirementHistory))
 	mux.HandleFunc("POST /api/pocs/{id}/clone", elastic(a.clonePOC))
 	mux.HandleFunc("GET /api/insights", staffRead(a.insights))

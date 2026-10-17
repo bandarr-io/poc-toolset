@@ -34,12 +34,27 @@ type DraftProposal struct {
 			Description    string `json:"description"`
 			Priority       string `json:"priority"`
 			KeyRequirement bool   `json:"key_requirement"`
+			// Evidence is filled only by the transcript draft: where in which
+			// call the customer said it. It is Elastic-only on acceptance.
+			Evidence []DraftEvidence `json:"evidence,omitempty"`
 		} `json:"requirements"`
 	} `json:"sections"`
 	UseCases []struct {
-		Name        string `json:"name"`
-		Description string `json:"description"`
+		Name        string          `json:"name"`
+		Description string          `json:"description"`
+		Evidence    []DraftEvidence `json:"evidence,omitempty"`
 	} `json:"use_cases"`
+}
+
+// DraftEvidence is one quoted line supporting a proposed row. Verified is
+// set by the server, never the model: it says whether the quote actually
+// appears in the transcript it names.
+type DraftEvidence struct {
+	CallID   string `json:"call_id"`
+	CallName string `json:"call_name,omitempty"`
+	CallDate string `json:"call_date,omitempty"`
+	Quote    string `json:"quote"`
+	Verified bool   `json:"verified"`
 }
 
 const draftSystem = `You turn customer prose (RFP excerpts, discovery-call notes,

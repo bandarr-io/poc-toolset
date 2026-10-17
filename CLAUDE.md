@@ -106,6 +106,16 @@ Deployed to the development box `nexus` (Raspberry Pi 5, aarch64) at
  demonstration -- and both sides work them: staff author, whichever side owes
  the answer supplies it.
 
+- **Twenty CRM** (2026-10-17; optional, on when TWENTY_URL and TWENTY_API_KEY
+  are set): an engagement links to one Twenty `technicalEvaluation`, and the
+  staff-only CRM tab shows its opportunity, deal roles, calls, capability
+  claims, and product signals. Each can be added as a stakeholder, an
+  internal-only meeting, a requirement, or an Elastic-owed question. Calls
+  with transcripts (loaded into `saEngagement.transcriptText` by
+  `~/crm/scripts/transcripts_to_twenty.py`) feed a draft of success criteria
+  with verified quotes. Closing the engagement writes back the evaluation's
+  `actualEndDate`, and its `outcome` on a pass/fail verdict. `internal/twenty`.
+
 Commercial PaaS was evaluated and set aside; if the tool is adopted it moves to an
 Elastic-provided environment. **Accepted risk (2026-08-23):** real Leidos engagement
 data lives on the development box. Accepted deliberately on the basis that the box is
@@ -314,3 +324,24 @@ if it fails, tenancy is broken, whatever else passes.
   reads, `catalogWriteGuard` (authoring roles only, so not read-only staff) for
   writes. `elastic_only_notes` are never promoted into it -- they concern one
   customer's situation.
+- Twenty is reached only through the engagement's linked evaluation. Every
+  handler in `internal/httpapi/twenty.go` and `ai_calls.go` re-reads that
+  evaluation's context and refuses any Twenty id not in it, so one deal's
+  people, calls, or transcripts can never be pulled into another engagement.
+- Touchstone writes exactly two Twenty fields, `technicalEvaluation.outcome` and
+  `actualEndDate`, through `RecordOutcome`, on the active-to-closed (or
+  archived) transition only. It never overwrites a value already in Twenty and
+  writes no outcome for a pending or undefined verdict. Like audit, a failed
+  write-back is logged and never fails the close. `~/crm` rule 5 records this
+  carve-out; widening it is a decision for both repos.
+- Deal roles, influence, and relationship are Elastic's read of a person and
+  never leave Twenty: importing a person carries name, email, and job title to
+  the customer-visible roster and nothing else. Imported calls arrive
+  `internal_only`, because the CRM logs internal tag-ups beside customer calls.
+- Transcripts are read per request and never stored. The only transcript text
+  that persists is the short quotes the SA accepts, written to Elastic-only
+  notes. Quotes are checked against the transcript server-side (`verified`);
+  an unverified quote is flagged, not dropped.
+- `twenty_imports` remembers where an imported row came from so the panel can
+  say "Added". It is provenance, not a sync: nothing re-reads Twenty to update
+  an imported row, and deleting the local row makes it importable again.

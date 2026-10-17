@@ -130,6 +130,14 @@ export const icons = {
       <path d="M6.6 6.2a1.5 1.5 0 0 1 2.9.5c0 1-1.5 1.1-1.5 2" />
     </svg>
   ),
+  // A database cylinder: the CRM the engagement draws its deal context from.
+  crm: (
+    <svg {...base}>
+      <ellipse cx="8" cy="3.8" rx="5" ry="1.8" />
+      <path d="M3 3.8v8.4c0 1 2.2 1.8 5 1.8s5-.8 5-1.8V3.8" />
+      <path d="M3 8c0 1 2.2 1.8 5 1.8S13 9 13 8" />
+    </svg>
+  ),
   people: (
     <svg {...base}>
       <circle cx="6" cy="5.5" r="2.5" />

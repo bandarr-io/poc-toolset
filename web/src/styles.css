@@ -1629,3 +1629,17 @@ input.section-name:hover, input.section-name:focus {
   background: color-mix(in srgb, var(--ink) 10%, var(--bg));
   color: var(--text-dim);
 }
+
+/* ---- CRM (Twenty) panel and transcript evidence */
+.twenty-list { list-style: none; margin: 0; padding: 0; }
+.twenty-list li { padding: 8px 0; border-top: 1px solid var(--border); flex-wrap: wrap; }
+.twenty-list li:first-child { border-top: 0; }
+.twenty-list li > button, .twenty-list li > .pill { flex-shrink: 0; }
+.twenty-facts {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 10px 20px; margin: 14px 0;
+}
+.twenty-facts dt { font-size: 11px; color: var(--text-dim); text-transform: uppercase; letter-spacing: .04em; }
+.twenty-facts dd { margin: 2px 0 0; overflow-wrap: anywhere; }
+.evidence { margin: 4px 0 2px; padding-left: 16px; color: var(--text-dim); }
+.evidence li { margin: 2px 0; overflow-wrap: anywhere; }

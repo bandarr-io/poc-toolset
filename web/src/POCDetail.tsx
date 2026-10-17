@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { api, canAuthor, type POC, type Requirement, type Section, type Team, type User } from "./api";
+import { api, canAuthor, isElastic, type POC, type Requirement, type Section, type Team, type User } from "./api";
 import { icons } from "./icons";
 import RequirementsTable from "./RequirementsTable";
 import { GettingStarted } from "./GettingStarted";
@@ -12,8 +12,9 @@ import TimelinePanel from "./TimelinePanel";
 import QuestionsPanel from "./QuestionsPanel";
 import StakeholdersPanel from "./StakeholdersPanel";
 import AccessPanel from "./AccessPanel";
+import TwentyPanel from "./TwentyPanel";
 
-export type Tab = "scorecard" | "readout" | "sync" | "requirements" | "questions" | "people" | "run" | "timeline" | "sections" | "teams" | "usecases" | "library" | "access";
+export type Tab = "scorecard" | "readout" | "sync" | "requirements" | "questions" | "people" | "run" | "timeline" | "sections" | "teams" | "usecases" | "library" | "access" | "crm";
 
 export default function POCDetail({
   pocId, user, tab, onOpenPOC,
@@ -101,6 +102,9 @@ export default function POCDetail({
       )}
       {tab === "library" && staff && (
         <CatalogPanel pocId={pocId} sections={sections} onInserted={reload} />
+      )}
+      {tab === "crm" && isElastic(user) && (
+        <TwentyPanel pocId={pocId} user={user} sections={sections} onChanged={reload} />
       )}
       {tab === "access" && staff && (
         <AccessPanel pocId={pocId} user={user} customerName={poc.customer_name}

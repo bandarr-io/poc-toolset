@@ -19,6 +19,11 @@ docker compose up -d --build
 |---|---|
 | `POSTGRES_PASSWORD` | Required. Generated once, kept in `.env`, never committed. |
 | `BIND_ADDR` | Address to publish on. Defaults to `127.0.0.1`. Set to the tailnet IP to reach it from other tailnet devices. |
+| `TWENTY_URL` | Twenty CRM, reached over Twenty's Docker network: `http://twenty-server-1:3000`. Empty leaves the CRM tab off. |
+| `TWENTY_API_KEY` | Touchstone's own Twenty workspace API key (Settings, APIs in Twenty). Not the key `~/crm` uses, so either can be revoked alone. |
+
+The app joins Twenty's `twenty_default` network (declared external in
+`compose.yaml`), so Twenty's stack must be up before `docker compose up`.
 
 ## HTTPS
 

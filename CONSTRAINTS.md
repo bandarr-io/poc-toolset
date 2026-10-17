@@ -100,6 +100,10 @@ Settled during planning. Changing any of these is a re-plan, not a refactor.
   closed engagement: status changes, membership, deletion, report archiving,
   cloning, and promotion to the catalog. Do not add content mutations that bypass
   `canEdit`.
+- The Twenty CRM integration is read-mostly. Touchstone holds its own API key and
+  writes only `technicalEvaluation.outcome` and `actualEndDate` on close, never
+  overwriting a value Twenty already holds. Call transcripts pass through the
+  copilot per request and are not stored; Twenty-sourced data is staff-only.
 
 ## Frontend
 

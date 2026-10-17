@@ -76,17 +76,33 @@ services:
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
       AWS_REGION: ${AWS_REGION:-us-east-1}
+      # Twenty CRM on this same box. Dormant until both are set in .env.
+      # TWENTY_URL is http://twenty-server-1:3000: Twenty binds only the host's
+      # loopback, so the app reaches it over Twenty's own Docker network below.
+      # TWENTY_API_KEY is Touchstone's own workspace key, never ~/crm's.
+      TWENTY_URL: ${TWENTY_URL:-}
+      TWENTY_API_KEY: ${TWENTY_API_KEY:-}
       BLOB_ENDPOINT: minio:9000
       BLOB_ACCESS_KEY: pocd
       BLOB_SECRET_KEY: ${MINIO_PASSWORD}
       BLOB_BUCKET: evidence
     ports:
       - "${BIND_ADDR:-127.0.0.1}:8080:8080"
+    networks:
+      - default
+      - twenty
     depends_on:
       db:
         condition: service_healthy
       minio:
         condition: service_healthy
+
+networks:
+  # Twenty's compose project network, created by Twenty's own stack. Joining
+  # it is the only path to Twenty, which publishes nothing beyond loopback.
+  twenty:
+    name: twenty_default
+    external: true
 
 volumes:
   pgdata:

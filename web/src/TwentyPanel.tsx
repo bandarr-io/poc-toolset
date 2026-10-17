@@ -1,0 +1,433 @@
+import { useCallback, useEffect, useState } from "react";
+import {
+  api, canAuthor, type DraftProposal, type Section, type TwentyEvaluationHit,
+  type TwentyKind, type TwentyPanelData, type User,
+} from "./api";
+import { ProposalReview } from "./DraftPanel";
+
+/**
+ * CRM: the engagement's deal as Twenty holds it. Staff-only, and reached
+ * through the one technicalEvaluation this engagement is linked to.
+ *
+ * Nothing here is copied wholesale. Each person, call, claim, or signal is
+ * added by hand and becomes an ordinary row, and the transcript draft
+ * proposes criteria for review the same way the document draft does.
+ * Deal roles, influence, and relationship are Elastic's read of people and
+ * stay in Twenty: only a job title reaches the customer-visible roster.
+ */
+export default function TwentyPanel({ pocId, user, sections, onChanged }: {
+  pocId: string; user: User; sections: Section[]; onChanged: () => void;
+}) {
+  const [data, setData] = useState<TwentyPanelData | null>(null);
+  const [err, setErr] = useState("");
+  const [aiOn, setAiOn] = useState(false);
+  const staff = canAuthor(user);
+
+  const load = useCallback(async () => {
+    try {
+      setData(await api.getTwenty(pocId));
+      setErr("");
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Could not load Twenty");
+    }
+  }, [pocId]);
+
+  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { api.aiStatus().then((s) => setAiOn(s.enabled)).catch(() => {}); }, []);
+
+  if (err) return <div className="err">{err}</div>;
+  if (!data) return <p className="muted">Loading…</p>;
+
+  if (!data.evaluation_id) {
+    return <LinkPicker pocId={pocId} canLink={staff} onLinked={load} />;
+  }
+
+  const imported = new Set(data.imports.map((i) => `${i.twenty_kind}:${i.twenty_id}`));
+  const cx = data.context;
+
+  return (
+    <>
+      <EvaluationCard data={data} canLink={staff} pocId={pocId} onChanged={load} />
+      {data.error && <div className="err">{data.error}</div>}
+      {cx && (
+        <>
+          <CallsCard pocId={pocId} cx={cx} imported={imported} staff={staff} aiOn={aiOn}
+            sections={sections} onChanged={() => { void load(); onChanged(); }} />
+          <PeopleCard pocId={pocId} cx={cx} imported={imported} staff={staff} onChanged={load} />
+          <ClaimsCard pocId={pocId} cx={cx} imported={imported} staff={staff} sections={sections}
+            onChanged={() => { void load(); onChanged(); }} />
+          <SignalsCard pocId={pocId} cx={cx} imported={imported} staff={staff} onChanged={load} />
+        </>
+      )}
+    </>
+  );
+}
+
+const ACRONYMS: Record<string, string> = { poc: "POC", rfp: "RFP", qbr: "QBR", sa: "SA", ae: "AE" };
+const humanize = (v: string) =>
+  v ? v.toLowerCase().split("_").map((w, i) => ACRONYMS[w] ?? (i === 0 ? w[0].toUpperCase() + w.slice(1) : w)).join(" ") : "";
+
+// Long lists (a deal can have 40+ calls and claims) show the latest ten
+// until asked for the rest.
+function useShowAll<T>(items: T[], first = 10) {
+  const [all, setAll] = useState(false);
+  const shown = all ? items : items.slice(0, first);
+  const toggle = items.length > first ? (
+    <button className="link small" onClick={() => setAll((v) => !v)} style={{ marginTop: 8 }}>
+      {all ? "Show fewer" : `Show all ${items.length}`}
+    </button>
+  ) : null;
+  return [shown, toggle] as const;
+}
+
+function money(micros: number, currency: string): string {
+  if (!micros) return "";
+  const v = micros / 1e6;
+  const s = v >= 1e6 ? `${(v / 1e6).toFixed(1)}M` : v >= 1e3 ? `${Math.round(v / 1e3)}K` : `${Math.round(v)}`;
+  return currency === "USD" || !currency ? `$${s}` : `${s} ${currency}`;
+}
+
+const day = (iso: string) => (iso ? iso.slice(0, 10) : "");
+
+function LinkPicker({ pocId, canLink, onLinked }: { pocId: string; canLink: boolean; onLinked: () => void }) {
+  const [q, setQ] = useState("");
+  const [hits, setHits] = useState<TwentyEvaluationHit[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+
+  useEffect(() => {
+    if (q.trim().length < 2) { setHits([]); return; }
+    const t = setTimeout(() => {
+      api.searchTwenty(q).then(setHits).catch((e) => setErr(e instanceof Error ? e.message : "Search failed"));
+    }, 250);
+    return () => clearTimeout(t);
+  }, [q]);
+
+  async function link(id: string) {
+    setBusy(true); setErr("");
+    try {
+      await api.setTwenty(pocId, id);
+      onLinked();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Could not link");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="card">
+      <h2 style={{ marginTop: 0 }}>Link this engagement to Twenty</h2>
+      <p className="muted small">
+        Pick the technical evaluation in Twenty that this engagement is. Its
+        opportunity, people, calls, claims, and product signals then show here,
+        and closing this engagement records the outcome back on the evaluation.
+      </p>
+      {!canLink ? (
+        <p className="muted small">An engagement owner or admin can set the link.</p>
+      ) : (
+        <>
+          {err && <div className="err">{err}</div>}
+          <input placeholder="Search evaluations by name…" value={q} onChange={(e) => setQ(e.target.value)} />
+          {hits.length > 0 && (
+            <ul className="twenty-list" style={{ marginTop: 8 }}>
+              {hits.map((h) => (
+                <li key={h.id} className="row">
+                  <span className="grow">
+                    <strong>{h.name}</strong>
+                    {h.evaluation_type && <span className="pill" style={{ marginLeft: 6 }}>{humanize(h.evaluation_type)}</span>}
+                    {h.opportunity_name && <div className="muted small">{h.opportunity_name}</div>}
+                  </span>
+                  <button disabled={busy} onClick={() => link(h.id)}>Link</button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function EvaluationCard({ data, canLink, pocId, onChanged }: {
+  data: TwentyPanelData; canLink: boolean; pocId: string; onChanged: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const ev = data.context?.evaluation;
+  const opp = ev?.opportunity;
+
+  async function unlink() {
+    setBusy(true);
+    try { await api.setTwenty(pocId, ""); onChanged(); } finally { setBusy(false); }
+  }
+
+  const facts: [string, string][] = opp ? [
+    ["Stage", humanize(opp.stage)],
+    ["Close date", day(opp.close_date)],
+    ["Amount", money(opp.amount_micros, opp.currency)],
+    ["AE", opp.account_executive || opp.ae_owner],
+    ["Primary SA", opp.primary_sa],
+  ] : [];
+  const nextStep = opp ? [day(opp.next_step_date), opp.next_step].filter(Boolean).join(": ") : "";
+  const evalFacts: [string, string][] = ev ? [
+    ["Planned end", day(ev.planned_end_date)],
+    ["Criteria documented", day(ev.criteria_documented_at)],
+    ["Criteria confirmed", day(ev.criteria_confirmed_at)],
+    ["Actual end", day(ev.actual_end_date)],
+    ["Outcome", humanize(ev.outcome)],
+  ] : [];
+
+  return (
+    <div className="card">
+      <div className="row" style={{ flexWrap: "wrap" }}>
+        <div className="grow">
+          <div className="muted small">Twenty evaluation</div>
+          <h2 style={{ margin: "2px 0" }}>{data.evaluation_name}</h2>
+          {opp && <div className="muted small">{opp.name}{opp.company_name ? ` · ${opp.company_name}` : ""}</div>}
+        </div>
+        {canLink && <button disabled={busy} onClick={unlink}>Unlink</button>}
+      </div>
+      {facts.length > 0 && (
+        <dl className="twenty-facts">
+          {[...facts, ...evalFacts].filter(([, v]) => v).map(([k, v]) => (
+            <div key={k}><dt>{k}</dt><dd>{v}</dd></div>
+          ))}
+        </dl>
+      )}
+      {nextStep && (
+        <div className="twenty-facts" style={{ display: "block" }}>
+          <dt>Next step</dt><dd>{nextStep}</dd>
+        </div>
+      )}
+      <p className="muted small" style={{ marginBottom: 0 }}>
+        Closing this engagement records its actual end date on the evaluation, and
+        the outcome when the verdict is pass or fail. Values already in Twenty are
+        never overwritten.
+      </p>
+    </div>
+  );
+}
+
+type CardProps = {
+  pocId: string; cx: NonNullable<TwentyPanelData["context"]>; imported: Set<string>;
+  staff: boolean; onChanged: () => void;
+};
+
+function useImport(pocId: string, onChanged: () => void) {
+  const [busy, setBusy] = useState("");
+  const [err, setErr] = useState("");
+  async function add(kind: TwentyKind, id: string, sectionId?: string) {
+    setBusy(id); setErr("");
+    try {
+      await api.importTwenty(pocId, kind, id, sectionId);
+      onChanged();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Could not add it");
+    } finally {
+      setBusy("");
+    }
+  }
+  return { busy, err, add };
+}
+
+function AddButton({ done, busy, staff, label, onClick }: {
+  done: boolean; busy: boolean; staff: boolean; label: string; onClick: () => void;
+}) {
+  if (done) return <span className="pill ok">Added</span>;
+  if (!staff) return null;
+  return <button disabled={busy} onClick={onClick}>{busy ? "Adding…" : label}</button>;
+}
+
+function CallsCard({ pocId, cx, imported, staff, aiOn, sections, onChanged }: CardProps & {
+  aiOn: boolean; sections: Section[];
+}) {
+  const { busy, err, add } = useImport(pocId, onChanged);
+  const [picked, setPicked] = useState<Record<string, boolean>>({});
+  const [drafting, setDrafting] = useState(false);
+  const [draftErr, setDraftErr] = useState("");
+  const [proposal, setProposal] = useState<DraftProposal | null>(null);
+  const [missing, setMissing] = useState<string[]>([]);
+  const chosen = Object.keys(picked).filter((k) => picked[k]);
+  const [calls, more] = useShowAll(cx.calls);
+
+  async function draft() {
+    setDrafting(true); setDraftErr(""); setMissing([]);
+    try {
+      const r = await api.aiDraftCalls(pocId, chosen);
+      setProposal(r.proposal);
+      setMissing(r.missing_transcripts ?? []);
+    } catch (e) {
+      setDraftErr(e instanceof Error ? e.message : "Drafting failed");
+    } finally {
+      setDrafting(false);
+    }
+  }
+
+  return (
+    <div className="card">
+      <div className="row" style={{ flexWrap: "wrap" }}>
+        <h2 className="grow" style={{ margin: 0 }}>Calls ({cx.calls.length})</h2>
+        {staff && aiOn && !proposal && (
+          <button className="primary" disabled={drafting || chosen.length === 0} onClick={draft}
+            title="Read the selected calls' transcripts and propose success criteria, each with a quote">
+            {drafting ? "Reading transcripts… (this can take a few minutes)"
+              : `✨ Draft success criteria from ${chosen.length || "selected"} call${chosen.length === 1 ? "" : "s"}`}
+          </button>
+        )}
+      </div>
+      <p className="muted small">
+        Tick calls with a transcript to draft success criteria from what the
+        customer said. Each proposal carries the quotes behind it; accepted
+        quotes go to the requirement's Elastic-only notes. Adding a call to the
+        schedule makes it an internal-only meeting until you change that.
+      </p>
+      {err && <div className="err">{err}</div>}
+      {draftErr && <div className="err">{draftErr}</div>}
+      {proposal ? (
+        <div className="card" style={{ background: "var(--bg-subtle)" }}>
+          <h3 style={{ marginTop: 0 }}>Proposed success criteria</h3>
+          {missing.length > 0 && (
+            <p className="muted small">Not read, because the transcript is not loaded into Twenty yet: {missing.join(", ")}.</p>
+          )}
+          <ProposalReview pocId={pocId} sections={sections} proposal={proposal}
+            onDone={() => { setProposal(null); setPicked({}); onChanged(); }}
+            onCancel={() => setProposal(null)} cancelLabel="Discard" />
+        </div>
+      ) : (
+        <ul className="twenty-list">
+          {calls.map((c) => (
+            <li key={c.id} className="row" style={{ alignItems: "baseline" }}>
+              {staff && aiOn && (
+                <input type="checkbox" style={{ width: "auto" }} disabled={!c.has_transcript}
+                  title={c.has_transcript ? "Include in the draft" : "No transcript recorded for this call"}
+                  checked={!!picked[c.id]}
+                  onChange={(e) => setPicked((p) => ({ ...p, [c.id]: e.target.checked }))} />
+              )}
+              <span className="grow">
+                <strong>{c.name}</strong>
+                <div className="muted small">
+                  {[day(c.date), humanize(c.type), humanize(c.status),
+                    c.attendees.length ? `${c.attendees.length} attended` : "",
+                    c.has_transcript ? "transcript" : "no transcript"].filter(Boolean).join(" · ")}
+                </div>
+              </span>
+              <AddButton done={imported.has(`call:${c.id}`)} busy={busy === c.id} staff={staff}
+                label="Add to schedule" onClick={() => add("call", c.id)} />
+            </li>
+          ))}
+        </ul>
+      )}
+      {!proposal && more}
+    </div>
+  );
+}
+
+function PeopleCard({ pocId, cx, imported, staff, onChanged }: CardProps) {
+  const { busy, err, add } = useImport(pocId, onChanged);
+  const [roles, more] = useShowAll(cx.roles);
+  return (
+    <div className="card">
+      <h2 style={{ marginTop: 0 }}>People ({cx.roles.length})</h2>
+      <p className="muted small">
+        Deal roles and influence are Elastic's read and stay here; adding a
+        person to Stakeholders carries only their name, email, and title.
+      </p>
+      {err && <div className="err">{err}</div>}
+      <ul className="twenty-list">
+        {roles.map((r) => (
+          <li key={r.id} className="row" style={{ alignItems: "baseline" }}>
+            <span className="grow">
+              <strong>{r.person.name || "(no person)"}</strong>
+              {r.role_type && <span className="pill" style={{ marginLeft: 6 }}>{humanize(r.role_type)}</span>}
+              <div className="muted small">
+                {[r.person.job_title, r.person.email,
+                  r.influence ? `${humanize(r.influence)} influence` : "",
+                  r.relationship ? humanize(r.relationship) : ""].filter(Boolean).join(" · ")}
+              </div>
+            </span>
+            {r.person.id && (
+              <AddButton done={imported.has(`person:${r.person.id}`)} busy={busy === r.person.id} staff={staff}
+                label="Add to stakeholders" onClick={() => add("person", r.person.id)} />
+            )}
+          </li>
+        ))}
+      </ul>
+      {more}
+    </div>
+  );
+}
+
+function ClaimsCard({ pocId, cx, imported, staff, sections, onChanged }: CardProps & { sections: Section[] }) {
+  const { busy, err, add } = useImport(pocId, onChanged);
+  const [section, setSection] = useState("");
+  const target = section || sections[0]?.id || "";
+  const [claims, more] = useShowAll(cx.claims);
+  return (
+    <div className="card">
+      <div className="row" style={{ flexWrap: "wrap" }}>
+        <h2 className="grow" style={{ margin: 0 }}>Capability claims ({cx.claims.length})</h2>
+        {staff && sections.length > 0 && (
+          <label className="row small" style={{ gap: 6 }}>
+            Add into
+            <select value={target} onChange={(e) => setSection(e.target.value)}>
+              {sections.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+          </label>
+        )}
+      </div>
+      <p className="muted small">
+        What was said about what Elastic can do, waiting to be proven. Adding one
+        makes it a requirement; the full claim goes to its Elastic-only notes.
+      </p>
+      {staff && sections.length === 0 && (
+        <p className="muted small">Create a section on Requirements first, then add claims into it.</p>
+      )}
+      {err && <div className="err">{err}</div>}
+      <ul className="twenty-list">
+        {claims.map((c) => (
+          <li key={c.id} className="row" style={{ alignItems: "baseline" }}>
+            <span className="grow">
+              {c.name}
+              <div className="muted small">
+                {[humanize(c.context), humanize(c.status), c.raised_at ? `raised ${c.raised_at}` : ""].filter(Boolean).join(" · ")}
+              </div>
+            </span>
+            {target && (
+              <AddButton done={imported.has(`claim:${c.id}`)} busy={busy === c.id} staff={staff}
+                label="Add as requirement" onClick={() => add("claim", c.id, target)} />
+            )}
+          </li>
+        ))}
+      </ul>
+      {more}
+    </div>
+  );
+}
+
+function SignalsCard({ pocId, cx, imported, staff, onChanged }: CardProps) {
+  const { busy, err, add } = useImport(pocId, onChanged);
+  if (cx.signals.length === 0) return null;
+  return (
+    <div className="card">
+      <h2 style={{ marginTop: 0 }}>Product signals ({cx.signals.length})</h2>
+      <p className="muted small">
+        Gaps and requests the customer raised. Adding one opens a question Elastic owes an answer to.
+      </p>
+      {err && <div className="err">{err}</div>}
+      <ul className="twenty-list">
+        {cx.signals.map((s) => (
+          <li key={s.id} className="row" style={{ alignItems: "baseline" }}>
+            <span className="grow">
+              {s.name}
+              <div className="muted small">
+                {[s.area, s.priority ? `${humanize(s.priority)} priority` : "", humanize(s.status)].filter(Boolean).join(" · ")}
+              </div>
+            </span>
+            <AddButton done={imported.has(`signal:${s.id}`)} busy={busy === s.id} staff={staff}
+              label="Add as question" onClick={() => add("signal", s.id)} />
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

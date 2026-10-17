@@ -69,6 +69,12 @@ type Config struct {
 	// and region come from the standard AWS env/chain; rule 1, env-only.
 	BedrockModelID string
 
+	// Twenty CRM. Both set turns the integration on; either empty means the
+	// feature does not exist. The key is Touchstone's own workspace API key,
+	// never one shared with other tooling.
+	TwentyURL    string
+	TwentyAPIKey string
+
 	BlobEndpoint  string
 	BlobAccessKey string
 	BlobSecretKey string
@@ -101,6 +107,8 @@ func Load() (Config, error) {
 		SMTPFromName:        getenv("SMTP_FROM_NAME", "Touchstone"),
 		MailProvider:        os.Getenv("MAIL_PROVIDER"),
 		BedrockModelID:      os.Getenv("BEDROCK_MODEL_ID"),
+		TwentyURL:           strings.TrimRight(os.Getenv("TWENTY_URL"), "/"),
+		TwentyAPIKey:        os.Getenv("TWENTY_API_KEY"),
 		BlobEndpoint:        os.Getenv("BLOB_ENDPOINT"),
 		BlobAccessKey:       os.Getenv("BLOB_ACCESS_KEY"),
 		BlobSecretKey:       os.Getenv("BLOB_SECRET_KEY"),

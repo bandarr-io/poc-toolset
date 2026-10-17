@@ -419,14 +419,54 @@ export interface PortfolioPOC extends POC {
 }
 
 
+// One quoted line behind a proposed row, from the transcript draft only.
+// `verified` is set by the server: the quote really appears in that call.
+export interface DraftEvidence {
+  call_id: string; call_name?: string; call_date?: string; quote: string; verified: boolean;
+}
+
 export interface DraftProposal {
   sections: {
     name: string;
     requirements: {
       capability: string; description: string; priority: string; key_requirement: boolean;
+      evidence?: DraftEvidence[];
     }[];
   }[];
-  use_cases?: { name: string; description: string }[];
+  use_cases?: { name: string; description: string; evidence?: DraftEvidence[] }[];
+}
+
+// ---- Twenty CRM. Staff-only; everything is reached through the one
+// technicalEvaluation the engagement is linked to.
+export interface TwentyEvaluationHit {
+  id: string; name: string; evaluation_type: string; opportunity_name: string;
+}
+export interface TwentyPerson { id: string; name: string; job_title: string; email: string; company: string }
+export interface TwentyContext {
+  evaluation: {
+    id: string; name: string; evaluation_type: string; planned_end_date: string;
+    actual_end_date: string; outcome: string; criteria_documented_at: string; criteria_confirmed_at: string;
+    opportunity: {
+      id: string; name: string; stage: string; close_date: string; amount_micros: number; currency: string;
+      ae_owner: string; primary_sa: string; next_step: string; next_step_date: string;
+      company_name: string; account_executive: string;
+    };
+  };
+  roles: { id: string; role_type: string; influence: string; relationship: string; person: TwentyPerson }[];
+  calls: {
+    id: string; name: string; date: string; type: string; status: string; has_transcript: boolean;
+    attendees: { name: string; person_id: string }[];
+  }[];
+  claims: { id: string; name: string; context: string; status: string; raised_at: string }[];
+  signals: { id: string; name: string; area: string; priority: string; status: string }[];
+}
+export type TwentyKind = "person" | "call" | "claim" | "signal";
+export interface TwentyPanelData {
+  evaluation_id: string;
+  evaluation_name: string;
+  context: TwentyContext | null;
+  imports: { twenty_kind: TwentyKind; twenty_id: string; local_kind: string; local_id: string }[];
+  error?: string;
 }
 
 export interface AuditRow {
@@ -746,6 +786,19 @@ export const api = {
     return data as DraftProposal;
   },
   aiBrief: (poc: string) => post<{ brief: string }>(`/api/pocs/${poc}/ai/brief`),
+  aiDraftCalls: (poc: string, call_ids: string[]) =>
+    post<{ proposal: DraftProposal; missing_transcripts: string[] }>(
+      `/api/pocs/${poc}/ai/draft-calls`, { call_ids }),
+
+  twentyStatus: () => get<{ enabled: boolean }>("/api/twenty/status"),
+  searchTwenty: (q: string) =>
+    get<{ evaluations: TwentyEvaluationHit[] }>(`/api/twenty/evaluations?q=${encodeURIComponent(q)}`)
+      .then((r) => r.evaluations ?? []),
+  getTwenty: (poc: string) => get<TwentyPanelData>(`/api/pocs/${poc}/twenty`),
+  setTwenty: (poc: string, evaluation_id: string) =>
+    put<{ evaluation_id: string; evaluation_name: string }>(`/api/pocs/${poc}/twenty`, { evaluation_id }),
+  importTwenty: (poc: string, kind: TwentyKind, twenty_id: string, section_id?: string) =>
+    post<{ id: string }>(`/api/pocs/${poc}/twenty/import`, { kind, twenty_id, section_id: section_id ?? "" }),
 
   requirementHistory: (poc: string, req: string) =>
     get<{ events: AuditRow[] }>(`/api/pocs/${poc}/requirements/${req}/history`)
