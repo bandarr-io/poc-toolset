@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -14,6 +15,16 @@ import (
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/bedrockruntime"
 )
+
+// ErrMaxTokens means the model used its whole output budget before finishing.
+// Current models think before they answer and the thinking counts against
+// max_tokens, so this can arrive with no text at all or with JSON cut off
+// midway. Callers can split the work and try again; resending the same
+// request rarely helps.
+var ErrMaxTokens = errors.New("the model ran out of output room before finishing")
+
+// ErrRefused means the model's safety classifiers declined the request.
+var ErrRefused = errors.New("the model declined this request")
 
 // Client produces one completion. Implementations must be safe for
 // concurrent use.
@@ -68,6 +79,7 @@ type anthropicResponse struct {
 		Type string `json:"type"`
 		Text string `json:"text"`
 	} `json:"content"`
+	StopReason string `json:"stop_reason"`
 }
 
 func (b *Bedrock) Complete(ctx context.Context, system, user string, maxTokens int) (string, error) {
@@ -110,6 +122,14 @@ func (b *Bedrock) invoke(ctx context.Context, reqBody anthropicRequest) (string,
 	var resp anthropicResponse
 	if err := json.Unmarshal(out.Body, &resp); err != nil {
 		return "", fmt.Errorf("bedrock response: %w", err)
+	}
+	// Check why the model stopped before reading its text: a truncated answer
+	// would otherwise surface as a confusing parse error in the caller.
+	switch resp.StopReason {
+	case "max_tokens":
+		return "", ErrMaxTokens
+	case "refusal":
+		return "", ErrRefused
 	}
 	// Reasoning-capable models emit thinking blocks before the text block;
 	// only the text blocks are the answer.

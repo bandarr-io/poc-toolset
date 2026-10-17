@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -15,6 +16,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/bandarr-io/poc-toolset/internal/ai"
 	"github.com/bandarr-io/poc-toolset/internal/store"
 	"github.com/bandarr-io/poc-toolset/internal/twenty"
 )
@@ -30,6 +32,11 @@ const maxDraftChars = 2_500_000
 var draftBatchChars = 350_000
 
 const draftConcurrency = 3
+
+// draftMaxTokens is the output budget for one batch or the merge. The model
+// thinks before it answers and the thinking counts against this, so it is
+// set well above the size of the JSON itself (Sonnet 5 allows 128K).
+const draftMaxTokens = 64000
 
 const draftCallsSystem = `You read recorded call transcripts between Elastic and
 a customer, and propose the success criteria for the customer's POC: what
@@ -382,49 +389,76 @@ func (a *API) runDraftJob(job *draftJob, u store.User, calls []draftCall, batche
 			Action: "ai.draft_calls", Detail: auditDetail, IP: ip})
 	}
 
-	// One model call per batch, a few at a time, each retried once.
-	results := make([]DraftProposal, len(batches))
-	errs := make([]error, len(batches))
+	// One model call per batch, a few at a time. A batch that runs out of
+	// output room is split in half and each half drafted on its own, down to
+	// a single call; any other failure is retried once. Every result goes on
+	// to the merge, so a split costs time, not completeness.
+	var (
+		mu      sync.Mutex
+		results []DraftProposal
+		failure error
+	)
 	sem := make(chan struct{}, draftConcurrency)
 	var wg sync.WaitGroup
-	for i, batch := range batches {
-		wg.Add(1)
-		go func(i int, batch []draftCall) {
-			defer wg.Done()
-			sem <- struct{}{}
-			defer func() { <-sem }()
-			var b strings.Builder
-			b.WriteString(header)
-			if len(batches) > 1 {
-				fmt.Fprintf(&b, "This is batch %d of %d; the other batches are drafted separately and merged.\n\n", i+1, len(batches))
-			}
-			for _, c := range batch {
-				fmt.Fprintf(&b, "<call id=%q name=%q date=%q>\n%s\n</call>\n\n", c.id, c.name, c.date, c.text)
-			}
-			for attempt := 0; attempt < 2; attempt++ {
-				raw, err := a.ai.Complete(ctx, draftCallsSystem, b.String(), 16000)
-				if err == nil {
-					var prop DraftProposal
-					if prop, err = parseDraft(raw); err == nil {
-						results[i], errs[i] = prop, nil
-						break
-					}
+	var draftBatch func(label string, batch []draftCall)
+	draftBatch = func(label string, batch []draftCall) {
+		defer wg.Done()
+		sem <- struct{}{}
+		var b strings.Builder
+		b.WriteString(header)
+		if len(batches) > 1 || label != "1" {
+			b.WriteString("This is one batch of the calls; the other batches are drafted separately and merged.\n\n")
+		}
+		for _, c := range batch {
+			fmt.Fprintf(&b, "<call id=%q name=%q date=%q>\n%s\n</call>\n\n", c.id, c.name, c.date, c.text)
+		}
+		var prop DraftProposal
+		var err error
+		for attempt := 0; attempt < 2; attempt++ {
+			var raw string
+			raw, err = a.ai.Complete(ctx, draftCallsSystem, b.String(), draftMaxTokens)
+			if err == nil {
+				if prop, err = parseDraft(raw); err == nil {
+					break
 				}
-				errs[i] = err
-				slog.Warn("transcript draft batch", "batch", i+1, "attempt", attempt+1, "err", err)
 			}
-			job.set(func(j *draftJob) {
-				j.batchesDone++
-				j.stage = fmt.Sprintf("Read %d of %d batches", j.batchesDone, j.batchesTotal)
-			})
-		}(i, batch)
-	}
-	wg.Wait()
-	for i, err := range errs {
-		if err != nil {
-			fail(fmt.Sprintf("the copilot could not draft batch %d of %d: %v", i+1, len(batches), err))
+			slog.Warn("transcript draft batch", "batch", label, "calls", len(batch), "attempt", attempt+1, "err", err)
+			if errors.Is(err, ai.ErrMaxTokens) || errors.Is(err, ai.ErrRefused) {
+				break // the same request would end the same way
+			}
+		}
+		<-sem
+
+		if errors.Is(err, ai.ErrMaxTokens) && len(batch) > 1 {
+			half := len(batch) / 2
+			job.set(func(j *draftJob) { j.batchesTotal++ }) // one batch became two
+			wg.Add(2)
+			go draftBatch(label+"a", batch[:half])
+			go draftBatch(label+"b", batch[half:])
 			return
 		}
+		mu.Lock()
+		if err != nil {
+			if failure == nil {
+				failure = fmt.Errorf("batch %s (%d calls): %w", label, len(batch), err)
+			}
+		} else {
+			results = append(results, prop)
+		}
+		mu.Unlock()
+		job.set(func(j *draftJob) {
+			j.batchesDone++
+			j.stage = fmt.Sprintf("Read %d of %d batches", j.batchesDone, j.batchesTotal)
+		})
+	}
+	for i, batch := range batches {
+		wg.Add(1)
+		go draftBatch(fmt.Sprint(i+1), batch)
+	}
+	wg.Wait()
+	if failure != nil {
+		fail("the copilot could not draft " + failure.Error())
+		return
 	}
 
 	prop := results[0]
@@ -504,7 +538,7 @@ func (a *API) consolidate(ctx context.Context, existing string, parts []DraftPro
 	var err error
 	for attempt := 0; attempt < 2; attempt++ {
 		var raw string
-		raw, err = a.ai.Complete(ctx, consolidateSystem, b.String(), 32000)
+		raw, err = a.ai.Complete(ctx, consolidateSystem, b.String(), draftMaxTokens)
 		if err == nil {
 			var prop DraftProposal
 			if prop, err = parseDraft(raw); err == nil {

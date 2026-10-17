@@ -33,7 +33,8 @@ type fakeAI struct {
 	lastUser   string
 	reply      string
 	respond    func(system, user string) string
-	users      []string // every user message, in arrival order
+	fail       func(system, user string) error // when set and non-nil, the call fails
+	users      []string                        // every user message, in arrival order
 }
 
 func (f *fakeAI) Complete(_ context.Context, system, user string, _ int) (string, error) {
@@ -41,6 +42,11 @@ func (f *fakeAI) Complete(_ context.Context, system, user string, _ int) (string
 	defer f.mu.Unlock()
 	f.lastSystem, f.lastUser = system, user
 	f.users = append(f.users, user)
+	if f.fail != nil {
+		if err := f.fail(system, user); err != nil {
+			return "", err
+		}
+	}
 	if f.respond != nil {
 		return f.respond(system, user), nil
 	}

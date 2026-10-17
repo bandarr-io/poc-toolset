@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	aipkg "github.com/bandarr-io/poc-toolset/internal/ai"
 	"github.com/bandarr-io/poc-toolset/internal/auth"
 	"github.com/bandarr-io/poc-toolset/internal/blob"
 	"github.com/bandarr-io/poc-toolset/internal/config"
@@ -438,9 +439,31 @@ func TestTwentyIntegration(t *testing.T) {
 			t.Fatalf("merged evidence was not verified against its transcript: %v", e)
 		}
 	}
+	// A batch that runs out of output room is split, not failed: one batch
+	// holding both calls fails with ErrMaxTokens, each half is drafted on its
+	// own, and the merge still runs.
+	restoreBig := httpapi.SetDraftBatchChars(1_000_000)
+	defer restoreBig()
 	ai.mu.Lock()
-	ai.respond = nil
+	ai.users = nil
+	ai.fail = func(system, user string) error {
+		if strings.Contains(user, `<call id="`+callID) && strings.Contains(user, `<call id="`+call2) {
+			return aipkg.ErrMaxTokens
+		}
+		return nil
+	}
 	ai.mu.Unlock()
+	out = runDraft(`"` + callID + `","` + call2 + `"`)
+	ai.mu.Lock()
+	modelCalls := len(ai.users)
+	ai.fail, ai.respond = nil, nil
+	ai.mu.Unlock()
+	if modelCalls != 4 || out["batches_total"].(float64) != 2 {
+		t.Fatalf("want 1 overflowing batch, 2 halves, 1 merge; got %d model calls, %v batches", modelCalls, out["batches_total"])
+	}
+	if len(out["proposal"].(map[string]any)["sections"].([]any)) == 0 {
+		t.Fatalf("split draft produced nothing: %v", out)
+	}
 
 	// Close with a pending verdict: only the end date is written.
 	mark := true
