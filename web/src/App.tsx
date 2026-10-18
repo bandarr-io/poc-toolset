@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, isElastic, LABEL, UNAUTHORIZED_EVENT, type POC, type User } from "./api";
+import { api, isElastic, LABEL, UNAUTHORIZED_EVENT, POC_CHANGED_EVENT, type POC, type User } from "./api";
 import { useHashRoute } from "./useHashRoute";
 import Login from "./Login";
 import POCList from "./POCList";
@@ -145,6 +145,17 @@ export default function App() {
     if (!user) return;
     api.listPOCs().then(setPOCs).catch(() => {});
   }, [user, pocId, route]);
+
+  // A rename refreshes both the current engagement and the switcher.
+  useEffect(() => {
+    if (!user) return;
+    const onChanged = () => {
+      api.listPOCs().then(setPOCs).catch(() => {});
+      if (pocId) api.getPOC(pocId).then(setCurrentPOC).catch(() => {});
+    };
+    window.addEventListener(POC_CHANGED_EVENT, onChanged);
+    return () => window.removeEventListener(POC_CHANGED_EVENT, onChanged);
+  }, [user, pocId]);
 
   function toggleSide() {
     setCollapsed((c) => {

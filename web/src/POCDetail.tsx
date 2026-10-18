@@ -127,7 +127,7 @@ function EngagementMenu({
 }) {
   const staff = canAuthor(user);
   const [open, setOpen] = useState(false);
-  const [dialog, setDialog] = useState<null | "clone" | "template">(null);
+  const [dialog, setDialog] = useState<null | "clone" | "template" | "rename">(null);
   const wrap = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -180,6 +180,11 @@ function EngagementMenu({
               <div className="menu-sep" />
               <div className="menu-label">This engagement</div>
               <button role="menuitem"
+                title="Change the name shown everywhere in the app. Reports already archived keep the name they were printed with."
+                onClick={() => closeThen(() => setDialog("rename"))}>
+                {poc.is_template ? "Rename template…" : "Rename…"}
+              </button>
+              <button role="menuitem"
                 onClick={() => closeThen(() => setDialog("clone"))}>
                 {poc.is_template ? "Start engagement from template" : "Clone for a new customer"}
               </button>
@@ -216,6 +221,10 @@ function EngagementMenu({
       {dialog === "template" && (
         <SaveAsTemplateDialog pocId={poc.id} onClose={() => setDialog(null)} />
       )}
+      {dialog === "rename" && (
+        <RenameDialog poc={poc} onClose={() => setDialog(null)}
+          onRenamed={() => { setDialog(null); void onReload(); }} />
+      )}
     </div>
   );
 }
@@ -235,6 +244,54 @@ function Dialog({ title, children, onClose }: {
         {children}
       </div>
     </div>
+  );
+}
+
+/** Renames the engagement. Owners and admins only; the server says so if not. */
+function RenameDialog({ poc, onClose, onRenamed }: {
+  poc: POC; onClose: () => void; onRenamed: () => void;
+}) {
+  const [name, setName] = useState(poc.customer_name);
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const changed = name.trim() !== "" && name.trim() !== poc.customer_name;
+
+  async function rename(e: React.FormEvent) {
+    e.preventDefault();
+    if (!changed) return;
+    setBusy(true); setErr("");
+    try {
+      await api.renamePOC(poc.id, name.trim());
+      onRenamed();
+    } catch (x) {
+      setErr(x instanceof Error ? x.message : "Could not rename");
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog title={poc.is_template ? "Rename template" : "Rename engagement"} onClose={onClose}>
+      <form className="stack" onSubmit={rename}>
+        {err && <div className="err">{err}</div>}
+        <div>
+          <label>Name</label>
+          <input autoFocus value={name} maxLength={200}
+            onFocus={(e) => e.currentTarget.select()}
+            onChange={(e) => setName(e.target.value)} />
+        </div>
+        <p className="muted small" style={{ margin: 0 }}>
+          The new name shows everywhere, including new reports. Reports already
+          archived keep the name they were printed with.
+        </p>
+        <div className="row">
+          <span className="grow" />
+          <button type="button" onClick={onClose}>Cancel</button>
+          <button className="primary" disabled={busy || !changed}>
+            {busy ? "Renaming…" : "Rename"}
+          </button>
+        </div>
+      </form>
+    </Dialog>
   );
 }
 

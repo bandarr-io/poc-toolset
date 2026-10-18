@@ -181,3 +181,49 @@ func TestEngagementRoles(t *testing.T) {
 		t.Fatalf("demotion should be legal once another owner exists: %v", err)
 	}
 }
+
+// TestRenameEngagement: renaming is administrative, like status. Owners and
+// admins may; contributors and customers may not; it stays legal after close.
+func TestRenameEngagement(t *testing.T) {
+	s, ctx := testStore(t)
+	admin := newAdmin(t, s, ctx, "admin@elastic.co")
+	poc, err := s.CreatePOC(ctx, admin, "Initech", "initech-rename")
+	if err != nil {
+		t.Fatal(err)
+	}
+	invite(t, s, ctx, admin, "owner@elastic.co", store.RoleOperator, "")
+	owner := register(t, s, ctx, "owner@elastic.co")
+	invite(t, s, ctx, admin, "contrib@elastic.co", store.RoleOperator, "")
+	contrib := register(t, s, ctx, "contrib@elastic.co")
+	if err := s.AddMemberAs(ctx, admin, poc.ID, owner.ID, store.MemOwner); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AddMemberAs(ctx, admin, poc.ID, contrib.ID, store.MemContributor); err != nil {
+		t.Fatal(err)
+	}
+	invite(t, s, ctx, admin, "cust@initech.example", store.RoleCustomer, poc.ID)
+	cust := register(t, s, ctx, "cust@initech.example")
+
+	p, err := s.RenamePOC(ctx, owner, poc.ID, "  Initech Federal  ")
+	if err != nil || p.CustomerName != "Initech Federal" {
+		t.Fatalf("owner rename: %v %q", err, p.CustomerName)
+	}
+	if p.Slug != "initech-rename" {
+		t.Fatalf("rename changed the slug: %q", p.Slug)
+	}
+	if _, err := s.RenamePOC(ctx, contrib, poc.ID, "Nope"); !errors.Is(err, store.ErrNotAllowed) {
+		t.Fatalf("contributor renamed the engagement: %v", err)
+	}
+	if _, err := s.RenamePOC(ctx, cust, poc.ID, "Nope"); !errors.Is(err, store.ErrNotAllowed) {
+		t.Fatalf("customer renamed the engagement: %v", err)
+	}
+	if _, err := s.RenamePOC(ctx, owner, poc.ID, "   "); err == nil {
+		t.Fatal("an empty name was accepted")
+	}
+	if _, err := s.SetPOCStatus(ctx, admin, poc.ID, "closed"); err != nil {
+		t.Fatal(err)
+	}
+	if p, err := s.RenamePOC(ctx, owner, poc.ID, "Initech (closed)"); err != nil || p.CustomerName != "Initech (closed)" {
+		t.Fatalf("rename after close: %v", err)
+	}
+}

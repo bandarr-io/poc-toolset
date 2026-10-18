@@ -571,6 +571,10 @@ export class ApiError extends Error {
  * a 401 from login is a wrong password, not an expired session. */
 export const UNAUTHORIZED_EVENT = "pocd:unauthorized";
 
+// Fired when an engagement's name changes, so the shell's switcher and rail
+// label refetch instead of showing the old name until the next navigation.
+export const POC_CHANGED_EVENT = "pocd:poc-changed";
+
 // The build id baked in by Vite. When a response carries a different
 // X-Pocd-Build, this bundle predates the server's -- a tab left open across a
 // deploy, or a login through a cached shell. One reload fetches the current
@@ -778,6 +782,11 @@ export const api = {
 
   portfolio: () => get<{ pocs: PortfolioPOC[] }>("/api/portfolio").then((r) => r.pocs ?? []),
   setPOCStatus: (id: string, status: string) => patch<POC>(`/api/pocs/${id}`, { status }),
+  renamePOC: (id: string, customer_name: string) =>
+    patch<POC>(`/api/pocs/${id}`, { customer_name }).then((p) => {
+      window.dispatchEvent(new Event(POC_CHANGED_EVENT));
+      return p;
+    }),
 
   setMemberRole: (poc: string, userId: string, engagement_role: string) =>
     put<{ engagement_role: string }>(`/api/pocs/${poc}/members/${userId}/role`, { engagement_role }),

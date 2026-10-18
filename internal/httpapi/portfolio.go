@@ -41,10 +41,12 @@ func (a *API) portfolio(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) patchPOC(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFrom(r.Context())
+	// A real patch: status and name are each applied only when sent.
 	var req struct {
-		Status string `json:"status"`
+		Status       *string `json:"status"`
+		CustomerName *string `json:"customer_name"`
 	}
-	if err := decode(r, &req); err != nil {
+	if err := decode(r, &req); err != nil || (req.Status == nil && req.CustomerName == nil) {
 		writeErr(w, http.StatusBadRequest, errBadInput.Error())
 		return
 	}
@@ -53,7 +55,25 @@ func (a *API) patchPOC(w http.ResponseWriter, r *http.Request) {
 		writeStoreErr(w, err, "could not update the engagement")
 		return
 	}
-	p, err := a.store.SetPOCStatus(r.Context(), u, r.PathValue("id"), req.Status)
+	p := before
+	if req.CustomerName != nil {
+		if p, err = a.store.RenamePOC(r.Context(), u, before.ID, *req.CustomerName); err != nil {
+			writeStoreErr(w, err, "could not rename the engagement")
+			return
+		}
+		if p.CustomerName != before.CustomerName {
+			a.audit(r.Context(), store.AuditEntry{
+				ActorID: u.ID, ActorEmail: u.Email, POCID: p.ID, Action: "poc.rename",
+				EntityType: "poc", EntityID: p.ID,
+				Detail: map[string]any{"from": before.CustomerName, "to": p.CustomerName}, IP: a.clientIP(r),
+			})
+		}
+	}
+	if req.Status == nil {
+		writeJSON(w, http.StatusOK, publicPOC(p))
+		return
+	}
+	p, err = a.store.SetPOCStatus(r.Context(), u, before.ID, *req.Status)
 	if err != nil {
 		writeStoreErr(w, err, "could not update the engagement")
 		return

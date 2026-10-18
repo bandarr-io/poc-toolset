@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -93,6 +94,33 @@ func (s *Store) SetPOCTarget(ctx context.Context, u User, pocID, target string) 
 	if _, err := s.db.ExecContext(ctx,
 		`UPDATE pocs SET target_close_on = $2, updated_at = now() WHERE id = $1`, pocID, v); err != nil {
 		return POC{}, fmt.Errorf("set target: %w", err)
+	}
+	return s.GetPOC(ctx, u, pocID)
+}
+
+// RenamePOC changes the engagement's display name. Administrative, like
+// status: an owner or admin may do it, and it stays legal on a closed
+// engagement because the name is a label, not engagement content (archived
+// reports keep the name they were printed with). The slug does not change;
+// it is an internal identifier and nothing user-facing shows it.
+func (s *Store) RenamePOC(ctx context.Context, u User, pocID, name string) (POC, error) {
+	if err := s.canAdminister(ctx, u, pocID); err != nil {
+		return POC{}, err
+	}
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return POC{}, fmt.Errorf("an engagement needs a name")
+	}
+	if len(name) > 200 {
+		return POC{}, fmt.Errorf("a name cannot be longer than 200 characters")
+	}
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE pocs SET customer_name = $2, updated_at = now() WHERE id = $1`, pocID, name)
+	if err != nil {
+		return POC{}, fmt.Errorf("rename poc: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return POC{}, ErrNotFound
 	}
 	return s.GetPOC(ctx, u, pocID)
 }
