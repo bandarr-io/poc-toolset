@@ -91,6 +91,15 @@ services:
     networks:
       - default
       - twenty
+    # The app logs to stdout (rule 4). Docker's default json-file log lives and
+    # dies with the container, and every deploy recreates it, so the logs went
+    # with each deploy. journald keeps them in the Pi's persistent journal:
+    #   journalctl -t pocd --since "1 hour ago"
+    # `docker logs pi-app-1` still works for the current container.
+    logging:
+      driver: journald
+      options:
+        tag: pocd
     depends_on:
       db:
         condition: service_healthy

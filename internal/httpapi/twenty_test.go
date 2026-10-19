@@ -515,4 +515,37 @@ func TestTwentyIntegration(t *testing.T) {
 	if code, _ := call(srv.URL, op, "POST", p+"/twenty/import-all", `{"kind":"signal"}`); code != http.StatusConflict {
 		t.Fatalf("add all on a closed engagement: want 409, got %d", code)
 	}
+
+	// Every attempt leaves a trace: the refused foreign-call draft earlier,
+	// each start, and a run cut off by shutdown, which ends as interrupted.
+	countAudit := func(action string) int {
+		var n int
+		if err := pool.QueryRow(`SELECT count(*) FROM audit_events WHERE action = $1 AND poc_id = $2`, action, poc.ID).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if countAudit("ai.draft_calls.refused") != 1 {
+		t.Fatalf("the refused draft was not recorded: %d", countAudit("ai.draft_calls.refused"))
+	}
+	starts, ends := countAudit("ai.draft_calls.start"), countAudit("ai.draft_calls")
+	if starts == 0 || starts != ends {
+		t.Fatalf("starts %d and ends %d should match before the interrupted run", starts, ends)
+	}
+	ai.mu.Lock()
+	ai.hang = true
+	ai.mu.Unlock()
+	code, out = call(srv.URL, op, "POST", p+"/ai/draft-calls", `{"call_ids":["`+callID+`"]}`)
+	if code != http.StatusAccepted {
+		t.Fatalf("start the draft to interrupt: %d %v", code, out)
+	}
+	job := out["job_id"].(string)
+	api.StopJobs(5 * time.Second)
+	_, out = call(srv.URL, op, "GET", p+"/ai/draft-calls/"+job, "")
+	if out["status"] != "failed" || !strings.Contains(out["error"].(string), "interrupted") {
+		t.Fatalf("a draft cut off by shutdown should end as interrupted: %v", out)
+	}
+	if countAudit("ai.draft_calls") != ends+1 {
+		t.Fatal("the interrupted draft did not record how it ended")
+	}
 }

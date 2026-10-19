@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/bandarr-io/poc-toolset/internal/ai"
@@ -31,7 +32,12 @@ type API struct {
 	ai      ai.Client  // nil when the copilot is not configured
 	crm     twenty.CRM // nil when the Twenty integration is not configured
 	jobs    *draftJobs // transcript drafts running in the background
-	mail    mail.Sender
+	// jobsCtx is cancelled at shutdown so running drafts end as
+	// "interrupted"; jobsWG lets shutdown wait for them to record that.
+	jobsCtx  context.Context
+	stopJobs context.CancelFunc
+	jobsWG   sync.WaitGroup
+	mail     mail.Sender
 }
 
 func New(s *store.Store, cfg config.Config, bs blob.Store) *API {
@@ -39,18 +45,35 @@ func New(s *store.Store, cfg config.Config, bs blob.Store) *API {
 }
 
 func NewWithAI(s *store.Store, cfg config.Config, bs blob.Store, aic ai.Client) *API {
+	jobsCtx, stopJobs := context.WithCancel(context.Background())
 	return &API{
-		store:   s,
-		cfg:     cfg,
-		limiter: auth.NewLimiter(10, 15*time.Minute),
-		blob:    bs,
-		ai:      aic,
-		jobs:    newDraftJobs(),
+		jobsCtx:  jobsCtx,
+		stopJobs: stopJobs,
+		store:    s,
+		cfg:      cfg,
+		limiter:  auth.NewLimiter(10, 15*time.Minute),
+		blob:     bs,
+		ai:       aic,
+		jobs:     newDraftJobs(),
 		mail: mail.NewFor(context.Background(), cfg.MailProvider, mail.Config{
 			Host: cfg.SMTPHost, Port: cfg.SMTPPort,
 			Username: cfg.SMTPUsername, Password: cfg.SMTPPassword,
 			From: cfg.SMTPFrom, FromName: cfg.SMTPFromName,
 		}),
+	}
+}
+
+// StopJobs cancels running background jobs (transcript drafts) and waits up
+// to timeout for each to record that it was interrupted. Called at shutdown,
+// before the database closes.
+func (a *API) StopJobs(timeout time.Duration) {
+	a.stopJobs()
+	done := make(chan struct{})
+	go func() { a.jobsWG.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(timeout):
+		slog.Warn("shutdown: background jobs did not finish recording in time")
 	}
 }
 

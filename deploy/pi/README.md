@@ -25,6 +25,22 @@ docker compose up -d --build
 The app joins Twenty's `twenty_default` network (declared external in
 `compose.yaml`), so Twenty's stack must be up before `docker compose up`.
 
+## Logs
+
+The app logs JSON to stdout. On the Pi, Docker sends that to the system
+journal (`logging: journald` in `compose.yaml`), which persists across
+deploys and reboots; the default json-file log was deleted every time a
+deploy recreated the container.
+
+```bash
+journalctl -t pocd --since "2 hours ago"          # everything
+journalctl -t pocd -g "transcript draft"          # draft starts, failures, finishes
+docker logs pi-app-1                              # current container only
+```
+
+Every transcript draft attempt is also in the audit log (`ai.draft_calls*`
+actions), visible on the Admin page.
+
 ## HTTPS
 
 `tailscale serve` proxies `https://nexus.tail9f3c0e.ts.net` (managed Let's

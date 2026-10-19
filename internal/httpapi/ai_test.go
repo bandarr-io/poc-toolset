@@ -34,11 +34,17 @@ type fakeAI struct {
 	reply      string
 	respond    func(system, user string) string
 	fail       func(system, user string) error // when set and non-nil, the call fails
+	hang       bool                            // block until the request context ends
 	users      []string                        // every user message, in arrival order
 }
 
-func (f *fakeAI) Complete(_ context.Context, system, user string, _ int) (string, error) {
+func (f *fakeAI) Complete(ctx context.Context, system, user string, _ int) (string, error) {
 	f.mu.Lock()
+	if f.hang {
+		f.mu.Unlock()
+		<-ctx.Done()
+		return "", ctx.Err()
+	}
 	defer f.mu.Unlock()
 	f.lastSystem, f.lastUser = system, user
 	f.users = append(f.users, user)

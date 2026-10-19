@@ -246,11 +246,21 @@ func (a *API) aiDraftCalls(w http.ResponseWriter, r *http.Request) {
 	}
 	_, cx, err := a.linkedContext(r.Context(), u, pocID)
 	if err != nil {
+		slog.Warn("transcript draft refused", "poc", pocID, "user", u.Email, "err", err)
 		writeTwentyOrStoreErr(w, err)
 		return
 	}
+	// From here the caller can see the engagement, so a refusal is recorded
+	// on it: a draft that never started otherwise leaves no trace at all.
+	refuse := func(status int, reason string) {
+		slog.Warn("transcript draft refused", "poc", pocID, "user", u.Email, "reason", reason)
+		a.audit(r.Context(), store.AuditEntry{ActorID: u.ID, ActorEmail: u.Email, POCID: pocID,
+			Action: "ai.draft_calls.refused", Detail: map[string]any{"reason": reason, "calls": len(req.CallIDs)},
+			IP: a.clientIP(r)})
+		writeErr(w, status, reason)
+	}
 	if cx == nil {
-		writeErr(w, http.StatusBadRequest, "link a Twenty evaluation first")
+		refuse(http.StatusBadRequest, "link a Twenty evaluation first")
 		return
 	}
 
@@ -264,7 +274,7 @@ func (a *API) aiDraftCalls(w http.ResponseWriter, r *http.Request) {
 	seen := map[string]bool{}
 	for _, id := range req.CallIDs {
 		if _, ok := onDeal[id]; !ok {
-			writeErr(w, http.StatusBadRequest, "a selected call is not on this deal in Twenty")
+			refuse(http.StatusBadRequest, "a selected call is not on this deal in Twenty")
 			return
 		}
 		if !seen[id] {
@@ -275,7 +285,7 @@ func (a *API) aiDraftCalls(w http.ResponseWriter, r *http.Request) {
 
 	texts, err := a.crm.Transcripts(r.Context(), ids)
 	if err != nil {
-		writeCRMErr(w, err)
+		refuse(http.StatusBadGateway, "Twenty did not answer: "+err.Error())
 		return
 	}
 	missing := []string{}
@@ -291,12 +301,11 @@ func (a *API) aiDraftCalls(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if len(calls) == 0 {
-		writeErr(w, http.StatusBadRequest,
-			"none of the selected calls has its transcript loaded into Twenty yet")
+		refuse(http.StatusBadRequest, "none of the selected calls has its transcript loaded into Twenty yet")
 		return
 	}
 	if total > maxDraftChars {
-		writeErr(w, http.StatusBadRequest, fmt.Sprintf(
+		refuse(http.StatusBadRequest, fmt.Sprintf(
 			"the selected transcripts total %dK characters; one draft reads at most %dK",
 			total/1000, maxDraftChars/1000))
 		return
@@ -360,6 +369,11 @@ func (a *API) aiDraftCalls(w http.ResponseWriter, r *http.Request) {
 		"calls": ids, "chars": total, "batches": len(batches),
 		"claims_in_context": len(cx.Claims), "decision_criteria_in_context": opp.DecisionCriteria != "",
 	}
+	a.audit(r.Context(), store.AuditEntry{ActorID: u.ID, ActorEmail: u.Email, POCID: pocID,
+		Action: "ai.draft_calls.start", Detail: map[string]any{"job": job.id, "calls": len(ids),
+			"chars": total, "batches": len(batches)}, IP: a.clientIP(r)})
+	slog.Info("transcript draft started", "job", job.id, "poc", pocID, "calls", len(ids), "batches", len(batches))
+	a.jobsWG.Add(1)
 	go a.runDraftJob(job, u, calls, batches, header.String(), existing.String(), auditBase, a.clientIP(r))
 
 	writeJSON(w, http.StatusAccepted, job.view())
@@ -379,14 +393,29 @@ func (a *API) aiDraftCallsJob(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) runDraftJob(job *draftJob, u store.User, calls []draftCall, batches [][]draftCall,
 	header, existing string, auditDetail map[string]any, ip string) {
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
+	defer a.jobsWG.Done()
+	// Derived from the API's job context, so a shutdown cancels the run and
+	// it is recorded as interrupted instead of vanishing.
+	ctx, cancel := context.WithTimeout(a.jobsCtx, 20*time.Minute)
 	defer cancel()
+	auditJob := func() {
+		// A fresh context: the job's own may already be cancelled, and the
+		// record of how it ended must still be written.
+		actx, acancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer acancel()
+		auditDetail["job"] = job.id
+		a.audit(actx, store.AuditEntry{ActorID: u.ID, ActorEmail: u.Email, POCID: job.pocID,
+			Action: "ai.draft_calls", Detail: auditDetail, IP: ip})
+	}
 
 	fail := func(msg string) {
+		if a.jobsCtx.Err() != nil {
+			msg = "interrupted because the server restarted (a deploy or reboot); start the draft again"
+		}
 		job.set(func(j *draftJob) { j.status, j.err, j.finished = "failed", msg, time.Now() })
 		auditDetail["error"] = msg
-		a.audit(ctx, store.AuditEntry{ActorID: u.ID, ActorEmail: u.Email, POCID: job.pocID,
-			Action: "ai.draft_calls", Detail: auditDetail, IP: ip})
+		slog.Warn("transcript draft failed", "job", job.id, "poc", job.pocID, "err", msg)
+		auditJob()
 	}
 
 	// One model call per batch, a few at a time. A batch that runs out of
@@ -518,8 +547,8 @@ func (a *API) runDraftJob(job *draftJob, u store.User, calls []draftCall, batche
 		j.status, j.stage, j.proposal, j.finished = "done", "Done", &prop, time.Now()
 	})
 	auditDetail["sections"], auditDetail["quotes"], auditDetail["verified_quotes"] = len(prop.Sections), quotes, verified
-	a.audit(ctx, store.AuditEntry{ActorID: u.ID, ActorEmail: u.Email, POCID: job.pocID,
-		Action: "ai.draft_calls", Detail: auditDetail, IP: ip})
+	slog.Info("transcript draft finished", "job", job.id, "poc", job.pocID, "quotes", quotes, "verified", verified)
+	auditJob()
 }
 
 // consolidate asks the model to merge the batches' proposals into one,

@@ -127,7 +127,11 @@ func run() error {
 		slog.Info("shutting down")
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
-		return srv.Shutdown(shutdownCtx)
+		err := srv.Shutdown(shutdownCtx)
+		// Running transcript drafts are cancelled and record themselves as
+		// interrupted before the process exits (Docker allows 10s).
+		api.StopJobs(5 * time.Second)
+		return err
 	}
 }
 

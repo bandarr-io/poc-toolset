@@ -345,8 +345,11 @@ if it fails, tenancy is broken, whatever else passes.
   transcripts, folds duplicates into one draft. If the merge fails, the
   batches are joined by section name and the SA is told duplicates may remain.
 - The draft runs as an in-process background job (`draftJob`): the POST
-  starts it, the panel polls, and a finished job is swept after an hour. Jobs
-  live in memory, so a restart loses a running one; that is acceptable for a
+  starts it, the panel polls, and a finished job is swept after an hour.
+  Every attempt is audited: `ai.draft_calls.refused` (with the reason),
+  `ai.draft_calls.start`, and `ai.draft_calls` when it ends. Shutdown cancels
+  running jobs through `API.StopJobs`, and they record themselves as
+  interrupted. Jobs live in memory, so a restart loses a running one; that is acceptable for a
   proposal the SA can rerun, and it keeps the one-container rule. A hosting
   move to several replicas would need the job state in Postgres.
 - Transcripts are read per request and never stored. The only transcript text
