@@ -248,3 +248,37 @@ func TestComments(t *testing.T) {
 		}
 	})
 }
+
+// TestExceedsCountsAsMeets: "exceeds" is a valid fit, and every "Elastic
+// meets" count includes it, overall and per section.
+func TestExceedsCountsAsMeets(t *testing.T) {
+	s, ctx := testStore(t)
+	admin := newAdmin(t, s, ctx, "admin@elastic.co")
+	poc, err := s.CreatePOC(ctx, admin, "Hooli", "hooli-exceeds")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sec, _ := s.CreateSection(ctx, admin, poc.ID, store.Section{Name: "Search"})
+	for _, fit := range []string{"exceeds", "meets", "partial"} {
+		r, err := s.CreateRequirement(ctx, admin, poc.ID, sec.ID, "capability "+fit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f := fit
+		if _, err := s.UpdateRequirement(ctx, admin, poc.ID, r.ID, store.RequirementInput{Fit: &f}); err != nil {
+			t.Fatalf("set fit %s: %v", fit, err)
+		}
+	}
+	sc, err := s.Scorecard(ctx, admin, poc.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sc.FitMeets != 2 || sc.Sections[0].FitMeets != 2 {
+		t.Fatalf("meets or exceeds: want 2 overall and in the section, got %d and %d", sc.FitMeets, sc.Sections[0].FitMeets)
+	}
+	bogus := "spectacular"
+	r, _ := s.CreateRequirement(ctx, admin, poc.ID, sec.ID, "capability bogus")
+	if _, err := s.UpdateRequirement(ctx, admin, poc.ID, r.ID, store.RequirementInput{Fit: &bogus}); err == nil {
+		t.Fatal("an unknown fit was accepted")
+	}
+}

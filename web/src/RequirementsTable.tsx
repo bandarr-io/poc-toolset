@@ -30,7 +30,7 @@ const SORT_COLUMNS: { col: SortCol; label: string }[] = [
   { col: "customer_confirmation", label: "Customer" },
 ];
 
-const FIT_RANK: Record<string, number> = { unknown: 0, no: 1, partial: 2, meets: 3 };
+const FIT_RANK: Record<string, number> = { unknown: 0, no: 1, partial: 2, meets: 3, exceeds: 4 };
 const DEMO_RANK: Record<string, number> = { unknown: 0, no: 1, yes: 2 };
 const PRIO_RANK: Record<string, number> = Object.fromEntries(
   PRIORITY_OPTIONS.map((p, i) => [p, i]),
@@ -576,7 +576,8 @@ function Summary({ reqs }: { reqs: Requirement[] }) {
   if (total === 0) return null;
   // Counts are derived here and nowhere stored. The spreadsheet this replaces
   // kept them by hand and they were already wrong.
-  const meets = reqs.filter((r) => r.fit === "meets").length;
+  // Exceeds is a stronger meets, and counts as one everywhere.
+  const meets = reqs.filter((r) => r.fit === "meets" || r.fit === "exceeds").length;
   const shown = reqs.filter((r) => r.demonstrated_on).length;
   const confirmed = reqs.filter((r) => r.customer_confirmation === "confirmed").length;
   const universal = reqs.filter((r) => r.is_universal);

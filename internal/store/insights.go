@@ -108,7 +108,7 @@ func (s *Store) InsightsFor(ctx context.Context, u User) (Insights, error) {
 
 	err = s.db.QueryRowContext(ctx, `WITH `+visible+`
 		SELECT count(*),
-		       count(*) FILTER (WHERE r.fit = 'meets'),
+		       count(*) FILTER (WHERE r.fit IN ('meets', 'exceeds')),
 		       count(*) FILTER (WHERE r.demonstrated_on IS NOT NULL),
 		       count(*) FILTER (WHERE r.customer_confirmation = 'confirmed'),
 		       count(*) FILTER (WHERE r.customer_confirmation = 'rejected')

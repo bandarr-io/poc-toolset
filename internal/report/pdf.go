@@ -905,6 +905,8 @@ func confWord(c string) string {
 
 func fitWord(fit string) string {
 	switch fit {
+	case "exceeds":
+		return "exceeds this requirement"
 	case "meets":
 		return "meets this requirement"
 	case "partial":

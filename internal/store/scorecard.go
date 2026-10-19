@@ -21,7 +21,7 @@ func (s *Store) Scorecard(ctx context.Context, u User, pocID string) (Scorecard,
 	var sc Scorecard
 	err := s.db.QueryRowContext(ctx, `
 		SELECT count(*),
-		       count(*) FILTER (WHERE fit = 'meets'),
+		       count(*) FILTER (WHERE fit IN ('meets', 'exceeds')),
 		       count(*) FILTER (WHERE demonstrated_on IS NOT NULL),
 		       count(*) FILTER (WHERE customer_confirmation = 'confirmed'),
 		       count(*) FILTER (WHERE customer_confirmation = 'rejected'),
@@ -81,7 +81,7 @@ func (s *Store) sectionScores(ctx context.Context, pocID string) ([]SectionScore
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT sec.id, sec.name, sec.position,
 		       count(r.id),
-		       count(r.id) FILTER (WHERE r.fit = 'meets'),
+		       count(r.id) FILTER (WHERE r.fit IN ('meets', 'exceeds')),
 		       count(r.id) FILTER (WHERE r.demonstrated_on IS NOT NULL),
 		       count(r.id) FILTER (WHERE r.customer_confirmation = 'confirmed'),
 		       count(r.id) FILTER (WHERE r.customer_confirmation = 'rejected'),

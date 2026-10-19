@@ -220,7 +220,7 @@ type UseCase struct {
 // so the API can reject bad input with a useful message instead of surfacing a
 // database error.
 var (
-	ValidFit          = []string{"unknown", "meets", "partial", "no"}
+	ValidFit          = []string{"unknown", "exceeds", "meets", "partial", "no"}
 	ValidDemonstrable = []string{"unknown", "yes", "no"}
 	ValidConfirmation = []string{"pending", "confirmed", "rejected"}
 	ValidPriority     = []string{"unset", "low", "medium", "medium_high", "high", "very_high", "critical"}
@@ -276,7 +276,7 @@ type SectionScore struct {
 	Name         string
 	Position     int
 	Total        int
-	FitMeets     int
+	FitMeets     int // meets or exceeds
 	Demonstrated int
 	Confirmed    int
 	Rejected     int
@@ -287,7 +287,7 @@ type SectionScore struct {
 // here is stored; every number is a query against the current rows.
 type Scorecard struct {
 	Total        int
-	FitMeets     int
+	FitMeets     int // meets or exceeds
 	Demonstrated int
 	Confirmed    int
 	Rejected     int

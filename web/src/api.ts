@@ -112,20 +112,20 @@ export interface UseCaseInput {
   expected_updated_at?: string;
 }
 
-export type Fit = "unknown" | "meets" | "partial" | "no";
+export type Fit = "unknown" | "exceeds" | "meets" | "partial" | "no";
 export type Demonstrable = "unknown" | "yes" | "no";
 export type Confirmation = "pending" | "confirmed" | "rejected";
 export type Priority =
   | "unset" | "low" | "medium" | "medium_high" | "high" | "very_high" | "critical";
 
-export const FIT_OPTIONS: Fit[] = ["unknown", "meets", "partial", "no"];
+export const FIT_OPTIONS: Fit[] = ["unknown", "exceeds", "meets", "partial", "no"];
 export const DEMO_OPTIONS: Demonstrable[] = ["unknown", "yes", "no"];
 export const PRIORITY_OPTIONS: Priority[] = [
   "unset", "low", "medium", "medium_high", "high", "very_high", "critical",
 ];
 
 export const LABEL: Record<string, string> = {
-  unknown: "—", meets: "Meets", partial: "Partial", no: "No",
+  unknown: "—", exceeds: "Exceeds", meets: "Meets", partial: "Partial", no: "No",
   yes: "Yes",
   unset: "—", low: "Low", medium: "Medium", medium_high: "Medium-High",
   high: "High", very_high: "Very High", critical: "Critical",
