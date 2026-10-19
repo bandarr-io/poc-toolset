@@ -266,6 +266,9 @@ func TestTwentyIntegration(t *testing.T) {
 	if !m.InternalOnly || m.Status != "delivered" || m.Kind != "discovery" {
 		t.Fatalf("imported meeting: internal=%v status=%s kind=%s", m.InternalOnly, m.Status, m.Kind)
 	}
+	if !m.DeliveredOn.Valid || m.DeliveredOn.Time.Format("2006-01-02") != "2026-10-01" {
+		t.Fatalf("imported call delivered on %v, want the call's own date 2026-10-01", m.DeliveredOn)
+	}
 	if len(m.Attendees) != 1 || m.Attendees[0].Name != "Pat Jones" {
 		t.Fatalf("attendees: want only the rostered person, got %+v", m.Attendees)
 	}

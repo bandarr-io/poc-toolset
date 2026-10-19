@@ -145,6 +145,11 @@ type MeetingInput struct {
 	Location       *string
 	Notes          *string
 	RequirementIDs *[]string
+	// DeliveredOn backdates a delivery (YYYY-MM-DD): the day the meeting
+	// actually happened, for meetings recorded after the fact, such as calls
+	// imported from the CRM. Used only when Status is "delivered"; unset
+	// means today. Not exposed through the HTTP API.
+	DeliveredOn *string
 }
 
 func (s *Store) CreateMeeting(ctx context.Context, u User, pocID, title, kind string) (Meeting, error) {
@@ -191,6 +196,7 @@ func (s *Store) UpdateMeeting(ctx context.Context, u User, pocID, meetingID stri
 	}
 
 	var delivering bool
+	deliveredOn := time.Now()
 	if in.Title != nil {
 		if strings.TrimSpace(*in.Title) == "" {
 			return Meeting{}, fmt.Errorf("a meeting needs a title")
@@ -227,7 +233,14 @@ func (s *Store) UpdateMeeting(ctx context.Context, u User, pocID, meetingID stri
 		add("status", *in.Status)
 		delivering = *in.Status == "delivered"
 		if delivering {
-			add("delivered_on", time.Now())
+			if in.DeliveredOn != nil && *in.DeliveredOn != "" {
+				d, err := time.Parse("2006-01-02", *in.DeliveredOn)
+				if err != nil {
+					return Meeting{}, fmt.Errorf("delivered_on must be YYYY-MM-DD")
+				}
+				deliveredOn = d
+			}
+			add("delivered_on", deliveredOn)
 		}
 	}
 	if in.Location != nil {
@@ -277,12 +290,12 @@ func (s *Store) UpdateMeeting(ctx context.Context, u User, pocID, meetingID stri
 		// coalesce leaves an existing date untouched.
 		if _, err := tx.ExecContext(ctx, `
 			UPDATE requirements r
-			   SET demonstrated_on = coalesce(r.demonstrated_on, current_date),
+			   SET demonstrated_on = coalesce(r.demonstrated_on, $3::date),
 			       demonstrable    = CASE WHEN r.demonstrable = 'unknown' THEN 'yes' ELSE r.demonstrable END
 			  FROM meeting_requirements mr
 			  JOIN meetings m ON m.id = mr.meeting_id AND m.kind = 'demo'
 			 WHERE mr.meeting_id = $2 AND mr.poc_id = $1 AND r.id = mr.requirement_id`,
-			pocID, meetingID); err != nil {
+			pocID, meetingID, deliveredOn); err != nil {
 			return Meeting{}, fmt.Errorf("stamp demonstrated requirements: %w", err)
 		}
 	}

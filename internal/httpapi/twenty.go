@@ -318,8 +318,14 @@ func (a *API) importOne(ctx context.Context, u store.User, pocID string, cx *twe
 		}
 		switch found.Status {
 		case "COMPLETED":
+			// Delivered on the day the call happened, not the day of the
+			// import: the schedule places delivered meetings on this date.
 			st := "delivered"
 			in.Status = &st
+			if found.Date != "" {
+				day := found.Date
+				in.DeliveredOn = &day
+			}
 		case "CANCELLED":
 			st := "cancelled"
 			in.Status = &st
