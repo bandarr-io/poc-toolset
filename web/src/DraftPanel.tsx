@@ -254,5 +254,5 @@ function evidenceNote(evidence: DraftEvidence[]): string {
     const where = [e.call_date, e.call_name].filter(Boolean).join(" ");
     return `- ${where}: "${e.quote}"${e.verified ? "" : " (not found verbatim in the transcript; check it)"}`;
   });
-  return "Drafted from call transcripts in Twenty.\n" + lines.join("\n");
+  return "Drafted from call transcripts.\n" + lines.join("\n");
 }
